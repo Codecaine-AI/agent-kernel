@@ -315,6 +315,14 @@ export async function deleteKernelTraceRows(
   rootContainerId: string,
   opts: Pick<KernelTraceReadOptions, "maxContainers"> = {},
 ): Promise<KernelTraceDeleteResult | undefined> {
+  const root = db
+    .select({ id: containers.id })
+    .from(containers)
+    .where(eq(containers.id, rootContainerId))
+    .get();
+  if (!root) return undefined;
+
+  // A concurrent writer can change the root or its descendants before we lock.
   return runImmediateTransaction(db, (tx) => {
     const containerRows = readContainerTree(tx, rootContainerId, opts.maxContainers);
     if (containerRows.length === 0) return undefined;
