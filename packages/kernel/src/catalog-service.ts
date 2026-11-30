@@ -32,6 +32,7 @@ import {
 	PROMPT_REVISION_SOURCE,
 	upsertPromptRevision,
 	type KernelDatabase,
+	type PromptRevision,
 	type PromptRevisionSource,
 	type PromptRevisionStats,
 } from "@codecaine-ai/agent-kernel-db";
@@ -353,18 +354,8 @@ export function createKernelCatalogService(
 ): KernelCatalogService {
 	const allowWrites = opts.allowWrites ?? false;
 	const modelAliases = opts.modelAliases ?? (() => []);
-	const pendingRevisions = new Map<
-		string,
-		{
-			hash: string;
-			agentName: string;
-			schemaVersion: string;
-			document: string;
-			renderedText: string;
-			source: PromptRevisionSource;
-			createdAt: string;
-		}
-	>();
+	const pendingRevisions = new Map<string, Map<string, PromptRevision>>();
+	const lastSaveTimes = new Map<string, number>();
 
 	// Revisions + stats live in the db, but the read surface must keep
 	// answering (from the cached registry) when no db was configured — the
@@ -377,14 +368,23 @@ export function createKernelCatalogService(
 		}
 	}
 
-	/** Retry a post-commit revision upsert without making catalog reads fail. */
-	async function retryPendingRevision(name: string): Promise<void> {
+	async function flushPendingRevisions(name: string, db: KernelDatabase): Promise<void> {
 		const pending = pendingRevisions.get(name);
-		const db = tryDb();
-		if (!pending || !db) return;
+		if (!pending) return;
+		for (const [hash, revision] of pending) {
+			await upsertPromptRevision(db, revision);
+			if (pending.get(hash) === revision) pending.delete(hash);
+		}
+		if (pending.size === 0 && pendingRevisions.get(name) === pending) {
+			pendingRevisions.delete(name);
+		}
+	}
+
+	/** Retry post-commit revision writes without making catalog reads fail. */
+	async function retryPendingRevisions(name: string): Promise<void> {
+		if (!pendingRevisions.has(name)) return;
 		try {
-			await upsertPromptRevision(db, pending);
-			if (pendingRevisions.get(name) === pending) pendingRevisions.delete(name);
+			await flushPendingRevisions(name, opts.db());
 		} catch {
 			// The committed prompt stays authoritative. A later catalog operation
 			// retries this content-addressed, idempotent upsert.
@@ -493,7 +493,7 @@ export function createKernelCatalogService(
 		async getAgentDetail(name) {
 			const registry = await opts.registry();
 			if (!registry.tryGet(name)) return null;
-			await retryPendingRevision(name);
+			await retryPendingRevisions(name);
 			const def = await syncAgentPromptFromDisk(tryDb(), registry, name);
 			const contextFixtures = await Promise.all(discoverContextFixtures(def.bundleLayout.dir).map(async fixture => {
 				let tools: KernelCatalogToolPreview[] | null = null;
@@ -538,7 +538,7 @@ export function createKernelCatalogService(
 		async savePrompt(name, input, expectedHash, source) {
 			const registry = await opts.registry();
 			if (!registry.tryGet(name)) return null;
-			await retryPendingRevision(name);
+			await retryPendingRevisions(name);
 			const def = registry.get(name);
 
 			const shape = validatePromptDocumentShape(input);
@@ -617,20 +617,25 @@ export function createKernelCatalogService(
 
 			// Disk is committed at this point. Report post-commit failures as such
 			// so callers never mistake a revision-recording failure for no save.
-			const revision = {
+			// Revision history sorts newest first, including saves in the same millisecond.
+			const savedAt = Math.max(Date.now(), (lastSaveTimes.get(name) ?? 0) + 1);
+			lastSaveTimes.set(name, savedAt);
+			const pending = pendingRevisions.get(name) ?? new Map<string, PromptRevision>();
+			const revision: PromptRevision = {
 				hash: saved.hash,
 				agentName: def.name,
 				schemaVersion: saved.document.schemaVersion,
 				document: canonicalizePrompt(saved.document),
 				renderedText: saved.rendered,
 				source: source ?? PROMPT_REVISION_SOURCE.LAB_SAVE,
-				createdAt: new Date().toISOString(),
+				createdAt: new Date(savedAt).toISOString(),
 			};
+			if (!pending.has(revision.hash)) pending.set(revision.hash, revision);
+			pendingRevisions.set(name, pending);
 			try {
 				registry.reloadAgentPrompt(name);
-				await upsertPromptRevision(opts.db(), revision);
+				await flushPendingRevisions(name, opts.db());
 			} catch (err) {
-				pendingRevisions.set(name, revision);
 				const detail = err instanceof Error ? err.message : String(err);
 				return {
 					ok: false,
@@ -712,7 +717,7 @@ export function createKernelCatalogService(
 		async listRevisions(name) {
 			const registry = await opts.registry();
 			if (!registry.tryGet(name)) return null;
-			await retryPendingRevision(name);
+			await retryPendingRevisions(name);
 			// Disk-freshness: an out-of-band rewrite gets its disk-sync revision
 			// row upserted before the history is read.
 			await syncAgentPromptFromDisk(tryDb(), registry, name);

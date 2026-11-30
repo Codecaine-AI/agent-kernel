@@ -185,8 +185,8 @@ describe("Kernel catalog shared prompt store", () => {
 		const labHashes = revisions
 			?.filter((row) => row.source === "lab-save")
 			.map((row) => row.hash);
-		expect(labHashes).toContain(secondHash);
-		expect(labHashes).toContain(firstHash);
+		expect(labHashes).toEqual([secondHash, firstHash]);
+		expect(await service.listRevisions(AGENT)).toEqual(revisions);
 	});
 
 	test("reports a committed save when database revision recording fails", async () => {

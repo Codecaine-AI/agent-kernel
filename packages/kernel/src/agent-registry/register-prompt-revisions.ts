@@ -12,6 +12,11 @@ import { readLatestPromptChange } from "@codecaine-ai/prompt-kit-server";
 
 import type { AgentDefinition, AgentRegistry } from "./registry/types";
 
+const pendingDiskRevisions = new WeakMap<
+	KernelDatabase,
+	Map<string, Map<string, Promise<PromptRevision>>>
+>();
+
 /**
  * Upsert one prompt_revisions row per catalog agent whose prompt is a
  * content-addressed prompt.json document (D72). Idempotent: revisions are
@@ -49,7 +54,8 @@ export async function registerPromptRevisions(
  * with source "disk-sync" so revision history and per-revision stats cover
  * out-of-band edits. A file that fails to stat or validate serves the cached
  * definition unchanged — callers keep answering from the last good read.
- * Throws only for a name that is not in the registry.
+ * A failed revision write stays pending for the next sync, even if the
+ * registry already has the latest prompt.
  */
 export async function syncAgentPromptFromDisk(
 	db: KernelDatabase | null,
@@ -57,7 +63,40 @@ export async function syncAgentPromptFromDisk(
 	name: string,
 ): Promise<AgentDefinition> {
 	const { def, changed, error } = registry.refreshAgentPromptFromDisk(name);
-	if (error || !changed || !db) return def;
+	if (!db) return def;
+	const freshEdit = changed && !error;
+	let pendingByAgent = pendingDiskRevisions.get(db);
+	let pending = pendingByAgent?.get(name);
+	if (!freshEdit && !pending) return def;
+	if (!pendingByAgent) {
+		pendingByAgent = new Map();
+		pendingDiskRevisions.set(db, pendingByAgent);
+	}
+	if (!pending) {
+		pending = new Map();
+		pendingByAgent.set(name, pending);
+	}
+	if (freshEdit && !pending.has(def.promptHash)) {
+		pending.set(def.promptHash, diskRevision(def));
+	}
+	try {
+		for (const [hash, revision] of pending) {
+			await upsertPromptRevision(db, await revision);
+			if (pending.get(hash) === revision) pending.delete(hash);
+		}
+	} catch (err) {
+		// As before, callers that discover a new edit can see the write error.
+		// Later reads can still serve the cached prompt while writes are blocked.
+		if (freshEdit) throw err;
+	}
+	if (pending.size === 0 && pendingByAgent.get(name) === pending) {
+		pendingByAgent.delete(name);
+	}
+	return def;
+}
+
+async function diskRevision(def: AgentDefinition): Promise<PromptRevision> {
+	const createdAt = new Date().toISOString();
 	let source: PromptRevisionSource = PROMPT_REVISION_SOURCE.DISK_SYNC;
 	const latestChange = await readLatestPromptChange({
 		root: dirname(def.promptFile),
@@ -70,14 +109,13 @@ export async function syncAgentPromptFromDisk(
 	) {
 		source = PROMPT_REVISION_SOURCE.PROMPT_KIT_MCP;
 	}
-	await upsertPromptRevision(db, {
+	return {
 		hash: def.promptHash,
 		agentName: def.name,
 		schemaVersion: def.promptDocument.schemaVersion,
 		document: canonicalizePrompt(def.promptDocument),
 		renderedText: def.parsed.body,
 		source,
-		createdAt: new Date().toISOString(),
-	});
-	return def;
+		createdAt,
+	};
 }
