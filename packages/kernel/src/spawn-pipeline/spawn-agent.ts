@@ -532,7 +532,6 @@ export function createSpawnAgent(
 					throw new Error(turnErr.errorMessage);
 				}
 			}
-			const result = sub.readResult();
 			// The final assistant response closes the run; the emitter owns
 			// assistant_message emission, so the outbound event id is sourced
 			// from the emitter's deterministic id.
@@ -544,6 +543,7 @@ export function createSpawnAgent(
 			if (traceWriter) {
 				safeEmitAgentRunEnd(traceWriter, ids, name, "ok", log, undefined, runUsage);
 			}
+			const result = sub.readResult();
 			const status: RunStatus = sub.turnLimitReached()
 				? "turn-limit"
 				: result.aborted
