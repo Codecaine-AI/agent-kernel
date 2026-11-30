@@ -93,6 +93,13 @@ export async function getLatestRunTurnSnapshot(
         json_type(${data}, '$.turn_number') in ('integer', 'real')
         and json_extract(${data}, '$.turn_number') = ${turnNumber}
         and json_type(${data}, '$.message_refs') = 'array'
+        and not exists (
+          select 1 from json_each(${data}, '$.message_refs') as ref
+          where case when ref.type = 'object' then
+            json_type(ref.value, '$.index') is not 'integer'
+            or json_type(ref.value, '$.blob_hash') is not 'text'
+          else 1 end
+        )
       end`,
     ))
     .orderBy(desc(traceEvents.timestamp), desc(traceEvents.eventId))

@@ -274,6 +274,11 @@ describe("GET /kernel/runs/:runId/turns/:turnNumber/context", () => {
 		};
 		await insertTraceEventsBatch(handle.db, [
 			...events.slice(0, -1), latestSnapshot, tiedSnapshot, incompleteSnapshot,
+			{
+				...latestSnapshot,
+				eventId: "tie-zzz",
+				eventData: { ...latestSnapshot.eventData, message_refs: [null] },
+			},
 		]);
 
 		const results = [];
