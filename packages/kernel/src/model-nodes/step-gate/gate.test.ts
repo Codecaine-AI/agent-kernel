@@ -477,6 +477,24 @@ describe("kernel.gate decide checks", () => {
 		await expectDoctorOk(db);
 	});
 
+	test("a retried gate returns the verdict stored for its span", async () => {
+		let available = false;
+		engine.classify = async (request) => {
+			const result = answered(request, { cast_ok: 0.97 });
+			if (available) return result;
+			return { ...result, ok: false, answers: {}, error: { kind: "provider", message: "unavailable" } };
+		};
+		const gate = () =>
+			temp.kernel.gate("checkpoint", { containerId: temp.tempDb.containerId, requestId: "retry" }, [
+				{ kind: "decide", name: "judge", state: { text: "cast" }, questions: { cast_ok: boolQuestion() } },
+			]);
+
+		expect((await gate()).verdict).toBe("abstain");
+		available = true;
+		const retry = await gate();
+		expect(gateEnd(retry.spanId)?.eventData.verdict).toBe(retry.verdict);
+	});
+
 	test("a gate requestId makes its decide checks replay on a re-run", async () => {
 		const { db, kernelId } = temp.tempDb;
 		const parentRunId = await doneParentRun();
