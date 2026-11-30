@@ -340,8 +340,8 @@ describe("createPiTransport", () => {
 		expect(out.attempt.status).toBeNull();
 	});
 
-	test("refuses an api outside PI_TRANSPORT_APIS without sending", async () => {
-		const { registry } = await fakeRegistry("mistral-conversations");
+	test("refuses an unsupported api without sending and preserves the diagnostic when a credential matches a word", async () => {
+		const { registry } = await fakeRegistry("mistral-conversations", "provider");
 		const route = await resolved(registry);
 		const base = fakeFetch(() => responsesStream("never"));
 		const transport = createPiTransport(registry, route.model, { reasoning: "low", secrets: route.secrets, fetch: base.fetch });
