@@ -232,6 +232,22 @@ describe("catalog service disk-freshness (prompt.json rewritten out-of-band)", (
 		expect(listed[0].promptHash).toBe(hashPrompt(edited));
 	});
 
+	test("revision history recovers a disk edit after a failed revision write", async () => {
+		const edited = makePromptDocument(["Edited outside the catalog."]);
+		writePromptFile(canonicalizePrompt(edited));
+
+		handle.db.run("PRAGMA query_only = ON");
+		// The first read can surface the write error. Recovery must not need another edit.
+		await service.getAgentDetail(AGENT_NAME).catch(() => undefined);
+		handle.db.run("PRAGMA query_only = OFF");
+
+		const revisions = await service.listRevisions(AGENT_NAME);
+		expect(revisions).toContainEqual(expect.objectContaining({
+			hash: hashPrompt(edited),
+			source: "disk-sync",
+		}));
+	});
+
 	test("a mid-edit invalid file serves the cached prompt without throwing, then recovers", async () => {
 		writePromptFile("{ half-written garbag");
 
