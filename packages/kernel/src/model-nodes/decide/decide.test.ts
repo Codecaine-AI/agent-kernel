@@ -507,6 +507,27 @@ describe("kernel.decide", () => {
 		expect(engine.requests).toHaveLength(1);
 	});
 
+	test("an aborted caller joining an in-flight decision abstains while the original caller can pass", async () => {
+		const entered = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const engine = scriptedEngine(async () => {
+			entered.resolve();
+			await release.promise;
+			return { answers: { justified: { type: "bool", probability: 0.95 } } };
+		});
+		const temp = await kernel({ decide: { engine } });
+		const opts = { containerId: temp.tempDb.containerId, questions: JUDGE, requestId: "shared" };
+		const first = temp.kernel.decide("review", { a: 1 }, opts);
+		await entered.promise;
+		const joining = temp.kernel.decide("review", { a: 1 }, { ...opts, signal: AbortSignal.abort() });
+		release.resolve();
+
+		const [owner, waiter] = await Promise.all([first, joining]);
+		expect(owner.answers.justified.verdict).toBe("pass");
+		expect(waiter).toMatchObject({ abstained: true, error: { kind: "aborted" } });
+		expect(waiter.answers.justified.verdict).toBeUndefined();
+	});
+
 	test("a late success after the caller aborted ends aborted, every answer abstained", async () => {
 		const ac = new AbortController();
 		// The engine ignores the signal and answers after the caller gave up.
