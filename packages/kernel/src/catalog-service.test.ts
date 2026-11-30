@@ -256,6 +256,34 @@ describe("catalog service disk-freshness (prompt.json rewritten out-of-band)", (
 		expect(secondRead).toEqual(firstRead);
 	});
 
+	test("a rejected disk revision does not block a later edit or change history order after recovery", async () => {
+		const first = makePromptDocument(["First external edit."]);
+		const second = makePromptDocument(["Second external edit."]);
+		const firstHash = hashPrompt(first);
+		const secondHash = hashPrompt(second);
+		handle.db.run(`
+			CREATE TRIGGER reject_first_revision BEFORE INSERT ON prompt_revisions
+			WHEN NEW.hash = '${firstHash}'
+			BEGIN SELECT RAISE(ABORT, 'first revision rejected'); END
+		`);
+
+		writePromptFile(canonicalizePrompt(first));
+		await expect(service.getAgentDetail(AGENT_NAME)).rejects.toThrow();
+		expect((await service.listAgents())[0].promptHash).toBe(firstHash);
+
+		writePromptFile(canonicalizePrompt(second));
+		expect((await service.getAgentDetail(AGENT_NAME))?.promptHash).toBe(secondHash);
+		const partial = await service.listRevisions(AGENT_NAME);
+		expect(partial?.map((row) => row.hash)).toContain(secondHash);
+		expect(partial?.map((row) => row.hash)).not.toContain(firstHash);
+
+		handle.db.run("DROP TRIGGER reject_first_revision");
+		const recovered = await service.listRevisions(AGENT_NAME);
+		expect(recovered?.filter((row) => row.source === "disk-sync").map((row) => row.hash))
+			.toEqual([secondHash, firstHash]);
+		expect(await service.listRevisions(AGENT_NAME)).toEqual(recovered);
+	});
+
 	test("a mid-edit invalid file serves the cached prompt without throwing, then recovers", async () => {
 		writePromptFile("{ half-written garbag");
 
