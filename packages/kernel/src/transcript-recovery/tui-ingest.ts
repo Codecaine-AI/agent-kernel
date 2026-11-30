@@ -18,7 +18,8 @@
  *
  * Ownership rule: each marker's `targetKernelRoot` names the `.agent-kernel/`
  * whose db owns the traces (the repo the operator was working in). The db is
- * resolved from `<root>/kernel.json` dbPath, defaulting to `<root>/trace.db`.
+ * resolved from the local manifest or checkout template, defaulting to
+ * `<root>/trace.db`.
  *
  * Files without the meta marker are plain pi sessions — skipped silently.
  *
@@ -218,14 +219,16 @@ interface ResolvedTarget {
 }
 
 /**
- * `<root>/kernel.json` → { dbPath, kernelId }. Registry semantics: dbPath
+ * Local manifest or checkout template → { dbPath, kernelId }. The dbPath
  * defaults to `<root>/trace.db`; a relative dbPath resolves against the root.
  */
 function resolveTarget(
   targetKernelRoot: string,
   fallbackKernelId: string | null,
 ): ResolvedTarget | { error: string } {
-  const kernelFile = path.join(targetKernelRoot, "kernel.json");
+  const local = path.join(targetKernelRoot, "kernel.json");
+  const template = path.join(targetKernelRoot, "kernel.template.json");
+  const kernelFile = !fs.existsSync(local) && fs.existsSync(template) ? template : local;
   let manifest: { kernelId?: unknown; dbPath?: unknown };
   try {
     manifest = JSON.parse(fs.readFileSync(kernelFile, "utf8")) as typeof manifest;

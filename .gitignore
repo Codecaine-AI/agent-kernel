@@ -12,6 +12,7 @@ dist/
 coverage/
 
 references/
+/.agent-kernel/kernel.json
 examples/simple-research-kernel/.agent-kernel/
 examples/simple-research-kernel/.pi-agent/
 

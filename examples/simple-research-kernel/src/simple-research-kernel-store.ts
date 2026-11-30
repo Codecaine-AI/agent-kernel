@@ -54,6 +54,7 @@ type ResearchHarnessInfo = {
 		scoutReports: ResearchArtifactSummary[];
 		reports: ResearchArtifactSummary[];
 	};
+	scoutReportCounts: Array<{ containerId: string; count: number }>;
 	latestReport: string;
 };
 
@@ -232,14 +233,17 @@ export class SimpleResearchKernelStore {
 
 	async getResearchInfo(traces: KernelTraceSessionSummary[] = []): Promise<ResearchHarnessInfo> {
 		const registry = await this.kernel.registry();
-		const trace = traces[0] ?? {
+		const [firstTrace] = traces;
+		const trace = firstTrace ?? {
 			label: "Simple Research Kernel",
 			piSessionCount: 0,
 			eventCount: 0,
 			latestEventAt: null
 		};
-		const artifactSessionDir =
-			"containerId" in trace ? this.sessionDirForTrace(trace) : null;
+		const artifactSessionDir = firstTrace ? this.sessionDirForTrace(firstTrace) : null;
+		const scoutReports = artifactSessionDir
+			? this.summarizeArtifacts(this.listScoutReportFiles(artifactSessionDir))
+			: [];
 		return {
 			kernelId: this.kernel.id,
 			concurrency: this.kernel.concurrency,
@@ -258,11 +262,24 @@ export class SimpleResearchKernelStore {
 				latestEventAt: trace.latestEventAt
 			},
 			artifacts: {
-				scoutReports: artifactSessionDir
-					? this.summarizeArtifacts(this.listScoutReportFiles(artifactSessionDir))
-					: [],
+				scoutReports,
 				reports: artifactSessionDir ? this.summarizeArtifacts(this.listReportFiles(artifactSessionDir)) : []
 			},
+			scoutReportCounts: traces.flatMap((session) => {
+				const { containerId } = session;
+				if (session === firstTrace) return [{ containerId, count: scoutReports.length }];
+				const sessionDir = this.sessionDirForTrace(session);
+				try {
+					return [{ containerId, count: sessionDir ? this.listScoutReportFiles(sessionDir).length : 0 }];
+				} catch (error) {
+					// A historical count is optional. The main artifact read above stays strict.
+					if (!(error instanceof Error && "syscall" in error && error.syscall === "scandir")) {
+						throw error;
+					}
+					console.warn(`Could not count scout reports for research session ${containerId}: ${error.message}`);
+					return [];
+				}
+			}),
 			latestReport: this.latestReportText
 		};
 	}

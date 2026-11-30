@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { runBackfill } from "./backfill";
+import { runTuiIngest } from "./tui-ingest";
 
 const PI_SESSION_UUID = "11111111-2222-3333-4444-555555555555";
 const CONTAINER_ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
@@ -172,6 +173,36 @@ describe("runBackfill", () => {
     expect(second.eventsInserted).toBe(0);
     expect(second.eventsSkipped).toBe(EXPECTED_EVENT_COUNT);
     expect(countTraceEvents(dbPath)).toBe(EXPECTED_EVENT_COUNT);
+  });
+
+  test("TUI ingest uses the checkout template until a local manifest is published", async () => {
+    const kernelRoot = dirname(dbPath);
+    const file = join(jsonlDir, "tui.jsonl");
+    await mkdir(kernelRoot);
+    await writeFile(join(kernelRoot, "kernel.template.json"), JSON.stringify({
+      kernelId: "agent-kernel",
+      dbPath: "trace.db",
+    }));
+    await writeFile(file, jsonl([
+      ...fixtureSessionLines(),
+      {
+        type: "custom",
+        customType: "agent-kernel:tui-session-meta",
+        timestamp: "2026-07-01T10:00:09.000Z",
+        data: { containerId: CONTAINER_ID, agentName: "context-editor", targetKernelRoot: kernelRoot },
+      },
+    ]));
+
+    const initial = await runTuiIngest({ files: [file], dryRun: true });
+    expect(initial.warnings).toEqual([]);
+    expect(initial.results.map((result) => result.dbPath)).toEqual([dbPath]);
+
+    await writeFile(join(kernelRoot, "kernel.json"), JSON.stringify({
+      kernelId: "agent-kernel",
+      dbPath: "local.db",
+    }));
+    const published = await runTuiIngest({ files: [file], dryRun: true });
+    expect(published.results.map((result) => result.dbPath)).toEqual([join(kernelRoot, "local.db")]);
   });
 
   test("stamps containerId, runId, and pi session uuid onto inserted rows", async () => {

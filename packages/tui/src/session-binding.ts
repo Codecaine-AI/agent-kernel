@@ -20,10 +20,11 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 import {
+	findKernelFileInProject,
 	findProjectKernelFile,
 	locateGenericCatalog,
 	type CatalogSource,
@@ -65,7 +66,7 @@ export interface SessionBindingMarkers {
 export interface ResolvedKernelTarget {
 	/** Absolute path of the owning `.agent-kernel/` dir, or null if none. */
 	root: string | null;
-	/** kernelId read from `<root>/kernel.json`, or null when unreadable. */
+	/** kernelId from the manifest or template, or null when unreadable. */
 	kernelId: string | null;
 }
 
@@ -97,8 +98,8 @@ export function resolveTargetKernelRoot(cwd: string): ResolvedKernelTarget {
 	}
 	const catalogRoot = locateGenericCatalog().root;
 	if (catalogRoot) {
-		const fallbackFile = join(dirname(catalogRoot), ".agent-kernel", "kernel.json");
-		if (existsSync(fallbackFile)) {
+		const fallbackFile = findKernelFileInProject(dirname(catalogRoot));
+		if (fallbackFile) {
 			return { root: dirname(fallbackFile), kernelId: readKernelId(fallbackFile) };
 		}
 	}
