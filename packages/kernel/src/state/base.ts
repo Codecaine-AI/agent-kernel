@@ -24,6 +24,7 @@ import { applyWindow } from "./window";
 /** Base state: bookkeeping only. The working picture is the transcript. */
 export interface BaseState {
 	kind: "base";
+	/** Completed turns in the current kernel run. */
 	turns: number;
 	userMessages: number;
 	toolCalls: number;
@@ -71,7 +72,7 @@ export function renderRollingWindow(ctx: RenderContext): RenderResult {
 
 export const baseStateModule: StateModule<BaseState> = {
 	seed(_ctx, prior) {
-		return prior ? { ...prior } : emptyBaseState();
+		return prior ? { ...prior, turns: 0 } : emptyBaseState();
 	},
 
 	update(state: BaseState, event: SessionEvent): BaseState {

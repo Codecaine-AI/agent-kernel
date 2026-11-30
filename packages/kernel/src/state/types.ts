@@ -78,6 +78,7 @@ export interface StateToolResultEvent extends SessionEventBase {
  */
 export interface StateTurnEndEvent extends SessionEventBase {
 	kind: "turn_end";
+	/** 0-based index of the completed turn within the kernel run. */
 	turnIndex: number;
 	stopReason?: string;
 }
@@ -157,7 +158,7 @@ export interface RenderContext {
 	 * state. Renderers window over this instead of duplicating it into S.
 	 */
 	messages: AgentMessage[];
-	/** 0-based index of the turn about to run. */
+	/** 0-based index of the turn about to run within the kernel run. */
 	turnIndex: number;
 	/** The agent's resolved window policy. */
 	window: ResolvedWindowPolicy;
