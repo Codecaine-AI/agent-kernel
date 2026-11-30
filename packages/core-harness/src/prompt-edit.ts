@@ -75,7 +75,7 @@ export interface PromptEditTraceKernelOptions {
 export interface PromptEditTraceKernelBoot {
 	kernel: KernelInstance<unknown>;
 	dbPath: string;
-	close: () => void;
+	close: () => Promise<void>;
 }
 
 /**
@@ -110,8 +110,9 @@ export async function bootPromptEditTraceKernel(
 	return {
 		kernel,
 		dbPath,
-		close: () => {
+		close: async () => {
 			kernel.dispose();
+			await kernel.traceWriter.flush();
 			handle.close();
 		},
 	};

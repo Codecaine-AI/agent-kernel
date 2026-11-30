@@ -68,7 +68,7 @@ async function shutdown(): Promise<void> {
 	shuttingDown = true;
 	app.stop();
 	promptEditSessions.disposeAll();
-	promptEditTraceKernel?.close();
+	await promptEditTraceKernel?.close();
 	boot.kernel.dispose();
 	await boot.kernel.traceWriter.flush();
 	boot.closeDatabase();
