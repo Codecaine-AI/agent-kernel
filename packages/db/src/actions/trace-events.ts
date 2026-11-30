@@ -96,7 +96,12 @@ export async function getLatestRunTurnSnapshot(
         and not exists (
           select 1 from json_each(${data}, '$.message_refs') as ref
           where case when ref.type = 'object' then
-            json_type(ref.value, '$.index') is not 'integer'
+            not case json_type(ref.value, '$.index')
+              when 'integer' then 1
+              when 'real' then json_extract(ref.value, '$.index')
+                = cast(json_extract(ref.value, '$.index') as integer)
+              else 0
+            end
             or json_type(ref.value, '$.blob_hash') is not 'text'
           else 1 end
         )

@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { sql } from "drizzle-orm";
 
 import {
 	ensureKernelObservabilitySchema,
@@ -288,6 +289,44 @@ describe("GET /kernel/runs/:runId/turns/:turnNumber/context", () => {
 			results.push([response.status, body.prompt_hash]);
 		}
 		expect(results).toEqual([[200, "prompt-1000"], [200, "prompt-1001"]]);
+	});
+
+	test.each(["0.0", "0e0"])("keeps the latest usable snapshot with index %s", async (index) => {
+		const usable = createPiRequestSnapshotEvent(
+			{ containerId: CONTAINER_ID, runId: RUN_ID },
+			makeSnapshotData({ prompt_hash: "usable" }),
+			{ eventId: "usable", timestamp: "2090-01-01T00:00:00.000Z" },
+		);
+		const newer = { ...usable, eventId: "newer", timestamp: "2090-01-02T00:00:00.000Z" };
+		await insertTraceEventsBatch(handle.db, [usable, newer]);
+
+		// Write the stored bytes directly so serialization preserves the index spelling.
+		const payload = JSON.stringify(usable.eventData);
+		handle.db.run(sql`UPDATE trace_events
+			SET event_data = ${payload.replace('"index":0', `"index":${index}`)}
+			WHERE event_id = ${usable.eventId}`);
+
+		for (const malformed of [
+			"{",
+			...["0.5", '"0"', "null", "true", "1e999"].map((value) =>
+				payload.replace('"index":0', `"index":${value}`),
+			),
+			payload.replace('"index":0,', ""),
+			payload.replace(`"blob_hash":"${userMessageHash}"`, '"blob_hash":null'),
+		]) {
+			handle.db.run(sql`UPDATE trace_events
+				SET event_data = ${malformed.replace('"usable"', '"newer"')}
+				WHERE event_id = ${newer.eventId}`);
+			const response = await app.handle(
+				new Request(url(`/kernel/runs/${RUN_ID}/turns/${TURN_NUMBER}/context`)),
+			);
+			expect(response.status).toBe(200);
+			expect(await response.json()).toMatchObject({
+				prompt_hash: "usable",
+				messages: [userMessage, assistantMessage],
+				refs: [{ index: 0 }, { index: 1 }],
+			});
+		}
 	});
 
 	test("404s for an unknown run and an unknown turn", async () => {
