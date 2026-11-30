@@ -13,6 +13,7 @@ import { createUserMessageEvent } from "@codecaine-ai/agent-kernel-protocol";
 
 import {
   createAgentRun,
+  deleteKernelTraceRows,
   getAgentRun,
   getContainer,
   getKernelTraceReadRows,
@@ -303,4 +304,22 @@ describe("container-first read api", () => {
     const container = await getContainer(handle.db, "c1");
     expect(container?.status).toBe("active");
   });
+});
+
+test("a rejected subtree deletion preserves the root trace", async () => {
+  const db = handle.db;
+  await upsertContainer(db, {
+    id: "root", kernelId: "kernel", kind: "session", appKey: ["root"],
+  });
+  await upsertContainer(db, {
+    id: "child", kernelId: "kernel", kind: "worker", appKey: ["child"], parentContainerId: "root",
+  });
+  await insertTraceEventsBatch(db, [
+    createUserMessageEvent({ containerId: "root", runId: "run" }, "keep this event", "build"),
+  ]);
+  const before = await listTraceEventsForContainer(db, "root");
+  expect(before).toHaveLength(1);
+
+  await expect(deleteKernelTraceRows(db, "root", { maxContainers: 1 })).rejects.toThrow();
+  expect(await listTraceEventsForContainer(db, "root")).toEqual(before);
 });
