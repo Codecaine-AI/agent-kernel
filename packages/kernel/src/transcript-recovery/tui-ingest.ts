@@ -229,24 +229,28 @@ function resolveTarget(
   const local = path.join(targetKernelRoot, "kernel.json");
   const template = path.join(targetKernelRoot, "kernel.template.json");
   let kernelFile = local;
-  let manifest: { kernelId?: unknown; dbPath?: unknown };
+  let manifest: unknown;
   try {
     if (!fs.lstatSync(local, { throwIfNoEntry: false }) && fs.existsSync(template)) {
       kernelFile = template;
     }
-    manifest = JSON.parse(fs.readFileSync(kernelFile, "utf8")) as typeof manifest;
+    manifest = JSON.parse(fs.readFileSync(kernelFile, "utf8"));
   } catch (err) {
     return {
       error: `cannot read ${kernelFile}: ${err instanceof Error ? err.message : String(err)}`,
     };
   }
-  const rawDbPath = str(manifest.dbPath);
+  if (manifest === null || typeof manifest !== "object" || Array.isArray(manifest)) {
+    return { error: `cannot read ${kernelFile}: expected a JSON object` };
+  }
+  const rawDbPath = "dbPath" in manifest ? str(manifest.dbPath) : null;
   const dbPath = rawDbPath
     ? path.isAbsolute(rawDbPath)
       ? rawDbPath
       : path.resolve(targetKernelRoot, rawDbPath)
     : path.join(targetKernelRoot, "trace.db");
-  const kernelId = str(manifest.kernelId) ?? fallbackKernelId ?? "agent-kernel";
+  const manifestKernelId = "kernelId" in manifest ? str(manifest.kernelId) : null;
+  const kernelId = manifestKernelId ?? fallbackKernelId ?? "agent-kernel";
   return { dbPath, kernelId };
 }
 
