@@ -166,6 +166,58 @@ describe("Kernel catalog shared prompt store", () => {
 		).toBe(true);
 	});
 
+	test("revision history recovers both committed saves after failed revision writes", async () => {
+		const first = prompt("First committed edit.");
+		const second = prompt("Second committed edit.");
+		const firstHash = hashPrompt(first);
+		const secondHash = hashPrompt(second);
+
+		handle.db.run("PRAGMA query_only = ON");
+		expect(await service.savePrompt(AGENT, first, hashPrompt(initial))).toMatchObject({
+			committed: true, hash: firstHash,
+		});
+		expect(await service.savePrompt(AGENT, second, firstHash)).toMatchObject({
+			committed: true, hash: secondHash,
+		});
+		handle.db.run("PRAGMA query_only = OFF");
+
+		const revisions = await service.listRevisions(AGENT);
+		const labHashes = revisions
+			?.filter((row) => row.source === "lab-save")
+			.map((row) => row.hash);
+		expect(labHashes).toEqual([secondHash, firstHash]);
+		expect(await service.listRevisions(AGENT)).toEqual(revisions);
+	});
+
+	test("a rejected Lab revision does not fail a later save or change history order after recovery", async () => {
+		const first = prompt("Rejected Lab revision.");
+		const second = prompt("Successful Lab revision.");
+		const firstHash = hashPrompt(first);
+		const secondHash = hashPrompt(second);
+		handle.db.run(`
+			CREATE TRIGGER reject_first_revision BEFORE INSERT ON prompt_revisions
+			WHEN NEW.hash = '${firstHash}'
+			BEGIN SELECT RAISE(ABORT, 'first revision rejected'); END
+		`);
+
+		expect(await service.savePrompt(AGENT, first, hashPrompt(initial))).toMatchObject({
+			ok: false, committed: true, hash: firstHash,
+		});
+		expect(await service.savePrompt(AGENT, second, firstHash)).toEqual({
+			ok: true, hash: secondHash,
+		});
+		expect((await service.getAgentDetail(AGENT))?.promptHash).toBe(secondHash);
+		const partial = await service.listRevisions(AGENT);
+		expect(partial?.map((row) => row.hash)).toContain(secondHash);
+		expect(partial?.map((row) => row.hash)).not.toContain(firstHash);
+
+		handle.db.run("DROP TRIGGER reject_first_revision");
+		const recovered = await service.listRevisions(AGENT);
+		expect(recovered?.filter((row) => row.source === "lab-save").map((row) => row.hash))
+			.toEqual([secondHash, firstHash]);
+		expect(await service.listRevisions(AGENT)).toEqual(recovered);
+	});
+
 	test("reports a committed save when database revision recording fails", async () => {
 		let databaseAvailable = false;
 		const dbFailure = createKernelCatalogService({
