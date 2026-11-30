@@ -81,6 +81,40 @@ function writeWorker(catalogRoot: string, model: string, name = "worker"): void 
 }
 
 describe("spawnAgent", () => {
+	test("a context assembly failure closes the persisted run with an error", async () => {
+		const faux = fauxProvider({ provider: "spawn-test", models: [{ id: "spawn-model" }] });
+		const catalogRoot = join(root, "catalog");
+		writeWorker(catalogRoot, "spawn-test/spawn-model");
+		writeFileSync(
+			join(catalogRoot, "worker", "context.ts"),
+			'export default { loaders: [], assemble() { throw new Error("assembly failed"); } };',
+		);
+		const kernel = createKernel({
+			id: "spawn-context-failure",
+			db: handle.db,
+			catalog: { roots: [catalogRoot] },
+			sharedTools: () => [(pi) => pi.registerProvider(faux.provider)],
+			piSessionsDir: join(root, "pi-sessions"),
+			piAgentDir: join(root, "pi-agent"),
+			logger: quietLogger,
+		});
+		try {
+			const container = await kernel.container({ kind: "session", key: ["context-failure"] });
+			let runId = "";
+			await expect(kernel.spawnAgent("worker", "Say done.", null, {
+				workingDir: root,
+				containerId: container.id,
+				onRunStarted: (info) => { runId = info.runId; },
+			})).rejects.toThrow("assembly failed");
+
+			const run = await getAgentRun(handle.db, runId);
+			expect(run).toMatchObject({ status: "error", endedAt: expect.any(String) });
+		} finally {
+			await kernel.traceWriter.flush();
+			kernel.dispose();
+		}
+	});
+
 	test("spawnAgent result carries runId, containerId, piSessionId", async () => {
 		const faux = fauxProvider({
 			provider: "spawn-test",
