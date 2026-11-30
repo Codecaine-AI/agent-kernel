@@ -493,6 +493,14 @@ describe("re-run on reply", () => {
 		spawned.disposeAll();
 	});
 
+	test("an applied request refuses further replies", async () => {
+		const { sessionId } = await sessionWithTwoProposals();
+		expect((await service.acceptProposal(sessionId, "R1"))?.ok).toBe(true);
+
+		const result = service.replyToRequest(sessionId, "R1", "Please revise it again.");
+		expect(result?.ok).toBe(false);
+	});
+
 	test("a headless session (no spawn seam) just records the reply", async () => {
 		const { sessionId, session } = await sessionWithTwoProposals();
 		const result = service.replyToRequest(sessionId, "R1", "Shorter.");
