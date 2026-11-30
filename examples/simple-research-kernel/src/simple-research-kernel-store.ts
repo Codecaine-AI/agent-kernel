@@ -265,14 +265,20 @@ export class SimpleResearchKernelStore {
 				scoutReports,
 				reports: artifactSessionDir ? this.summarizeArtifacts(this.listReportFiles(artifactSessionDir)) : []
 			},
-			scoutReportCounts: traces.map((session) => {
+			scoutReportCounts: traces.flatMap((session) => {
+				const { containerId } = session;
+				if (session === firstTrace) return [{ containerId, count: scoutReports.length }];
 				const sessionDir = this.sessionDirForTrace(session);
-				return {
-					containerId: session.containerId,
-					count: session === firstTrace
-						? scoutReports.length
-						: sessionDir ? this.listScoutReportFiles(sessionDir).length : 0,
-				};
+				try {
+					return [{ containerId, count: sessionDir ? this.listScoutReportFiles(sessionDir).length : 0 }];
+				} catch (error) {
+					// A historical count is optional. The main artifact read above stays strict.
+					if (!(error instanceof Error && "syscall" in error && error.syscall === "scandir")) {
+						throw error;
+					}
+					console.warn(`Could not count scout reports for research session ${containerId}: ${error.message}`);
+					return [];
+				}
 			}),
 			latestReport: this.latestReportText
 		};

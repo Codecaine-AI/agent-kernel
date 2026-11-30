@@ -51,6 +51,15 @@ test("the active run keeps its scout report count when another session updates",
 				const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 				expect(text).toContain("2 scout reports");
 			}
+
+			const historicalMemory = join(root, "B", "research-memory");
+			mkdirSync(historicalMemory, { recursive: true });
+			writeFileSync(join(historicalMemory, "scout-reports"), "not a directory");
+
+			const info = await store.getResearchInfo([a, b]);
+			expect(info.artifacts.scoutReports).toHaveLength(2);
+			expect(info.scoutReportCounts).toEqual([{ containerId: "A", count: 2 }]);
+			await expect(store.getResearchInfo([b, a])).rejects.toMatchObject({ code: "ENOTDIR" });
 		} finally {
 			store.kernel.dispose();
 		}

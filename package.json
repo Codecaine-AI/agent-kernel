@@ -7,6 +7,7 @@
   "workspaces": ["packages/*", "examples/*"],
   "scripts": {
     "core-harness": "bun packages/core-harness/src/server.ts",
+    "init:core-manifest": "bun packages/core-harness/src/init-manifest.ts",
     "dev:simple-research": "bun run --cwd examples/simple-research-kernel dev",
     "test": "bun run test:boundaries && bun run test:packages",
     "test:boundaries": "bun run scripts/check-package-boundaries.ts && bun test ./scripts",

@@ -33,7 +33,7 @@
  * above the start dir and no generic catalog) or unknown agent name.
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import {
 	buildRegistry,
@@ -317,9 +317,11 @@ async function main(argv: string[]): Promise<number> {
 	if (manifestPath) {
 		const manifest = readKernelManifest(manifestPath);
 		console.log(`kernel: ${manifest.kernelId ?? "(unnamed)"}  (${manifestPath})`);
+		const projectDir = dirname(dirname(manifestPath));
 		for (const root of manifest.catalogRoots ?? []) {
-			if (isDirectory(root)) projectRoots.push(root);
-			else console.log(`  !! catalogRoot missing on disk: ${root}`);
+			const path = isAbsolute(root) ? root : resolve(projectDir, root);
+			if (isDirectory(path)) projectRoots.push(path);
+			else console.log(`  !! catalogRoot missing on disk: ${path}`);
 		}
 	} else {
 		console.log(`no .agent-kernel/kernel.json at or above ${startDir}`);
