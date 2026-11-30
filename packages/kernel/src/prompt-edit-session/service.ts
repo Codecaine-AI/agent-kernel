@@ -457,6 +457,7 @@ interface ManagedSession {
 	acceptedCount: number;
 	applied: AppliedProposalRecord[];
 	review: Map<string, PromptEditReviewStatus>;
+	reviewTail: Promise<void>;
 	listeners: Set<PromptEditSessionStreamListener>;
 	unsubscribeSession: () => void;
 	agent: PromptEditSessionAgentState;
@@ -476,6 +477,25 @@ export function createPromptEditSessionService(
 	const allowWrites = opts.allowWrites ?? false;
 	const now = opts.now ?? (() => new Date().toISOString());
 	const sessions = new Map<string, ManagedSession>();
+
+	// Review operations share the saved document and staged proposal order.
+	// Hold the queue through the save and the in-memory review update.
+	function serializeReview<T, Args extends unknown[]>(
+		review: (m: ManagedSession, ...args: Args) => Promise<T>,
+	): (sessionId: string, ...args: Args) => Promise<T | null> {
+		return async (sessionId, ...args) => {
+			const m = sessions.get(sessionId);
+			if (!m) return null;
+			const result = m.reviewTail.then(() =>
+				m.disposed ? null : review(m, ...args),
+			);
+			m.reviewTail = result.then(
+				() => undefined,
+				() => undefined,
+			);
+			return result;
+		};
+	}
 
 	function emit(m: ManagedSession, event: PromptEditSessionStreamEvent): void {
 		for (const listener of [...m.listeners]) listener(event);
@@ -736,6 +756,7 @@ export function createPromptEditSessionService(
 				acceptedCount: 0,
 				applied: [],
 				review: new Map(),
+				reviewTail: Promise.resolve(),
 				listeners: new Set(),
 				unsubscribeSession: () => {},
 				agent: {
@@ -816,9 +837,10 @@ export function createPromptEditSessionService(
 			return () => m.listeners.delete(listener);
 		},
 
-		async acceptProposal(sessionId, requestAlias) {
-			const m = sessions.get(sessionId);
-			if (!m) return null;
+		acceptProposal: serializeReview(async (
+			m,
+			requestAlias: string,
+		): Promise<AcceptPromptEditProposalResult> => {
 			const alias = requestAlias.trim();
 			if (!allowWrites) {
 				return { ok: false, failure: { kind: "writes_disabled" } };
@@ -924,11 +946,13 @@ export function createPromptEditSessionService(
 				hash: saved.hash,
 				annotation,
 			};
-		},
+		}),
 
-		async rejectProposal(sessionId, requestAlias, note) {
-			const m = sessions.get(sessionId);
-			if (!m) return null;
+		rejectProposal: serializeReview(async (
+			m,
+			requestAlias: string,
+			note?: string,
+		): Promise<RejectPromptEditProposalResult> => {
 			const alias = requestAlias.trim();
 			if (!allowWrites) {
 				return { ok: false, failure: { kind: "writes_disabled" } };
@@ -994,11 +1018,12 @@ export function createPromptEditSessionService(
 				request: discarded.request,
 				annotation,
 			};
-		},
+		}),
 
-		async undoAccepted(sessionId, requestAlias) {
-			const m = sessions.get(sessionId);
-			if (!m) return null;
+		undoAccepted: serializeReview(async (
+			m,
+			requestAlias: string,
+		): Promise<UndoAcceptedProposalResult> => {
 			const alias = requestAlias.trim();
 			if (!allowWrites) {
 				return { ok: false, failure: { kind: "writes_disabled" } };
@@ -1078,7 +1103,7 @@ export function createPromptEditSessionService(
 				transactionId: top.transactionId,
 				hash: saved.hash,
 			};
-		},
+		}),
 
 		replyToRequest(sessionId, requestAlias, body) {
 			const m = sessions.get(sessionId);
