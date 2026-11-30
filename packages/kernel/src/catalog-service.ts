@@ -30,7 +30,6 @@ import {
 	getPromptRevisionStats,
 	listPromptRevisionsForAgent,
 	PROMPT_REVISION_SOURCE,
-	upsertPromptRevision,
 	type KernelDatabase,
 	type PromptRevision,
 	type PromptRevisionSource,
@@ -71,6 +70,7 @@ import {
 	type AgentContextResolver,
 	type LoaderCatalog,
 } from "./context";
+import { flushPromptRevisions } from "./pending-prompt-revisions";
 import {
 	messageText,
 	normalizeRenderOutput,
@@ -368,13 +368,10 @@ export function createKernelCatalogService(
 		}
 	}
 
-	async function flushPendingRevisions(name: string, db: KernelDatabase): Promise<void> {
+	async function flushPendingRevisions(name: string, db: KernelDatabase, currentHash?: string): Promise<void> {
 		const pending = pendingRevisions.get(name);
 		if (!pending) return;
-		for (const [hash, revision] of pending) {
-			await upsertPromptRevision(db, revision);
-			if (pending.get(hash) === revision) pending.delete(hash);
-		}
+		await flushPromptRevisions(db, pending, currentHash);
 		if (pending.size === 0 && pendingRevisions.get(name) === pending) {
 			pendingRevisions.delete(name);
 		}
@@ -634,7 +631,7 @@ export function createKernelCatalogService(
 			pendingRevisions.set(name, pending);
 			try {
 				registry.reloadAgentPrompt(name);
-				await flushPendingRevisions(name, opts.db());
+				await flushPendingRevisions(name, opts.db(), saved.hash);
 			} catch (err) {
 				const detail = err instanceof Error ? err.message : String(err);
 				return {

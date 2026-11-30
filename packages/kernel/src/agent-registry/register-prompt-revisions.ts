@@ -10,12 +10,15 @@ import {
 import { canonicalizePrompt } from "@codecaine-ai/prompt-kit";
 import { readLatestPromptChange } from "@codecaine-ai/prompt-kit-server";
 
+import { flushPromptRevisions } from "../pending-prompt-revisions";
 import type { AgentDefinition, AgentRegistry } from "./registry/types";
 
-const pendingDiskRevisions = new WeakMap<
-	KernelDatabase,
-	Map<string, Map<string, Promise<PromptRevision>>>
->();
+type DiskRevisionHistory = {
+	pending: Map<string, Promise<PromptRevision>>;
+	lastEditTime: number;
+};
+
+const diskRevisionHistories = new WeakMap<KernelDatabase, Map<string, DiskRevisionHistory>>();
 
 /**
  * Upsert one prompt_revisions row per catalog agent whose prompt is a
@@ -65,38 +68,27 @@ export async function syncAgentPromptFromDisk(
 	const { def, changed, error } = registry.refreshAgentPromptFromDisk(name);
 	if (!db) return def;
 	const freshEdit = changed && !error;
-	let pendingByAgent = pendingDiskRevisions.get(db);
-	let pending = pendingByAgent?.get(name);
-	if (!freshEdit && !pending) return def;
-	if (!pendingByAgent) {
-		pendingByAgent = new Map();
-		pendingDiskRevisions.set(db, pendingByAgent);
+	let histories = diskRevisionHistories.get(db);
+	let history = histories?.get(name);
+	if (!freshEdit && !history?.pending.size) return def;
+	if (!histories) {
+		histories = new Map();
+		diskRevisionHistories.set(db, histories);
 	}
-	if (!pending) {
-		pending = new Map();
-		pendingByAgent.set(name, pending);
+	if (!history) {
+		history = { pending: new Map(), lastEditTime: 0 };
+		histories.set(name, history);
 	}
-	if (freshEdit && !pending.has(def.promptHash)) {
-		pending.set(def.promptHash, diskRevision(def));
+	if (freshEdit && !history.pending.has(def.promptHash)) {
+		history.lastEditTime = Math.max(Date.now(), history.lastEditTime + 1);
+		const createdAt = new Date(history.lastEditTime).toISOString();
+		history.pending.set(def.promptHash, diskRevision(def, createdAt));
 	}
-	try {
-		for (const [hash, revision] of pending) {
-			await upsertPromptRevision(db, await revision);
-			if (pending.get(hash) === revision) pending.delete(hash);
-		}
-	} catch (err) {
-		// As before, callers that discover a new edit can see the write error.
-		// Later reads can still serve the cached prompt while writes are blocked.
-		if (freshEdit) throw err;
-	}
-	if (pending.size === 0 && pendingByAgent.get(name) === pending) {
-		pendingByAgent.delete(name);
-	}
+	await flushPromptRevisions(db, history.pending, freshEdit ? def.promptHash : undefined);
 	return def;
 }
 
-async function diskRevision(def: AgentDefinition): Promise<PromptRevision> {
-	const createdAt = new Date().toISOString();
+async function diskRevision(def: AgentDefinition, createdAt: string): Promise<PromptRevision> {
 	let source: PromptRevisionSource = PROMPT_REVISION_SOURCE.DISK_SYNC;
 	const latestChange = await readLatestPromptChange({
 		root: dirname(def.promptFile),
