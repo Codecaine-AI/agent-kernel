@@ -6,12 +6,14 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
 	ensureKernelObservabilitySchema,
+	insertTraceEventsBatch,
 	openKernelDatabase,
 	openKernelDatabaseReadOnly,
 	upsertContainer,
 	upsertPiAgentSession,
 	type KernelDatabaseHandle,
 } from "@codecaine-ai/agent-kernel-db";
+import { createPiTurnStartEvent } from "@codecaine-ai/agent-kernel-protocol";
 
 import { createContainerReadService } from "./read-service";
 
@@ -32,6 +34,33 @@ afterEach(() => {
 });
 
 describe("createContainerReadService", () => {
+	test("session modification time stays current on partial and empty event pages", async () => {
+		const containerId = "paged-session";
+		const first = "2026-10-07T12:00:01.000Z";
+		const latest = "2026-10-07T12:00:02.000Z";
+		await upsertContainer(handle.db, {
+			id: containerId,
+			kernelId: "demo",
+			kind: "session",
+			appKey: [containerId],
+			createdAt: NOW,
+		});
+		await insertTraceEventsBatch(handle.db, [
+			createPiTurnStartEvent({ containerId }, { turnNumber: 1, timestamp: first }),
+			createPiTurnStartEvent({ containerId }, { turnNumber: 2, timestamp: latest }),
+		]);
+
+		const service = createContainerReadService({ db: handle.db });
+		const list = await service.listSessionContainers();
+		const partial = await service.getContainerTrace(containerId, { limit: 1 });
+		const empty = await service.getContainerTrace(containerId, { after: latest });
+
+		expect(partial?.events.map(event => event.timestamp)).toEqual([first]);
+		expect(empty?.events).toEqual([]);
+		expect(list.trace_sessions[0]?.updatedAt).toBe(latest);
+		expect([partial?.session.updatedAt, empty?.session.updatedAt]).toEqual([latest, latest]);
+	});
+
 	test("toPiSession passes kind", async () => {
 		const db = handle.db;
 		await upsertContainer(db, {
