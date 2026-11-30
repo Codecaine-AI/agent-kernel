@@ -34,31 +34,79 @@ afterEach(() => {
 });
 
 describe("createContainerReadService", () => {
-	test("session modification time stays current on partial and empty event pages", async () => {
+	test("session list and detail use the same subtree activity time on every event page", async () => {
 		const containerId = "paged-session";
 		const first = "2026-10-07T12:00:01.000Z";
-		const latest = "2026-10-07T12:00:02.000Z";
-		await upsertContainer(handle.db, {
-			id: containerId,
-			kernelId: "demo",
-			kind: "session",
-			appKey: [containerId],
-			createdAt: NOW,
-		});
+		const childTime = "2026-10-07T12:00:02.000Z";
+		const latest = "2026-10-07T12:00:03.000Z";
+		const otherTime = "2026-10-07T12:00:04.000Z";
+		const startedAt = "2026-10-07T12:00:05.000Z";
+		const endedAt = "2026-10-07T12:00:06.000Z";
+		const containers = [
+			{ id: containerId, kind: "session", endedAt },
+			{ id: "child", kind: "session", parentContainerId: containerId },
+			{ id: "grandchild", kind: "node", parentContainerId: "child" },
+			{ id: "other-root", kind: "session" },
+			{ id: "ended", kind: "session", startedAt, endedAt },
+			{ id: "started", kind: "session", startedAt },
+			{ id: "created", kind: "session" },
+			{ id: "silent-child", kind: "node", parentContainerId: "created", endedAt },
+		];
+		for (const container of containers) {
+			await upsertContainer(handle.db, {
+				kernelId: "demo",
+				appKey: [container.id],
+				createdAt: NOW,
+				...container,
+			});
+		}
 		await insertTraceEventsBatch(handle.db, [
 			createPiTurnStartEvent({ containerId }, { turnNumber: 1, timestamp: first }),
-			createPiTurnStartEvent({ containerId }, { turnNumber: 2, timestamp: latest }),
+			createPiTurnStartEvent({ containerId: "child" }, { turnNumber: 1, timestamp: childTime }),
+			createPiTurnStartEvent({ containerId: "grandchild" }, { turnNumber: 1, timestamp: latest }),
+			createPiTurnStartEvent({ containerId: "other-root" }, { turnNumber: 1, timestamp: otherTime }),
 		]);
 
 		const service = createContainerReadService({ db: handle.db });
 		const list = await service.listSessionContainers();
+		const full = await service.getContainerTrace(containerId);
 		const partial = await service.getContainerTrace(containerId, { limit: 1 });
+		const offset = await service.getContainerTrace(containerId, { after: childTime });
 		const empty = await service.getContainerTrace(containerId, { after: latest });
 
-		expect(partial?.events.map(event => event.timestamp)).toEqual([first]);
+		expect(full?.containers.map((container) => container.id)).toEqual([
+			containerId, "child", "grandchild",
+		]);
+		expect(full?.events.map((event) => [event.containerId, event.timestamp])).toEqual([
+			[containerId, first], ["child", childTime], ["grandchild", latest],
+		]);
+		expect(partial?.events.map((event) => event.timestamp)).toEqual([first]);
+		expect(offset?.events.map((event) => event.timestamp)).toEqual([latest]);
 		expect(empty?.events).toEqual([]);
-		expect(list.trace_sessions[0]?.updatedAt).toBe(latest);
-		expect([partial?.session.updatedAt, empty?.session.updatedAt]).toEqual([latest, latest]);
+		expect({
+			list: Object.fromEntries(list.trace_sessions.map((row) => [
+				row.id, [row.updatedAt, row.latestEventAt, row.eventCount],
+			])),
+			detailPages: [full, partial, offset, empty].map((page) => page?.session.updatedAt),
+		}).toEqual({
+			list: {
+				[containerId]: [latest, latest, 1],
+				child: [latest, latest, 1],
+				"other-root": [otherTime, otherTime, 1],
+				ended: [endedAt, null, 0],
+				started: [startedAt, null, 0],
+				created: [NOW, null, 0],
+			},
+			detailPages: [latest, latest, latest, latest],
+		});
+		const otherDetails = await Promise.all(
+			["child", "other-root", "ended", "started", "created"].map(
+				(id) => service.getContainerTrace(id, { after: endedAt }),
+			),
+		);
+		expect(otherDetails.map((detail) => detail?.session.updatedAt)).toEqual([
+			latest, otherTime, endedAt, startedAt, NOW,
+		]);
 	});
 
 	test("toPiSession passes kind", async () => {
