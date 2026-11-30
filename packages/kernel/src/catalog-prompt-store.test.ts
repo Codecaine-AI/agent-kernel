@@ -166,6 +166,29 @@ describe("Kernel catalog shared prompt store", () => {
 		).toBe(true);
 	});
 
+	test("revision history recovers both committed saves after failed revision writes", async () => {
+		const first = prompt("First committed edit.");
+		const second = prompt("Second committed edit.");
+		const firstHash = hashPrompt(first);
+		const secondHash = hashPrompt(second);
+
+		handle.db.run("PRAGMA query_only = ON");
+		expect(await service.savePrompt(AGENT, first, hashPrompt(initial))).toMatchObject({
+			committed: true, hash: firstHash,
+		});
+		expect(await service.savePrompt(AGENT, second, firstHash)).toMatchObject({
+			committed: true, hash: secondHash,
+		});
+		handle.db.run("PRAGMA query_only = OFF");
+
+		const revisions = await service.listRevisions(AGENT);
+		const labHashes = revisions
+			?.filter((row) => row.source === "lab-save")
+			.map((row) => row.hash);
+		expect(labHashes).toContain(secondHash);
+		expect(labHashes).toContain(firstHash);
+	});
+
 	test("reports a committed save when database revision recording fails", async () => {
 		let databaseAvailable = false;
 		const dbFailure = createKernelCatalogService({
