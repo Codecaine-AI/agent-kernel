@@ -493,6 +493,17 @@ describe("re-run on reply", () => {
 		spawned.disposeAll();
 	});
 
+	test("a blank reply leaves a resolved request unchanged by annotation ID or alias", async () => {
+		const { sessionId, session, ann2 } = await sessionWithTwoProposals();
+		expect(session.resolve("R2", "done", "Ready for review.").ok).toBe(true);
+		const before = service.getState(sessionId);
+
+		for (const key of [ann2, "R2"]) {
+			expect(service.replyToRequest(sessionId, key, "  ")?.ok).toBe(false);
+			expect(service.getState(sessionId)).toEqual(before);
+		}
+	});
+
 	test("an applied request refuses further replies", async () => {
 		const { sessionId } = await sessionWithTwoProposals();
 		expect((await service.acceptProposal(sessionId, "R1"))?.ok).toBe(true);
