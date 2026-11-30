@@ -163,12 +163,22 @@ export async function listContainerTree(
   rootContainerId: string,
   opts: { maxContainers?: number } = {},
 ): Promise<Container[]> {
-  const maxContainers = clampLimit(opts.maxContainers, 500, 5000);
-  const [root] = await db
-    .select(containerSelection(db))
+  return readContainerTree(db, rootContainerId, opts.maxContainers);
+}
+
+function readContainerTree(
+  db: KernelDatabase,
+  rootContainerId: string,
+  limit: number | undefined,
+): Container[] {
+  const maxContainers = clampLimit(limit, 500, 5000);
+  const selection = containerSelection(db);
+  const root = db
+    .select(selection)
     .from(containers)
     .where(eq(containers.id, rootContainerId))
-    .limit(1);
+    .limit(1)
+    .get();
 
   if (!root) return [];
 
@@ -178,12 +188,13 @@ export async function listContainerTree(
 
   while (frontier.length > 0 && rows.length < maxContainers) {
     const remaining = maxContainers - rows.length;
-    const children = await db
-      .select(containerSelection(db))
+    const children = db
+      .select(selection)
       .from(containers)
       .where(inArray(containers.parentContainerId, frontier))
       .orderBy(asc(containers.createdAt))
-      .limit(remaining);
+      .limit(remaining)
+      .all();
 
     frontier = [];
     for (const child of children) {
@@ -280,15 +291,11 @@ export async function deleteKernelTraceRows(
   rootContainerId: string,
   opts: Pick<KernelTraceReadOptions, "maxContainers"> = {},
 ): Promise<KernelTraceDeleteResult | undefined> {
-  const containerRows = await listContainerTree(db, rootContainerId, {
-    maxContainers: opts.maxContainers,
-  });
-  const rootContainer = containerRows[0];
-  if (!rootContainer) return undefined;
-
-  const containerIds = containerRows.map((container) => container.id);
-
   return runImmediateTransaction(db, (tx) => {
+    const containerRows = readContainerTree(tx, rootContainerId, opts.maxContainers);
+    if (containerRows.length === 0) return undefined;
+
+    const containerIds = containerRows.map((container) => container.id);
     const piSessionRows = tx
       .select({ id: piAgentSessions.id })
       .from(piAgentSessions)
