@@ -23,6 +23,11 @@ export function RunDetails({
 	canOpenTrace,
 	onOpenTrace
 }: RunDetailsProps) {
+	const containerId = selectedTrace?.containerId ?? activeRun?.containerId;
+	const scoutReportCount = containerId
+		? info?.scoutReportCounts.find((session) => session.containerId === containerId)?.count
+		: info?.artifacts.scoutReports.length;
+
 	return (
 		<div className="min-h-0 flex-1 overflow-y-auto p-4">
 			<div className="space-y-5">
@@ -31,7 +36,7 @@ export function RunDetails({
 				{activeRun && <ActiveRun activeRun={activeRun} activeRunError={activeRunError} />}
 
 				<RunArtifacts
-					scoutReportCount={info?.artifacts.scoutReports.length ?? 0}
+					scoutReportCount={scoutReportCount ?? 0}
 					reportCount={info?.artifacts.reports.length ?? 0}
 				/>
 

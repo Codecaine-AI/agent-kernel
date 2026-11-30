@@ -54,6 +54,7 @@ type ResearchHarnessInfo = {
 		scoutReports: ResearchArtifactSummary[];
 		reports: ResearchArtifactSummary[];
 	};
+	scoutReportCounts: Array<{ containerId: string; count: number }>;
 	latestReport: string;
 };
 
@@ -232,14 +233,17 @@ export class SimpleResearchKernelStore {
 
 	async getResearchInfo(traces: KernelTraceSessionSummary[] = []): Promise<ResearchHarnessInfo> {
 		const registry = await this.kernel.registry();
-		const trace = traces[0] ?? {
+		const [firstTrace] = traces;
+		const trace = firstTrace ?? {
 			label: "Simple Research Kernel",
 			piSessionCount: 0,
 			eventCount: 0,
 			latestEventAt: null
 		};
-		const artifactSessionDir =
-			"containerId" in trace ? this.sessionDirForTrace(trace) : null;
+		const artifactSessionDir = firstTrace ? this.sessionDirForTrace(firstTrace) : null;
+		const scoutReports = artifactSessionDir
+			? this.summarizeArtifacts(this.listScoutReportFiles(artifactSessionDir))
+			: [];
 		return {
 			kernelId: this.kernel.id,
 			concurrency: this.kernel.concurrency,
@@ -258,11 +262,18 @@ export class SimpleResearchKernelStore {
 				latestEventAt: trace.latestEventAt
 			},
 			artifacts: {
-				scoutReports: artifactSessionDir
-					? this.summarizeArtifacts(this.listScoutReportFiles(artifactSessionDir))
-					: [],
+				scoutReports,
 				reports: artifactSessionDir ? this.summarizeArtifacts(this.listReportFiles(artifactSessionDir)) : []
 			},
+			scoutReportCounts: traces.map((session) => {
+				const sessionDir = this.sessionDirForTrace(session);
+				return {
+					containerId: session.containerId,
+					count: session === firstTrace
+						? scoutReports.length
+						: sessionDir ? this.listScoutReportFiles(sessionDir).length : 0,
+				};
+			}),
 			latestReport: this.latestReportText
 		};
 	}
