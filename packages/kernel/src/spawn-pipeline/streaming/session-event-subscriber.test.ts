@@ -41,6 +41,36 @@ function recordingEmitter(seen: string[]): KernelEmitter {
 }
 
 describe("subscribeToSession", () => {
+	test("cancellation preserves text streamed without an agent_start event", () => {
+		const { session, emit } = fakeSession();
+		session.messages.push({
+			role: "assistant",
+			content: [{ type: "text", text: "previous answer" }],
+		});
+		const controller = new AbortController();
+		const sub = subscribeToSession(
+			session,
+			{ signal: controller.signal, onTextDelta: () => controller.abort() },
+			undefined,
+		);
+
+		try {
+			emit({ type: "message_start" });
+			emit({
+				type: "message_update",
+				assistantMessageEvent: { type: "text_delta", delta: "current partial" },
+			});
+
+			expect(sub.readResult()).toMatchObject({
+				aborted: true,
+				responseText: "current partial",
+			});
+		} finally {
+			sub.unsub();
+			sub.cleanupAbort();
+		}
+	});
+
 	test("onToolActivity ignores nested calls", () => {
 		const { session, emit } = fakeSession();
 		const activity: Array<{ type: "start" | "end"; toolName: string }> = [];
