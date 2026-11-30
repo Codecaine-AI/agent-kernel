@@ -196,6 +196,9 @@ describe("window — pair-safe turn-boundary cuts", () => {
 			{ start: 0, end: 5 },
 			{ start: 5, end: 6 },
 		]);
+
+		// An in-flight call can still receive a result after this transcript view.
+		expect(segmentTurns(messages.slice(0, 3))).toEqual([{ start: 0, end: 3 }]);
 	});
 
 	test("an empty transcript windows to nothing", () => {
@@ -241,6 +244,22 @@ describe("window — sizing strategies", () => {
 		const keepOne = resolveWindowPolicy({ strategy: "turns", maxTurns: 1 });
 		expect(applyWindow(turnsOf(2), keepOne).elisionMarker).toBe("[turn 1 elided]");
 		expect(applyWindow(turnsOf(6), keepOne).elisionMarker).toBe("[turns 1–5 elided]");
+	});
+
+	test.each([
+		["aborted", "aborted"],
+		["errored", "error"],
+		["legacy", undefined],
+	] as const)("%s: an unfinished call does not keep older turns in the window", (_, stopReason) => {
+		const interrupted = assistantCalls(["unfinished"]);
+		if (interrupted.role !== "assistant") throw new Error("expected assistant fixture");
+		const later = turnsOf(20);
+		const result = applyWindow(
+			[user("start"), { ...interrupted, ...(stopReason && { stopReason }) }, ...later],
+			resolveWindowPolicy({ strategy: "turns", maxTurns: 2 }),
+		);
+		expect(result.elidedTurns).toBe(19);
+		expect(result.messages).toEqual(later.slice(-4));
 	});
 
 	test("'token-budget' fills the ceiling and stops on a turn boundary", () => {
