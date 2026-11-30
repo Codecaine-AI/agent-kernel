@@ -327,7 +327,7 @@ describe("createPiTransport", () => {
 	test("refuses a rotated 5-character credential before the base fetch is called", async () => {
 		const { runtime, registry } = await fakeRegistry();
 		const route = await resolved(registry);
-		await runtime.setRuntimeApiKey("fake", "abcde");
+		await runtime.setRuntimeApiKey("fake", "short");
 		const base = fakeFetch(() => responsesStream("never"));
 		const transport = createPiTransport(registry, route.model, { reasoning: "low", secrets: route.secrets, fetch: base.fetch });
 
