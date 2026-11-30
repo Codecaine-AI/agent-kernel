@@ -721,6 +721,20 @@ describe("rejectProposal", () => {
 		expect((await service.acceptProposal(sessionId, "R1"))?.ok).toBe(true);
 	});
 
+	test("overlapping accept and reject cannot both settle the same proposal", async () => {
+		const { sessionId } = await sessionWithTwoProposals();
+		expect((await service.acceptProposal(sessionId, "R1"))?.ok).toBe(true);
+
+		const accepting = service.acceptProposal(sessionId, "R2");
+		const rejecting = service.rejectProposal(sessionId, "R2");
+		const [accepted, rejected] = await Promise.all([accepting, rejecting]);
+
+		expect([accepted?.ok, rejected?.ok].filter(Boolean)).toHaveLength(1);
+		const request = service.getState(sessionId)?.requests.find(entry => entry.alias === "R2");
+		expect(request?.review).toBe(accepted?.ok ? "applied" : "rejected");
+		expect(diskPromptText().includes("Answer in one short paragraph.")).toBe(accepted?.ok === true);
+	});
+
 	test("an applied proposal cannot be rejected — undo owns it", async () => {
 		const { sessionId } = await sessionWithTwoProposals();
 		await service.acceptProposal(sessionId, "R1");
