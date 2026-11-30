@@ -515,7 +515,7 @@ export class AgentManager {
 
 	clearCompleted(): void {
 		for (const [id, record] of this.agents) {
-			if (record.status === "running" || record.status === "queued") continue;
+			if (this.completionWaiters.has(id)) continue;
 			record.session?.dispose?.();
 			this.agents.delete(id);
 			this.deferredSteerEvents.delete(id);
@@ -525,7 +525,7 @@ export class AgentManager {
 	private cleanup(): void {
 		const cutoff = Date.now() - 10 * 60_000;
 		for (const [id, record] of this.agents) {
-			if (record.status === "running" || record.status === "queued") continue;
+			if (this.completionWaiters.has(id)) continue;
 			if ((record.completedAt ?? 0) >= cutoff) continue;
 			record.session?.dispose?.();
 			this.agents.delete(id);

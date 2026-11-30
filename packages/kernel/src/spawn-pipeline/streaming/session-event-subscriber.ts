@@ -13,6 +13,7 @@ export interface SessionSubscription<TSession extends KernelAgentSessionLike> {
 	unsub(): void;
 	cleanupAbort(): void;
 	readResult(): KernelSpawnResult<TSession>;
+	cancelledBeforeAgentStart(): boolean;
 	/** True when the run was hard-aborted after exhausting maxTurns + grace. */
 	turnLimitReached(): boolean;
 }
@@ -29,11 +30,18 @@ export function subscribeToSession<TSession extends KernelAgentSessionLike>(
 	let turnCount = 0;
 	let softLimitReached = false;
 	let turnLimitAborted = false;
-	let aborted = false;
 	let currentText = "";
 	let lastAssistantText = "";
+	let started = false;
+	const cancelledBeforeAgentStart = () => !started && opts.signal?.aborted === true;
 
 	const unsub = session.subscribe((event: KernelAgentSessionEventLike) => {
+		if (event.type === "agent_start") {
+			// Pi's async prompt preflight runs before it has an abort controller.
+			// Replay any missed abort once the agent is active, before the request.
+			if (cancelledBeforeAgentStart()) void session.abort();
+			else started = true;
+		}
 		// The snapshot recorder observes turn_start first, so the captured
 		// context predates any emitter/control side effects. Its handleEvent is
 		// synchronous, defers all IO to an internal tail, and never throws, so
@@ -52,7 +60,6 @@ export function subscribeToSession<TSession extends KernelAgentSessionLike>(
 						"You have reached your turn limit. Wrap up immediately - provide your final answer now.",
 					);
 				} else if (softLimitReached && turnCount >= maxTurns + GRACE_TURNS) {
-					aborted = true;
 					turnLimitAborted = true;
 					session.abort();
 				}
@@ -89,10 +96,13 @@ export function subscribeToSession<TSession extends KernelAgentSessionLike>(
 	return {
 		unsub,
 		cleanupAbort,
+		cancelledBeforeAgentStart,
 		readResult: () => ({
-			responseText: lastAssistantText.trim() || getLastAssistantText(session),
+			responseText: cancelledBeforeAgentStart()
+				? ""
+				: lastAssistantText.trim() || getLastAssistantText(session),
 			session,
-			aborted,
+			aborted: turnLimitAborted || opts.signal?.aborted === true,
 		}),
 		turnLimitReached: () => turnLimitAborted,
 	};
