@@ -95,6 +95,14 @@ function traceEventFromRow(row: TraceEventRow): TraceEvent {
   };
 }
 
+export async function getTraceEventById(
+  db: KernelDatabase,
+  eventId: string,
+): Promise<TraceEvent | undefined> {
+  const row = db.select().from(traceEvents).where(eq(traceEvents.eventId, eventId)).get();
+  return row && traceEventFromRow(row);
+}
+
 /**
  * Every event of one run as envelopes, oldest first (uses idx_events_run).
  * Unlike listTraceEventsForRun there is no row limit: a model-node replay

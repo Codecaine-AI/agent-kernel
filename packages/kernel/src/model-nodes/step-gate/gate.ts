@@ -17,7 +17,7 @@
  * - The signal is checked before each check; an abort skips the rest and a
  *   cancelled gate never passes.
  */
-import { insertTraceEventsBatch } from "@codecaine-ai/agent-kernel-db";
+import { getTraceEventById, insertTraceEventsBatch } from "@codecaine-ai/agent-kernel-db";
 import {
 	createGateEndEvent,
 	createGateStartEvent,
@@ -99,7 +99,7 @@ export function createGate(ctx: ModelNodeContext): KernelGateFn {
 		});
 
 		const endMs = ctx.clock.nextMs();
-		const result: GateResult = {
+		let result: GateResult = {
 			gateName: name,
 			spanId,
 			verdict: combineVerdict(run.outcomes.map((o) => o.result), run.aborted),
@@ -115,13 +115,20 @@ export function createGate(ctx: ModelNodeContext): KernelGateFn {
 			duration_ms: result.durationMs,
 		};
 		try {
-			await insertTraceEventsBatch(db, [
+			const endEventId = spanEventId(spanId, "gate_end");
+			const inserted = await insertTraceEventsBatch(db, [
 				createGateEndEvent(ids, endData, {
-					eventId: spanEventId(spanId, "gate_end"),
+					eventId: endEventId,
 					spanId,
 					timestamp: new Date(endMs).toISOString(),
 				}),
 			]);
+			// Only the first completed check set is recorded for a requestId.
+			if (inserted === 0) {
+				const stored = await getTraceEventById(db, endEventId);
+				if (stored?.type !== "gate_end") throw new Error("conflicting gate end is missing");
+				result = recordedResult(spanId, stored.eventData as GateEndData);
+			}
 		} catch (error) {
 			ctx.logger?.error("gate end write failed", { ...logIds, verdict: result.verdict, error: errorName(error) });
 			throw new KernelNodeError("row-write-failed", `gate ${name}: end write failed`, {
@@ -132,6 +139,37 @@ export function createGate(ctx: ModelNodeContext): KernelGateFn {
 
 		if (run.rejection) throw new KernelGateError(result, run.rejection.error);
 		return result;
+	};
+}
+
+function recordedResult(spanId: string, data: GateEndData): GateResult {
+	return {
+		spanId,
+		gateName: data.gate_name,
+		verdict: data.verdict,
+		aborted: data.aborted === true,
+		durationMs: data.duration_ms,
+		checks: data.checks.map(({ step_span_id: _stepSpanId, questions, ...check }) => ({
+			...check,
+			...(questions && {
+				questions: questions.map((question) => {
+					const reason = question.abstain_reason;
+					return {
+						questionId: question.question_id,
+						result: question.result,
+						runId: question.run_id,
+						...(question.probability !== undefined && { probability: question.probability }),
+						thresholdApplied: {
+							...(question.pass_at !== undefined && { passAt: question.pass_at }),
+							...(question.fail_at !== undefined && { failAt: question.fail_at }),
+						},
+						...((reason === "low-confidence" || reason === "refusal" || reason === "engine-error") && {
+							abstainReason: reason,
+						}),
+					};
+				}),
+			}),
+		})),
 	};
 }
 
