@@ -540,10 +540,10 @@ export function createSpawnAgent(
 			await stateExtension?.flush();
 			const runUsage = kernelEmitter?.runUsage();
 			const outboundEventId = kernelEmitter?.outboundEventId();
+			const result = sub.readResult();
 			if (traceWriter) {
 				safeEmitAgentRunEnd(traceWriter, ids, name, "ok", log, undefined, runUsage);
 			}
-			const result = sub.readResult();
 			const status: RunStatus = sub.turnLimitReached()
 				? "turn-limit"
 				: result.aborted
