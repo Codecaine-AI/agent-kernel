@@ -326,6 +326,16 @@ describe("review routes", () => {
 		expect(body.request.status).toBe("declined");
 	});
 
+	test("reply to an unknown request alias returns 404", async () => {
+		await addAgentRequest("Sharpen the opening.");
+		const sessionId = await createSessionViaRoute();
+		const response = await post(
+			`/kernel/prompt-edit-sessions/${sessionId}/requests/R9/replies`,
+			{ body: "Hi." },
+		);
+		expect(response.status).toBe(404);
+	});
+
 	test("reply and add-request routes reach the session", async () => {
 		await addAgentRequest("Sharpen the opening.");
 		const sessionId = await createSessionViaRoute();
