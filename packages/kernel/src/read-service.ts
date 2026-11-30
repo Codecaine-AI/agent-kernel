@@ -12,17 +12,16 @@
  */
 import {
 	getKernelTraceReadRows,
+	getLatestRunTurnSnapshot,
 	getTraceBlob,
 	listSessionContainersWithStats,
-	listTraceEventsForRun,
 	type Container,
 	type KernelDatabase,
 	type KernelTraceReadRows,
 } from "@codecaine-ai/agent-kernel-db";
-import {
-	EventType,
-	type PiRequestSnapshotData,
-	type PiRequestSnapshotTool,
+import type {
+	PiRequestSnapshotData,
+	PiRequestSnapshotTool,
 } from "@codecaine-ai/agent-kernel-protocol";
 
 import type {
@@ -440,22 +439,9 @@ export function createContainerReadService(
 		): Promise<KernelRunTurnContext | null> {
 			await beforeRead?.();
 
-			const snapshotEvents = await listTraceEventsForRun(db, runId, {
-				typeFilter: [EventType.PI_REQUEST_SNAPSHOT],
-				limit: 1000,
-			});
-			// Events come back in timestamp order; take the latest snapshot for
-			// the turn in case one was ever re-emitted.
-			const snapshot = snapshotEvents
-				.map((event) => event.eventData as Partial<PiRequestSnapshotData> | null)
-				.filter(
-					(data): data is PiRequestSnapshotData =>
-						data != null &&
-						data.turn_number === turnNumber &&
-						Array.isArray(data.message_refs),
-				)
-				.at(-1);
-			if (!snapshot) return null;
+			const row = await getLatestRunTurnSnapshot(db, runId, turnNumber);
+			if (!row) return null;
+			const snapshot = row.eventData as PiRequestSnapshotData;
 
 			const warnings: string[] = [];
 			const decode = (bytes: Uint8Array): string =>

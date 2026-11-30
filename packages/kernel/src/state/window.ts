@@ -81,6 +81,7 @@ interface BlockLike {
 interface MessageLike {
 	role?: string;
 	content?: unknown;
+	stopReason?: unknown;
 	toolCallId?: string;
 	toolName?: string;
 	isError?: boolean;
@@ -138,31 +139,44 @@ export interface Turn {
 
 /**
  * Segment a transcript into turns. A turn opens at a `user` message and runs
- * until the next one — EXCEPT while tool calls are still unanswered, where a
- * user message (steering, a follow-up delivered mid-flight) is absorbed into
- * the open turn instead of starting a new one. That exception is what makes
- * every turn boundary a pair-safe cut point.
+ * until the next one. A steering message stays in the current turn while
+ * a tool call spans it or can still receive a result at the live edge.
  *
  * Messages before the first user message form a leading turn of their own.
  */
 export function segmentTurns(messages: AgentMessage[]): Turn[] {
 	const turns: Turn[] = [];
+	const lastResultById = new Map<string, number>();
+	let lastAssistant = -1;
+	for (let i = 0; i < messages.length; i += 1) {
+		const { role, toolCallId } = asMessage(messages[i]);
+		if (role === "assistant") lastAssistant = i;
+		if (role === "toolResult" && typeof toolCallId === "string") {
+			lastResultById.set(toolCallId, i);
+		}
+	}
+
 	let start = -1;
 	const openToolCalls = new Set<string>();
 
 	for (let i = 0; i < messages.length; i += 1) {
 		const message = messages[i];
-		const role = asMessage(message).role;
+		const { role, stopReason, toolCallId } = asMessage(message);
 		if (start === -1) {
 			start = i;
 		} else if (role === "user" && openToolCalls.size === 0) {
 			turns.push({ start, end: i });
 			start = i;
 		}
-		for (const id of toolCallIdsOf(message)) openToolCalls.add(id);
-		if (role === "toolResult") {
-			const id = asMessage(message).toolCallId;
-			if (typeof id === "string") openToolCalls.delete(id);
+		const canStillReceiveResult =
+			i === lastAssistant && stopReason !== "aborted" && stopReason !== "error";
+		for (const id of toolCallIdsOf(message)) {
+			if (canStillReceiveResult || (lastResultById.get(id) ?? -1) > i) {
+				openToolCalls.add(id);
+			}
+		}
+		if (role === "toolResult" && typeof toolCallId === "string") {
+			openToolCalls.delete(toolCallId);
 		}
 	}
 	if (start !== -1) turns.push({ start, end: messages.length });

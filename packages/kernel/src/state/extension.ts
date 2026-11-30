@@ -291,19 +291,20 @@ export function createStateExtension<S = unknown>(
 		});
 
 		pi.on("turn_end", (event) => {
+			// This extension belongs to one kernel run. Pi restarts its index on retry.
+			const completedTurnIndex = turnIndex;
+			turnIndex += 1;
 			try {
 				pump();
-				const index =
-					typeof event.turnIndex === "number" ? event.turnIndex : turnIndex;
-				const stopReason = (event.message as { stopReason?: string } | undefined)
-					?.stopReason;
+				const message = event.message;
+				const stopReason = message && "stopReason" in message &&
+					typeof message.stopReason === "string" ? message.stopReason : undefined;
 				fold({
 					kind: "turn_end",
 					messageIndex: cursor,
-					turnIndex: index,
+					turnIndex: completedTurnIndex,
 					...(stopReason !== undefined && { stopReason }),
 				});
-				turnIndex = index + 1;
 				snapshot();
 			} catch (error) {
 				logError("turn_end", error);

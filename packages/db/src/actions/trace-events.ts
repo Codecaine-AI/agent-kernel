@@ -1,5 +1,5 @@
-import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
-import type { TraceEvent } from "@codecaine-ai/agent-kernel-protocol";
+import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { EventType, type TraceEvent } from "@codecaine-ai/agent-kernel-protocol";
 import type { KernelDatabase } from "../client";
 import { traceEvents } from "../schema/trace-events";
 import type { TraceEventRow } from "../types";
@@ -74,6 +74,37 @@ export async function listTraceEventsForRun(
     .where(and(...conditions))
     .orderBy(asc(traceEvents.timestamp), asc(traceEvents.eventId))
     .limit(Math.min(limit, 1000));
+}
+
+/** The latest usable request snapshot for a turn, including re-emissions. */
+export async function getLatestRunTurnSnapshot(
+  db: KernelDatabase,
+  runId: string,
+  turnNumber: number,
+) {
+  const data = traceEvents.eventData;
+  return db
+    .select({ eventData: data })
+    .from(traceEvents)
+    .where(and(
+      eq(traceEvents.runId, runId),
+      eq(traceEvents.type, EventType.PI_REQUEST_SNAPSHOT),
+      sql`case when json_valid(${data}) then
+        json_type(${data}, '$.turn_number') in ('integer', 'real')
+        and json_extract(${data}, '$.turn_number') = ${turnNumber}
+        and json_type(${data}, '$.message_refs') = 'array'
+        and not exists (
+          select 1 from json_each(${data}, '$.message_refs') as ref
+          where case when ref.type = 'object' then
+            json_type(ref.value, '$.index') is not 'integer'
+            or json_type(ref.value, '$.blob_hash') is not 'text'
+          else 1 end
+        )
+      end`,
+    ))
+    .orderBy(desc(traceEvents.timestamp), desc(traceEvents.eventId))
+    .limit(1)
+    .get();
 }
 
 /** Envelope for a stored row; pi_session_id travels back as piSessionUuid. */

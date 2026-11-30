@@ -252,6 +252,44 @@ describe("GET /kernel/runs/:runId/turns/:turnNumber/context", () => {
 		expect(body.warnings).toBeUndefined();
 	});
 
+	test("resolves late and re-emitted turns in a long run", async () => {
+		const runId = "long-run";
+		const events = Array.from({ length: 1002 }, (_, index) =>
+			createPiRequestSnapshotEvent(
+				{ containerId: CONTAINER_ID, runId },
+				makeSnapshotData({ turn_number: index === 1001 ? 0 : index, prompt_hash: `prompt-${index}` }),
+				{ timestamp: new Date(index).toISOString() },
+			),
+		);
+		const tiedSnapshot = createPiRequestSnapshotEvent(
+			{ containerId: CONTAINER_ID, runId },
+			makeSnapshotData({ turn_number: 0, prompt_hash: "tied-prompt" }),
+			{ eventId: "tie-a", timestamp: events[1001].timestamp },
+		);
+		const latestSnapshot = { ...events[1001], eventId: "tie-z" };
+		const incompleteSnapshot = {
+			...latestSnapshot,
+			eventId: "tie-zz",
+			eventData: { turn_number: 0, prompt_hash: "incomplete" },
+		};
+		await insertTraceEventsBatch(handle.db, [
+			...events.slice(0, -1), latestSnapshot, tiedSnapshot, incompleteSnapshot,
+			{
+				...latestSnapshot,
+				eventId: "tie-zzz",
+				eventData: { ...latestSnapshot.eventData, message_refs: [null] },
+			},
+		]);
+
+		const results = [];
+		for (const turn of [1000, 0]) {
+			const response = await app.handle(new Request(url(`/kernel/runs/${runId}/turns/${turn}/context`)));
+			const body = await response.json();
+			results.push([response.status, body.prompt_hash]);
+		}
+		expect(results).toEqual([[200, "prompt-1000"], [200, "prompt-1001"]]);
+	});
+
 	test("404s for an unknown run and an unknown turn", async () => {
 		const unknownRun = await app.handle(
 			new Request(url(`/kernel/runs/no-such-run/turns/0/context`)),
