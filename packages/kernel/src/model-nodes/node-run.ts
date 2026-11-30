@@ -148,6 +148,8 @@ export interface NodeRunSpec<TOutcome> {
 	execute(run: NodeRunHandle): Promise<NodeExecution<TOutcome>>;
 	/** Rebuilds the outcome of a prior done run of the same requestId; writes nothing. */
 	replay(prior: NodeReplayInput): Promise<TOutcome> | TOutcome;
+	/** Builds a caller-local outcome when the caller stops waiting for a shared run. */
+	cancelJoin?(ids: NodeIds): TOutcome;
 }
 
 export interface NodeRunResult<TOutcome> {
@@ -209,18 +211,44 @@ export async function runModelNode<TOutcome>(
 		if (existingFingerprint !== undefined && spec.fingerprint !== undefined && existingFingerprint !== spec.fingerprint) {
 			throw requestMismatch();
 		}
-		const result = (await existing.promise) as NodeRunResult<TOutcome>;
+		const shared = existing.promise as Promise<NodeRunResult<TOutcome>>;
+		if (spec.signal && spec.cancelJoin) {
+			const ids = await existing.started;
+			if (ids) {
+				const result = await waitForSharedRun(shared, spec.signal);
+				if (result === undefined) {
+					return { outcome: spec.cancelJoin(ids), ids, replayed: false, coalesced: true };
+				}
+				return { ...result, coalesced: true };
+			}
+		}
+		const result = await shared;
 		return { ...result, coalesced: true };
 	}
 
-	const promise = runClaimed(ctx, db, spec, sessionId, runId);
+	const started = Promise.withResolvers<NodeIds | undefined>();
+	const promise = runClaimed(ctx, db, spec, sessionId, runId, started.resolve);
 	inFlightFingerprints.set(promise, spec.fingerprint);
-	const entry = { kind: spec.kind, promise };
+	const entry = { kind: spec.kind, promise, started: started.promise };
 	ctx.inFlight.set(sessionId, entry);
 	try {
 		return await promise;
 	} finally {
+		started.resolve(undefined);
 		if (ctx.inFlight.get(sessionId) === entry) ctx.inFlight.delete(sessionId);
+	}
+}
+
+async function waitForSharedRun<T>(shared: Promise<T>, signal: AbortSignal): Promise<T | undefined> {
+	if (signal.aborted) return undefined;
+	const { promise: canceled, resolve: cancel } = Promise.withResolvers<undefined>();
+	const onAbort = () => cancel(undefined);
+	signal.addEventListener("abort", onAbort, { once: true });
+	try {
+		const result = await Promise.race([shared, canceled]);
+		return signal.aborted ? undefined : result;
+	} finally {
+		signal.removeEventListener("abort", onAbort);
 	}
 }
 
@@ -230,6 +258,7 @@ async function runClaimed<TOutcome>(
 	spec: NodeRunSpec<TOutcome>,
 	sessionId: string,
 	runId: string,
+	onClaimed?: (ids: NodeIds) => void,
 ): Promise<NodeRunResult<TOutcome>> {
 	const { scope } = spec;
 	const ids: NodeIds = {
@@ -316,6 +345,7 @@ async function runClaimed<TOutcome>(
 	if (claim.abandonedRunIds.length > 0) {
 		ctx.logger?.warn("model node recovered stale attempts", { ...logIds, abandonedRunIds: claim.abandonedRunIds });
 	}
+	onClaimed?.(ids);
 
 	// Operation deadline: one abort that ends in-flight requests and pending backoff.
 	const deadline = new AbortController();

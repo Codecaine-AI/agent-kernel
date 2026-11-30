@@ -326,6 +326,26 @@ function buildDecider(ctx: ModelNodeContext): Decider {
 					return execution;
 				},
 				replay: (prior) => replayOutcome<Q>(prior, { name, promptHash }),
+				cancelJoin(ids) {
+					const error = { kind: "aborted", message: "decision request aborted" } as const;
+					const answers = applyThresholds({ ok: false, answers: {}, error }, questions, config.defaults);
+					return {
+						decisionName: name,
+						ids,
+						answers: answers as DecisionOutcome<Q>["answers"],
+						chosen: chosenLabel(answers),
+						abstained: true,
+						abstainReason: "engine-error",
+						confidenceSource: "none",
+						...label,
+						model: modelRef ?? "",
+						requestedModel: modelRef ?? "",
+						latencyMs: 0,
+						error,
+						replayed: false,
+						coalesced: true,
+					};
+				},
 			});
 			return { ...result.outcome, ids: result.ids, replayed: result.replayed, coalesced: result.coalesced };
 		},

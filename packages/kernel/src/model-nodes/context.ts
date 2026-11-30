@@ -15,6 +15,7 @@ import {
 	KernelNodeError,
 	type KernelCallsConfig,
 	type KernelDecideConfig,
+	type NodeIds,
 } from "./types";
 
 /** Structural twin of the kernel's `KernelLogger`. Model-node logs carry ids, names and kinds only (§4.7). */
@@ -42,6 +43,8 @@ export interface ModelNodeModels {
 export interface InFlightNode {
 	kind: "call" | "decision";
 	promise: Promise<unknown>;
+	/** The run's ids after its claim commits, or undefined if no run started. */
+	started: Promise<NodeIds | undefined>;
 }
 
 /** Shared by every node kind. Call nodes receive a `CallNodeContext`, which adds the typed calls config. */
