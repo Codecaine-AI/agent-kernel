@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import {
   mkdtempSync,
   readdirSync,
@@ -8,11 +8,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 
 import { createUserMessageEvent } from "@codecaine-ai/agent-kernel-protocol";
 
 import {
   createAgentRun,
+  deleteKernelTraceRows,
   getAgentRun,
   getContainer,
   getKernelTraceReadRows,
@@ -303,4 +305,93 @@ describe("container-first read api", () => {
     const container = await getContainer(handle.db, "c1");
     expect(container?.status).toBe("active");
   });
+});
+
+test("a rejected subtree deletion preserves the root trace", async () => {
+  const db = handle.db;
+  await upsertContainer(db, {
+    id: "root", kernelId: "kernel", kind: "session", appKey: ["root"],
+  });
+  await upsertContainer(db, {
+    id: "child", kernelId: "kernel", kind: "worker", appKey: ["child"], parentContainerId: "root",
+  });
+  await insertTraceEventsBatch(db, [
+    createUserMessageEvent({ containerId: "root", runId: "run" }, "keep this event", "build"),
+  ]);
+  const before = await listTraceEventsForContainer(db, "root");
+  expect(before).toHaveLength(1);
+
+  await expect(deleteKernelTraceRows(db, "root", { maxContainers: 1 })).rejects.toThrow();
+  expect(await listTraceEventsForContainer(db, "root")).toEqual(before);
+});
+
+test("subtree deletion preserves a child moved by a concurrent writer", async () => {
+  const db = handle.db;
+  const timestamp = "2026-01-01T00:00:00.000Z";
+  for (const id of ["root", "child", "outside"]) {
+    const sessionId = `session-${id}`;
+    const runId = `run-${id}`;
+    await upsertContainer(db, {
+      id,
+      kernelId: "kernel",
+      kind: "session",
+      appKey: [id],
+      parentContainerId: id === "child" ? "root" : null,
+      createdAt: timestamp,
+    });
+    await upsertPiAgentSession(db, {
+      id: sessionId,
+      containerId: id,
+      agentName: "agent",
+      status: SESSION_STATUS.ACTIVE,
+      createdAt: timestamp,
+    });
+    await createAgentRun(db, {
+      id: runId,
+      containerId: id,
+      piSessionId: sessionId,
+      agentName: "agent",
+      status: RUN_STATUS.RUNNING,
+      trigger: RUN_TRIGGER.OPERATOR,
+      startedAt: timestamp,
+    });
+    await insertTraceEventsBatch(db, [
+      createUserMessageEvent(
+        { containerId: id, runId, piSessionUuid: sessionId },
+        `message-${id}`,
+        "build",
+      ),
+    ]);
+  }
+
+  const writer = openKernelDatabase({ path: handle.path });
+  jest.useFakeTimers();
+  try {
+    writer.db.run("BEGIN IMMEDIATE");
+    await upsertContainer(writer.db, {
+      id: "child",
+      kernelId: "kernel",
+      kind: "session",
+      appKey: ["child"],
+      parentContainerId: "outside",
+    });
+    const movedTrace = await getKernelTraceReadRows(writer.db, "outside");
+
+    const deletion = deleteKernelTraceRows(db, "root");
+    // Let the delete attempt reach the write lock before publishing the move.
+    await setImmediate();
+    writer.db.run("COMMIT");
+    jest.runOnlyPendingTimers();
+
+    expect(await deletion).toEqual({
+      containerIds: ["root"],
+      piSessionIds: ["session-root"],
+      deleted: { traceEvents: 1, agentRuns: 1, piAgentSessions: 1, containers: 1 },
+    });
+    expect(await getKernelTraceReadRows(db, "outside")).toEqual(movedTrace);
+    expect(await deleteKernelTraceRows(db, "root")).toBeUndefined();
+  } finally {
+    jest.useRealTimers();
+    writer.close();
+  }
 });

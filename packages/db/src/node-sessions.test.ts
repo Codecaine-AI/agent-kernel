@@ -729,8 +729,9 @@ function functionIndex(): Map<string, FunctionInfo[]> {
 function transactionViolations(
   file: string,
   index: Map<string, FunctionInfo[]>,
+  input = sourceFile(file),
 ): { callbacks: number; directTransactionCalls: string[]; violations: string[] } {
-  const sf = sourceFile(file);
+  const sf = input;
   const violations: string[] = [];
   const directTransactionCalls: string[] = [];
   let callbacks = 0;
@@ -803,7 +804,7 @@ function transactionViolations(
 describe("synchronous transactions", () => {
   test("transaction callbacks are synchronous", () => {
     const index = functionIndex();
-    const scanned = ["tx-local.ts", "node-sessions.ts", "trace-events.ts"].map((name) =>
+    const scanned = ["tx-local.ts", "node-sessions.ts", "trace-events.ts", "read-api.ts"].map((name) =>
       transactionViolations(join(actionsDir, name), index),
     );
 
@@ -820,8 +821,9 @@ describe("synchronous transactions", () => {
     expect(txHelpers.filter((fn) => fn.isAsync).map((fn) => fn.name)).toEqual([]);
   });
 
-  test("the scan flags an async transaction callback (read-api.ts, a recorded follow-up)", () => {
-    const { violations } = transactionViolations(join(actionsDir, "read-api.ts"), functionIndex());
+  test("the scan flags an async transaction callback", () => {
+    const input = ts.createSourceFile("fixture.ts", "db.transaction(async () => { await work(); });", ts.ScriptTarget.Latest, true);
+    const { violations } = transactionViolations(input.fileName, new Map(), input);
     expect(violations.some((v) => v.includes("async callback"))).toBe(true);
     expect(violations.some((v) => v.includes("await inside a transaction"))).toBe(true);
   });
