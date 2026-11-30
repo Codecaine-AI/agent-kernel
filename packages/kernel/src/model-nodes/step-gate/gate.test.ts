@@ -489,10 +489,12 @@ describe("kernel.gate decide checks", () => {
 				{ kind: "decide", name: "judge", state: { text: "cast" }, questions: { cast_ok: boolQuestion() } },
 			]);
 
-		expect((await gate()).verdict).toBe("abstain");
+		const first = await gate();
+		expect(first.verdict).toBe("abstain");
 		available = true;
 		const retry = await gate();
 		expect(gateEnd(retry.spanId)?.eventData.verdict).toBe(retry.verdict);
+		expect(retry).toEqual(first);
 	});
 
 	test("a gate requestId makes its decide checks replay on a re-run", async () => {

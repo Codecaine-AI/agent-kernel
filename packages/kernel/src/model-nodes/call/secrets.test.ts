@@ -229,7 +229,7 @@ describe("call secrets (S4)", () => {
 		const call = createCall({ ...ctx, calls: { engine } });
 		const error = await rejection(call("ExtractNote", [`note with ${credential} inside`], { containerId: temp.containerId }));
 		const [end] = await getTraceEventsForRun(temp.db, error.runId, ["call_end"]);
-		const refusal = { kind: "route", message: PI_TRANSPORT_UNSUPPORTED_MESSAGE };
+		const refusal = { kind: "route", message: PI_TRANSPORT_UNSUPPORTED_MESSAGE } as const;
 
 		expect((end?.eventData as CallEndData).error).toEqual(refusal);
 		expect(error.failure).toEqual(refusal);

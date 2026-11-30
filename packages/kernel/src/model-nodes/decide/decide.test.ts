@@ -519,13 +519,21 @@ describe("kernel.decide", () => {
 		const opts = { containerId: temp.tempDb.containerId, questions: JUDGE, requestId: "shared" };
 		const first = temp.kernel.decide("review", { a: 1 }, opts);
 		await entered.promise;
-		const joining = temp.kernel.decide("review", { a: 1 }, { ...opts, signal: AbortSignal.abort() });
-		release.resolve();
-
-		const [owner, waiter] = await Promise.all([first, joining]);
+		const controller = new AbortController();
+		const waiters = [
+			temp.kernel.decide("review", { a: 1 }, { ...opts, signal: AbortSignal.abort() }),
+			temp.kernel.decide("review", { a: 1 }, { ...opts, signal: controller.signal }),
+		];
+		setImmediate(() => controller.abort());
+		// Both waiters must settle while the owner is still inside the engine.
+		const canceled = await Promise.all(waiters).finally(() => release.resolve());
+		const owner = await first;
 		expect(owner.answers.justified.verdict).toBe("pass");
-		expect(waiter).toMatchObject({ abstained: true, error: { kind: "aborted" } });
-		expect(waiter.answers.justified.verdict).toBeUndefined();
+		for (const waiter of canceled) {
+			expect(waiter).toMatchObject({ ids: owner.ids, coalesced: true, abstained: true, error: { kind: "aborted" } });
+			expect(waiter.answers.justified.verdict).toBeUndefined();
+		}
+		expect(engine.requests).toHaveLength(1);
 	});
 
 	test("a late success after the caller aborted ends aborted, every answer abstained", async () => {
