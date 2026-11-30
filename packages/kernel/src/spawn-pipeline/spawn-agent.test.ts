@@ -134,6 +134,36 @@ describe("spawnAgent", () => {
 		}
 	});
 
+	test("a pre-aborted child skips the provider and reports the stored abort", async () => {
+		const faux = fauxProvider({ provider: "cancel-test", models: [{ id: "worker" }] });
+		faux.setResponses([fauxAssistantMessage("done")]);
+		const catalogRoot = join(root, "catalog");
+		writeWorker(catalogRoot, "cancel-test/worker");
+		const kernel = createKernel({
+			id: "cancel-test",
+			db: handle.db,
+			catalog: { roots: [catalogRoot] },
+			sharedTools: () => [(pi) => { pi.registerProvider(faux.provider); }],
+			piSessionsDir: join(root, "pi-sessions"),
+			piAgentDir: join(root, "pi-agent"),
+			logger: quietLogger,
+		});
+		try {
+			const container = await kernel.container({ kind: "session", key: ["pre-abort"] });
+			const ctx = { model: faux.getModel(), sessionManager: { getSessionId: () => undefined } };
+			const child = await kernel.agentManager.spawnAndWait(
+				{ appendEntry() {} }, ctx, "worker", "Say done.",
+				{ description: "cancelled child", containerId: container.id, workingDir: root, signal: AbortSignal.abort() },
+			);
+			const run = child.traceIds && await getAgentRun(handle.db, child.traceIds.runId);
+			expect({ stored: run?.status, reported: child.status, calls: faux.state.callCount })
+				.toEqual({ stored: "aborted", reported: "aborted", calls: 0 });
+		} finally {
+			await kernel.traceWriter.flush();
+			kernel.dispose();
+		}
+	});
+
 	describe("trace headers", () => {
 		let stub: TraceHeaderStub;
 		let kernel: KernelInstance;
