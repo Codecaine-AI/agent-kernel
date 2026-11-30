@@ -52,6 +52,13 @@ test("the active run keeps its scout report count when another session updates",
 				expect(text).toContain("2 scout reports");
 			}
 
+			const { scoutReportCounts: _counts, ...legacyInfo } = await store.getResearchInfo([a, b]);
+			const legacyPanel = renderToStaticMarkup(
+				<RunDetails info={legacyInfo} selectedTrace={b} activeRun={null}
+					activeRunError={null} canOpenTrace={false} onOpenTrace={() => {}} />
+			);
+			expect(legacyPanel.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).toContain("Unavailable scout reports");
+
 			const historicalMemory = join(root, "B", "research-memory");
 			mkdirSync(historicalMemory, { recursive: true });
 			writeFileSync(join(historicalMemory, "scout-reports"), "not a directory");

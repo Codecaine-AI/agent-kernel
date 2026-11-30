@@ -25,7 +25,7 @@ export function RunDetails({
 }: RunDetailsProps) {
 	const containerId = selectedTrace?.containerId ?? activeRun?.containerId;
 	const scoutReportCount = containerId
-		? info?.scoutReportCounts.find((session) => session.containerId === containerId)?.count
+		? info?.scoutReportCounts?.find((session) => session.containerId === containerId)?.count
 		: info?.artifacts.scoutReports.length;
 
 	return (
@@ -36,7 +36,7 @@ export function RunDetails({
 				{activeRun && <ActiveRun activeRun={activeRun} activeRunError={activeRunError} />}
 
 				<RunArtifacts
-					scoutReportCount={scoutReportCount ?? 0}
+					scoutReportCount={scoutReportCount}
 					reportCount={info?.artifacts.reports.length ?? 0}
 				/>
 
