@@ -39,11 +39,15 @@ export interface PiAgentSessionWithEventCount
 
 export interface KernelTraceReadRows {
   rootContainer: Container;
-  latestEventAt: string | null;
   containers: Container[];
   piSessions: PiAgentSessionWithEventCount[];
   agentRuns: AgentRun[];
   events: TraceEventRow[];
+}
+
+export interface KernelTraceReadResult extends KernelTraceReadRows {
+  /** Latest event in the subtree, independent of the requested page. */
+  latestEventAt: string | null;
 }
 
 export interface KernelTraceDeleteResult {
@@ -240,7 +244,7 @@ export async function getKernelTraceReadRows(
   db: KernelDatabase,
   rootContainerId: string,
   opts: KernelTraceReadOptions = {},
-): Promise<KernelTraceReadRows | undefined> {
+): Promise<KernelTraceReadResult | undefined> {
   const containerRows = await listContainerTree(db, rootContainerId, {
     maxContainers: opts.maxContainers,
   });

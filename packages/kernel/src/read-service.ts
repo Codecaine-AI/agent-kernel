@@ -17,6 +17,7 @@ import {
 	listSessionContainersWithStats,
 	type Container,
 	type KernelDatabase,
+	type KernelTraceReadResult,
 	type KernelTraceReadRows,
 } from "@codecaine-ai/agent-kernel-db";
 import type {
@@ -344,7 +345,7 @@ function sessionUpdatedAt(
 	return latestEventAt ?? container.endedAt ?? container.startedAt ?? container.createdAt;
 }
 
-function toDetail(rows: KernelTraceReadRows): KernelContainerTraceDetail {
+function toDetail(rows: KernelTraceReadResult): KernelContainerTraceDetail {
 	const container = toContainer(rows.rootContainer);
 	const events = rows.events.map(toTraceEvent);
 
