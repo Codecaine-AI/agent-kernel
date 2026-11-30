@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { runBackfill } from "./backfill";
@@ -175,9 +175,11 @@ describe("runBackfill", () => {
     expect(countTraceEvents(dbPath)).toBe(EXPECTED_EVENT_COUNT);
   });
 
-  test("TUI ingest uses the checkout template until a local manifest is published", async () => {
+  test("TUI ingest uses the checkout template only when the local manifest is absent", async () => {
     const kernelRoot = dirname(dbPath);
     const file = join(jsonlDir, "tui.jsonl");
+    const localManifest = join(kernelRoot, "kernel.json");
+    const manifestTarget = join(kernelRoot, "local-manifest.json");
     await mkdir(kernelRoot);
     await writeFile(join(kernelRoot, "kernel.template.json"), JSON.stringify({
       kernelId: "agent-kernel",
@@ -197,11 +199,19 @@ describe("runBackfill", () => {
     expect(initial.warnings).toEqual([]);
     expect(initial.results.map((result) => result.dbPath)).toEqual([dbPath]);
 
-    await writeFile(join(kernelRoot, "kernel.json"), JSON.stringify({
+    await symlink(manifestTarget, localManifest);
+    const unavailable = await runTuiIngest({ files: [file], dryRun: true });
+    expect(unavailable.results).toEqual([]);
+    expect(unavailable.warnings).toEqual([
+      expect.stringContaining(`${file}: cannot read ${localManifest}`),
+    ]);
+
+    await writeFile(manifestTarget, JSON.stringify({
       kernelId: "agent-kernel",
       dbPath: "local.db",
     }));
     const published = await runTuiIngest({ files: [file], dryRun: true });
+    expect(published.warnings).toEqual([]);
     expect(published.results.map((result) => result.dbPath)).toEqual([join(kernelRoot, "local.db")]);
   });
 

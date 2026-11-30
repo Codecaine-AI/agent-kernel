@@ -228,9 +228,12 @@ function resolveTarget(
 ): ResolvedTarget | { error: string } {
   const local = path.join(targetKernelRoot, "kernel.json");
   const template = path.join(targetKernelRoot, "kernel.template.json");
-  const kernelFile = !fs.existsSync(local) && fs.existsSync(template) ? template : local;
+  let kernelFile = local;
   let manifest: { kernelId?: unknown; dbPath?: unknown };
   try {
+    if (!fs.lstatSync(local, { throwIfNoEntry: false }) && fs.existsSync(template)) {
+      kernelFile = template;
+    }
     manifest = JSON.parse(fs.readFileSync(kernelFile, "utf8")) as typeof manifest;
   } catch (err) {
     return {
