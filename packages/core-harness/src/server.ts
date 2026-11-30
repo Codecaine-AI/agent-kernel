@@ -67,7 +67,11 @@ async function shutdown(): Promise<void> {
 	if (shuttingDown) return;
 	shuttingDown = true;
 	app.stop();
-	promptEditSessions.disposeAll();
+	try {
+		await promptEditSessions.shutdown();
+	} catch (error) {
+		console.error("Could not finalize prompt-edit containers during shutdown", error);
+	}
 	await promptEditTraceKernel?.close();
 	boot.kernel.dispose();
 	await boot.kernel.traceWriter.flush();
