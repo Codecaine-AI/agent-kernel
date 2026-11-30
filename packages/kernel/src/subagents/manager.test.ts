@@ -13,6 +13,43 @@ const ctx: KernelExtensionContext = {
 	sessionManager: { getSessionId: () => "parent-uuid" },
 };
 
+test.each(["completed", "error"] as const)(
+	"clearCompleted inside onComplete removes a child with status %s and disposes its session",
+	async (status) => {
+		let disposals = 0;
+		const session: AgentSpawnResult["session"] = {
+			sessionId: "child-uuid",
+			messages: [],
+			async steer() {},
+			dispose() { disposals++; },
+		};
+		const manager = new AgentManager(() => manager.clearCompleted(), 1, undefined, {
+			spawnAgent: async (_name, _prompt, _ctx, options) => {
+				options.onSessionCreated?.(session);
+				if (status === "error") throw new Error("Child run failed");
+				return { responseText: "done", session, aborted: false };
+			},
+		});
+		try {
+			const id = manager.spawn({ appendEntry() {} }, ctx, "worker", "go", {
+				description: "background child",
+				containerId: CONTAINER_ID,
+				isBackground: true,
+			});
+			const completion = manager.waitForAgent(id);
+			await manager.waitForContainer(CONTAINER_ID);
+
+			expect((await completion).status).toBe(status);
+			expect({ record: manager.getRecord(id), disposals }).toEqual({
+				record: undefined,
+				disposals: 1,
+			});
+		} finally {
+			manager.dispose();
+		}
+	},
+);
+
 test("clearCompleted preserves a stopped child's session and container wait until its run ends", async () => {
 	const finish = Promise.withResolvers<void>();
 	let disposed = false;

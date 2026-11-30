@@ -98,9 +98,9 @@ export function subscribeToSession<TSession extends KernelAgentSessionLike>(
 		cleanupAbort,
 		cancelledBeforeAgentStart,
 		readResult: () => ({
-			responseText: cancelledBeforeAgentStart()
-				? ""
-				: lastAssistantText.trim() || getLastAssistantText(session),
+			responseText:
+				lastAssistantText.trim() ||
+				(cancelledBeforeAgentStart() ? "" : getLastAssistantText(session)),
 			session,
 			aborted: turnLimitAborted || opts.signal?.aborted === true,
 		}),

@@ -2,7 +2,8 @@
  * Read API helpers — container-first. All reads are keyed by containerId;
  * there is no app-session identity in this package.
  */
-import { and, asc, count, desc, eq, gt, inArray, max, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, gt, inArray, max, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 
 import type { KernelDatabase } from "../client";
 import { containerSelection, piAgentSessionSelection } from "../read-compat";
@@ -38,11 +39,15 @@ export interface PiAgentSessionWithEventCount
 
 export interface KernelTraceReadRows {
   rootContainer: Container;
-  latestEventAt: string | null;
   containers: Container[];
   piSessions: PiAgentSessionWithEventCount[];
   agentRuns: AgentRun[];
   events: TraceEventRow[];
+}
+
+export interface KernelTraceReadResult extends KernelTraceReadRows {
+  /** Latest event in the subtree, independent of the requested page. */
+  latestEventAt: string | null;
 }
 
 export interface KernelTraceDeleteResult {
@@ -85,9 +90,9 @@ export interface ListSessionContainersOptions {
 
 /**
  * Containers of kind "session", or the containers that match the given
- * kind and trace tag filters (newest first), with the per-container pi
- * session count, event count, and latest event timestamp — the rows behind
- * the trace-sessions index.
+ * kind and trace tag filters (newest first), with per-container pi session
+ * and event counts and the latest event timestamp in each container's
+ * detail subtree.
  */
 export async function listSessionContainersWithStats(
 	db: KernelDatabase,
@@ -113,8 +118,17 @@ export async function listSessionContainersWithStats(
 		}
 	}
 
+	const child = alias(containers, "child");
 	const rows = await db
-		.select(containerSelection(db))
+		.select({
+			...containerSelection(db),
+			hasChildren: exists(
+				db
+					.select({ id: child.id })
+					.from(child)
+					.where(eq(child.parentContainerId, containers.id)),
+			).mapWith(Boolean),
+		})
 		.from(containers)
 		.where(and(...conditions))
 		.orderBy(desc(containers.createdAt))
@@ -147,13 +161,16 @@ export async function listSessionContainersWithStats(
 		]),
 	);
 
-	return rows.map((container) => {
+	return rows.map(({ hasChildren, ...container }) => {
 		const stats = eventStatsByContainer.get(container.id);
+		const latestEventAt = hasChildren
+			? readLatestEventAt(db, readContainerTree(db, container.id).map((row) => row.id))
+			: stats?.latestEventAt ?? null;
 		return {
 			container,
 			piSessionCount: piCountByContainer.get(container.id) ?? 0,
 			eventCount: stats?.count ?? 0,
-			latestEventAt: stats?.latestEventAt ?? null,
+			latestEventAt,
 		};
 	});
 }
@@ -170,7 +187,7 @@ export async function listContainerTree(
 function readContainerTree(
   db: KernelDatabase,
   rootContainerId: string,
-  limit: number | undefined,
+  limit?: number,
 ): Container[] {
   const maxContainers = clampLimit(limit, 500, 5000);
   const selection = containerSelection(db);
@@ -209,6 +226,15 @@ function readContainerTree(
   return rows;
 }
 
+function readLatestEventAt(db: KernelDatabase, containerIds: string[]): string | null {
+  const row = db
+    .select({ latestEventAt: max(traceEvents.timestamp) })
+    .from(traceEvents)
+    .where(inArray(traceEvents.containerId, containerIds))
+    .get();
+  return row?.latestEventAt ?? null;
+}
+
 /**
  * Everything the viewer needs for one container subtree: the container rows,
  * their sessions (with event counts), runs, and events — keyed by containerId
@@ -218,7 +244,7 @@ export async function getKernelTraceReadRows(
   db: KernelDatabase,
   rootContainerId: string,
   opts: KernelTraceReadOptions = {},
-): Promise<KernelTraceReadRows | undefined> {
+): Promise<KernelTraceReadResult | undefined> {
   const containerRows = await listContainerTree(db, rootContainerId, {
     maxContainers: opts.maxContainers,
   });
@@ -277,15 +303,9 @@ export async function getKernelTraceReadRows(
     .orderBy(asc(traceEvents.timestamp), asc(traceEvents.eventId))
     .limit(limit);
 
-  const rootEventStats = db
-    .select({ latestEventAt: max(traceEvents.timestamp) })
-    .from(traceEvents)
-    .where(eq(traceEvents.containerId, rootContainerId))
-    .get();
-
   return {
     rootContainer,
-    latestEventAt: rootEventStats?.latestEventAt ?? null,
+    latestEventAt: readLatestEventAt(db, containerIds),
     containers: containerRows,
     piSessions,
     agentRuns: runRows,
@@ -299,6 +319,14 @@ export async function deleteKernelTraceRows(
   rootContainerId: string,
   opts: Pick<KernelTraceReadOptions, "maxContainers"> = {},
 ): Promise<KernelTraceDeleteResult | undefined> {
+  const root = db
+    .select({ id: containers.id })
+    .from(containers)
+    .where(eq(containers.id, rootContainerId))
+    .get();
+  if (!root) return undefined;
+
+  // A concurrent writer can change the root or its descendants before we lock.
   return runImmediateTransaction(db, (tx) => {
     const containerRows = readContainerTree(tx, rootContainerId, opts.maxContainers);
     if (containerRows.length === 0) return undefined;

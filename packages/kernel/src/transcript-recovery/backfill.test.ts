@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { runBackfill } from "./backfill";
@@ -175,9 +175,11 @@ describe("runBackfill", () => {
     expect(countTraceEvents(dbPath)).toBe(EXPECTED_EVENT_COUNT);
   });
 
-  test("TUI ingest uses the checkout template until a local manifest is published", async () => {
+  test("TUI ingest uses the checkout template only when the local manifest is absent", async () => {
     const kernelRoot = dirname(dbPath);
     const file = join(jsonlDir, "tui.jsonl");
+    const localManifest = join(kernelRoot, "kernel.json");
+    const manifestTarget = join(kernelRoot, "local-manifest.json");
     await mkdir(kernelRoot);
     await writeFile(join(kernelRoot, "kernel.template.json"), JSON.stringify({
       kernelId: "agent-kernel",
@@ -197,11 +199,19 @@ describe("runBackfill", () => {
     expect(initial.warnings).toEqual([]);
     expect(initial.results.map((result) => result.dbPath)).toEqual([dbPath]);
 
-    await writeFile(join(kernelRoot, "kernel.json"), JSON.stringify({
+    await symlink(manifestTarget, localManifest);
+    const unavailable = await runTuiIngest({ files: [file], dryRun: true });
+    expect(unavailable.results).toEqual([]);
+    expect(unavailable.warnings).toEqual([
+      expect.stringContaining(`${file}: cannot read ${localManifest}`),
+    ]);
+
+    await writeFile(manifestTarget, JSON.stringify({
       kernelId: "agent-kernel",
       dbPath: "local.db",
     }));
     const published = await runTuiIngest({ files: [file], dryRun: true });
+    expect(published.warnings).toEqual([]);
     expect(published.results.map((result) => result.dbPath)).toEqual([join(kernelRoot, "local.db")]);
   });
 
@@ -238,6 +248,79 @@ describe("runBackfill", () => {
       });
     } finally {
       sqlite.close();
+    }
+  });
+
+  test("TUI ingest warns about a null checkout template and continues with v1 and v2 manifests", async () => {
+    const invalidRoot = join(root, "invalid-kernel");
+    const legacyRoot = dirname(dbPath);
+    const currentRoot = join(root, "current-kernel");
+    for (const kernelRoot of [invalidRoot, legacyRoot, currentRoot]) {
+      await mkdir(kernelRoot);
+    }
+    const invalidTemplate = join(invalidRoot, "kernel.template.json");
+    await writeFile(invalidTemplate, "null");
+    const manifestFields = { displayName: "Local kernel", piSessionsDir: jsonlDir };
+    const currentDbPath = join(currentRoot, "custom.db");
+    await writeFile(join(legacyRoot, "kernel.json"), JSON.stringify({
+      ...manifestFields,
+      manifestVersion: 1,
+      kernelId: "legacy",
+    }));
+    await writeFile(join(currentRoot, "kernel.json"), JSON.stringify({
+      ...manifestFields,
+      manifestVersion: 2,
+      kernelId: "current",
+      kernelRoot: currentRoot,
+      dbPath: currentDbPath,
+      catalogRoots: [],
+    }));
+
+    const transcripts = [
+      [join(jsonlDir, "invalid.jsonl"), invalidRoot],
+      [join(jsonlDir, "legacy.jsonl"), legacyRoot],
+      [join(jsonlDir, "current.jsonl"), currentRoot],
+    ] as const;
+    for (const [file, targetKernelRoot] of transcripts) {
+      await writeFile(file, jsonl([
+        ...fixtureSessionLines(),
+        {
+          type: "custom",
+          customType: "agent-kernel:tui-session-meta",
+          id: "e-tui-meta",
+          parentId: "e-ae",
+          timestamp: "2026-07-01T10:00:09.000Z",
+          data: {
+            containerId: CONTAINER_ID,
+            runId: RUN_ID,
+            agentName: "context-editor",
+            source: "project",
+            cwd: root,
+            kernelId: "local",
+            targetKernelRoot,
+            origin: "tui",
+          },
+        },
+      ]));
+    }
+
+    const [invalidFile, legacyFile, currentFile] = transcripts.map(([file]) => file);
+    const summary = await runTuiIngest({ files: [invalidFile, legacyFile, currentFile] });
+    expect(summary.warnings).toEqual([
+      expect.stringContaining(`${invalidFile}: cannot read ${invalidTemplate}`),
+    ]);
+    expect(summary.results.map((result) => [result.file, result.dbPath])).toEqual([
+      [legacyFile, dbPath],
+      [currentFile, currentDbPath],
+    ]);
+    for (const recoveredDbPath of [dbPath, currentDbPath]) {
+      const sqlite = new Database(recoveredDbPath, { readonly: true });
+      try {
+        expect(sqlite.query("SELECT type FROM trace_events WHERE type = 'user_message'").all())
+          .toEqual([{ type: "user_message" }]);
+      } finally {
+        sqlite.close();
+      }
     }
   });
 

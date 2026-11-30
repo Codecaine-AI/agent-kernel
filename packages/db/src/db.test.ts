@@ -325,6 +325,23 @@ test("a rejected subtree deletion preserves the root trace", async () => {
   expect(await listTraceEventsForContainer(db, "root")).toEqual(before);
 });
 
+test("retrying a completed subtree deletion succeeds while another writer holds the lock", async () => {
+  const db = handle.db;
+  await upsertContainer(db, {
+    id: "root", kernelId: "kernel", kind: "session", appKey: ["root"],
+  });
+  expect((await deleteKernelTraceRows(db, "root"))?.deleted.containers).toBe(1);
+
+  const writer = openKernelDatabase({ path: handle.path });
+  db.run("PRAGMA busy_timeout=0");
+  writer.db.run("BEGIN IMMEDIATE");
+  try {
+    expect(await deleteKernelTraceRows(db, "root")).toBeUndefined();
+  } finally {
+    writer.close();
+  }
+});
+
 test("subtree deletion preserves a child moved by a concurrent writer", async () => {
   const db = handle.db;
   const timestamp = "2026-01-01T00:00:00.000Z";

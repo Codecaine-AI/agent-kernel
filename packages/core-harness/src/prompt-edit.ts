@@ -23,6 +23,7 @@ import { join } from "node:path";
 
 import {
 	ensureKernelObservabilitySchema,
+	isSqliteBusyError,
 	kernelDatabasePath,
 	openKernelDatabase,
 	updateContainerStatus,
@@ -36,6 +37,8 @@ import {
 	type LaunchedPromptEditSession,
 	type PromptEditSessionService,
 } from "@codecaine-ai/agent-kernel";
+
+const TERMINAL_WRITE_RETRY_DELAYS_MS = [50, 100, 200];
 
 /** Launches whose tools binder awaits the matching prompt-editor spawn. */
 const pendingLaunches: LaunchedPromptEditSession[] = [];
@@ -170,15 +173,23 @@ export function createCorePromptEditSessions<TToolRuntime>(
 				}
 				return container;
 			});
-			// Shutdown and model completion share one terminal write. Shutdown
-			// waits for SQLite writes without waiting for a detached model turn.
+			// Shutdown and model completion share the terminal write and its
+			// retries. The first caller chooses the status for every attempt.
 			let terminalWrite: Promise<void> | undefined;
 			const finish = (status: TerminalStatus): Promise<void> => {
 				terminalWrite ??= ready.then(async (container) => {
-					if (runner.db) {
-						await updateContainerStatus(runner.db, container.id, status, {
-							endedAt: new Date().toISOString(),
-						});
+					const db = runner.db;
+					if (!db) return;
+					const endedAt = new Date().toISOString();
+					for (let attempt = 0; ; attempt++) {
+						try {
+							await updateContainerStatus(db, container.id, status, { endedAt });
+							return;
+						} catch (error) {
+							const delay = TERMINAL_WRITE_RETRY_DELAYS_MS[attempt];
+							if (delay === undefined || !isSqliteBusyError(error)) throw error;
+							await Bun.sleep(delay);
+						}
 					}
 				});
 				return terminalWrite;

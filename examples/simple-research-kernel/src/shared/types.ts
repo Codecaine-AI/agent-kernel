@@ -62,7 +62,7 @@ export type ResearchHarnessInfo = {
 		scoutReports: ResearchArtifactSummary[];
 		reports: ResearchArtifactSummary[];
 	};
-	scoutReportCounts: Array<{ containerId: string; count: number }>;
+	scoutReportCounts?: Array<{ containerId: string; count: number }>;
 	latestReport: string;
 };
 
