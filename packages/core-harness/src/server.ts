@@ -62,10 +62,7 @@ const app = new Elysia()
 	})
 	.listen({ hostname: "127.0.0.1", port });
 
-let shuttingDown = false;
 async function shutdown(): Promise<void> {
-	if (shuttingDown) return;
-	shuttingDown = true;
 	app.stop();
 	try {
 		await promptEditSessions.shutdown();
@@ -78,12 +75,13 @@ async function shutdown(): Promise<void> {
 	boot.closeDatabase();
 }
 
-process.once("SIGINT", () => {
-	void shutdown().finally(() => process.exit(0));
-});
-process.once("SIGTERM", () => {
-	void shutdown().finally(() => process.exit(0));
-});
+let shutdownPromise: Promise<void> | undefined;
+function handleShutdownSignal(): void {
+	shutdownPromise ??= shutdown().finally(() => process.exit(0));
+}
+
+process.on("SIGINT", handleShutdownSignal);
+process.on("SIGTERM", handleShutdownSignal);
 
 console.log(`Core harness (${boot.kernelId}) listening on ${baseUrl}`);
 console.log(`Trace database: ${boot.dbPath}`);
