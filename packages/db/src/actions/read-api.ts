@@ -10,6 +10,7 @@ import { agentRuns } from "../schema/agent-runs";
 import { containers } from "../schema/containers";
 import { piAgentSessions } from "../schema/pi-agent-sessions";
 import { traceEvents } from "../schema/trace-events";
+import { runImmediateTransaction } from "./tx-local";
 import { containerTagColumns } from "../upgrade";
 import type {
   AgentRun,
@@ -287,40 +288,45 @@ export async function deleteKernelTraceRows(
 
   const containerIds = containerRows.map((container) => container.id);
 
-  return db.transaction(async (tx) => {
-    const piSessionRows = await tx
+  return runImmediateTransaction(db, (tx) => {
+    const piSessionRows = tx
       .select({ id: piAgentSessions.id })
       .from(piAgentSessions)
-      .where(inArray(piAgentSessions.containerId, containerIds));
+      .where(inArray(piAgentSessions.containerId, containerIds))
+      .all();
     const piSessionIds = piSessionRows.map((session) => session.id);
 
     const eventConditions: SQL[] = [
       inArray(traceEvents.containerId, containerIds),
     ];
-    const deletedEvents = await tx
+    const deletedEvents = tx
       .delete(traceEvents)
       .where(and(...eventConditions))
-      .returning({ eventId: traceEvents.eventId });
+      .returning({ eventId: traceEvents.eventId })
+      .all();
 
-    const deletedRuns = await tx
+    const deletedRuns = tx
       .delete(agentRuns)
       .where(inArray(agentRuns.containerId, containerIds))
-      .returning({ id: agentRuns.id });
+      .returning({ id: agentRuns.id })
+      .all();
 
     const deletedPiSessions =
       piSessionIds.length > 0
-        ? await tx
+        ? tx
             .delete(piAgentSessions)
             .where(inArray(piAgentSessions.id, piSessionIds))
             .returning({ id: piAgentSessions.id })
+            .all()
         : [];
 
     const deletedContainers: Array<{ id: string }> = [];
     for (const container of [...containerRows].reverse()) {
-      const rows = await tx
+      const rows = tx
         .delete(containers)
         .where(eq(containers.id, container.id))
-        .returning({ id: containers.id });
+        .returning({ id: containers.id })
+        .all();
       deletedContainers.push(...rows);
     }
 
