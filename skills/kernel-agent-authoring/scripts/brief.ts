@@ -2,7 +2,7 @@
 /**
  * brief.ts — deterministic orientation for kernel agent authoring.
  *
- * From a start directory (default: cwd) walk up to `.agent-kernel/kernel.json`,
+ * From a start directory (default: cwd) walk up to the manifest or checkout template,
  * read its `catalogRoots`, and print — for every bundle, or one named agent —
  *
  *   1. anatomy: which sections exist (prompt / context / tools / state),
@@ -80,12 +80,15 @@ function isDirectory(path: string): boolean {
 	}
 }
 
-/** Walk from `startDir` upward to the first `.agent-kernel/kernel.json`. */
+/** Walk from `startDir` upward to the first project manifest or template. */
 function findKernelManifest(startDir: string): string | null {
 	let dir = resolve(startDir);
 	for (;;) {
-		const candidate = join(dir, ".agent-kernel", "kernel.json");
-		if (existsSync(candidate)) return candidate;
+		const kernelDir = join(dir, ".agent-kernel");
+		const manifest = join(kernelDir, "kernel.json");
+		if (existsSync(manifest)) return manifest;
+		const template = join(kernelDir, "kernel.template.json");
+		if (existsSync(template)) return template;
 		const parent = dirname(dir);
 		if (parent === dir) return null;
 		dir = parent;
@@ -324,7 +327,7 @@ async function main(argv: string[]): Promise<number> {
 			else console.log(`  !! catalogRoot missing on disk: ${path}`);
 		}
 	} else {
-		console.log(`no .agent-kernel/kernel.json at or above ${startDir}`);
+		console.log(`no kernel manifest or template at or above ${startDir}`);
 	}
 
 	const hasGeneric =

@@ -136,12 +136,21 @@ export function defaultGenericCatalogRoot(): string | null {
 	return locateGenericCatalog().root;
 }
 
-/** Walk up from `cwd` to the nearest `.agent-kernel/kernel.json`. */
+/** Find the local manifest or the checkout's template before setup. */
+export function findKernelFileInProject(projectDir: string): string | null {
+	const directory = join(projectDir, ".agent-kernel");
+	const local = join(directory, "kernel.json");
+	if (existsSync(local)) return local;
+	const template = join(directory, "kernel.template.json");
+	return existsSync(template) ? template : null;
+}
+
+/** Walk up from `cwd` to the nearest project with a kernel manifest or template. */
 export function findProjectKernelFile(cwd: string): string | null {
 	let dir = resolve(cwd);
 	for (;;) {
-		const candidate = join(dir, ".agent-kernel", "kernel.json");
-		if (existsSync(candidate)) return candidate;
+		const candidate = findKernelFileInProject(dir);
+		if (candidate) return candidate;
 		const parent = dirname(dir);
 		if (parent === dir) return null;
 		dir = parent;

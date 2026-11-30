@@ -31,14 +31,14 @@ function makeTempDir(prefix: string): string {
  * A project layer shadowing the generic state-echo: same name, different
  * description, no TS sidecars (a temp dir cannot resolve workspace imports).
  */
-function makeShadowProject(): string {
+function makeShadowProject(manifestFile = "kernel.json"): string {
 	const projectDir = makeTempDir("tui-shadow-");
 	const bundleDir = join(projectDir, "catalog", "state-echo");
 	mkdirSync(join(projectDir, ".agent-kernel"), { recursive: true });
 	mkdirSync(bundleDir, { recursive: true });
 
 	writeFileSync(
-		join(projectDir, ".agent-kernel", "kernel.json"),
+		join(projectDir, ".agent-kernel", manifestFile),
 		JSON.stringify({
 			manifestVersion: 2,
 			kernelId: "tui-shadow-test",
@@ -85,8 +85,8 @@ describe("catalog resolution", () => {
 		expect(matches[0].source).toBe("project");
 	});
 
-	test("kernel.json discovery walks up from a nested cwd", async () => {
-		const projectDir = makeShadowProject();
+	test("template discovery walks up from a nested cwd before manifest setup", async () => {
+		const projectDir = makeShadowProject("kernel.template.json");
 		const nested = join(projectDir, "deep", "nested", "dir");
 		mkdirSync(nested, { recursive: true });
 		const resolved = await resolveAgent("state-echo", nested, {

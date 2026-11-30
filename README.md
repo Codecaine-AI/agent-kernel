@@ -68,7 +68,7 @@
 ## Running this repo's kernel
 
 - This repo is itself a kernel; its service leg is the core harness: `bun run core-harness` serves health, the kernel read API, catalog routes, and prompt-edit sessions on `http://127.0.0.1:4860`.
-- Run `bun run init:core-manifest` once per checkout before starting Observatory with manifest fallback. It creates `.agent-kernel/kernel.json` with absolute paths from the tracked template. Existing manifests and trace databases are preserved. Core boot reads the local manifest and uses its defaults if the file is absent.
+- Run `bun run init:core-manifest` once per checkout before starting Observatory with manifest fallback. It creates `.agent-kernel/kernel.json` with absolute paths from the tracked template and preserves existing files. Before setup, core boot uses its defaults. The TUI, trace ingest, and authoring brief can read the template.
 - The terminal harness (`/kernel` inside pi) is [`packages/tui`](packages/tui/README.md) — setup, usage, and troubleshooting live in its README.
 - To fold marked TUI sessions into the owning kernel's `trace.db`, run `bunx agent-kernel-tui-ingest` (batch, idempotent).
 - To register a kernel with the Observatory, run `bun run registry:check` / `bun run registry:sync` in the observatory repo (Core's doctor warns on drift).
