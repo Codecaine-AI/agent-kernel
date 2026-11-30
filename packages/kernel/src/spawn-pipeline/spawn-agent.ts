@@ -519,15 +519,18 @@ export function createSpawnAgent(
 		}
 
 		try {
-			const run = () => triggerRun(session, prompt, opts);
-			await (runCtx ? runWithContext(runCtx, run) : run());
-			const turnErr = getLastAssistantError(session);
-			if (turnErr) {
-				log.warn("spawn finished with assistant stopReason=error", {
-					agent: name,
-					errorMessage: turnErr.errorMessage,
-				});
-				throw new Error(turnErr.errorMessage);
+			const cancelledBeforeTurn = opts.signal?.aborted === true;
+			if (!cancelledBeforeTurn) {
+				const run = () => triggerRun(session, prompt, opts);
+				await (runCtx ? runWithContext(runCtx, run) : run());
+				const turnErr = getLastAssistantError(session);
+				if (turnErr) {
+					log.warn("spawn finished with assistant stopReason=error", {
+						agent: name,
+						errorMessage: turnErr.errorMessage,
+					});
+					throw new Error(turnErr.errorMessage);
+				}
 			}
 			const result = sub.readResult();
 			// The final assistant response closes the run; the emitter owns
@@ -543,7 +546,7 @@ export function createSpawnAgent(
 			}
 			const status: RunStatus = sub.turnLimitReached()
 				? "turn-limit"
-				: result.aborted || opts.signal?.aborted
+				: result.aborted
 					? "aborted"
 					: "done";
 			const endedAt = new Date().toISOString();
@@ -559,6 +562,13 @@ export function createSpawnAgent(
 				)
 			]);
 			log.info(`spawn complete for "${name}"`, { aborted: result.aborted });
+			return {
+				...result,
+				responseText: cancelledBeforeTurn ? "" : result.responseText,
+				runId,
+				containerId,
+				piSessionId: session.sessionId,
+			};
 		} catch (err) {
 			log.error(`spawn failed for "${name}"`, {
 				error: err instanceof Error ? err.message : String(err),
@@ -594,6 +604,5 @@ export function createSpawnAgent(
 			sub.unsub();
 			sub.cleanupAbort();
 		}
-		return { ...sub.readResult(), runId, containerId, piSessionId: session.sessionId };
 	};
 }

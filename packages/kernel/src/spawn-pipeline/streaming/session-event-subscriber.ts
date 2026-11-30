@@ -29,7 +29,6 @@ export function subscribeToSession<TSession extends KernelAgentSessionLike>(
 	let turnCount = 0;
 	let softLimitReached = false;
 	let turnLimitAborted = false;
-	let aborted = false;
 	let currentText = "";
 	let lastAssistantText = "";
 
@@ -52,7 +51,6 @@ export function subscribeToSession<TSession extends KernelAgentSessionLike>(
 						"You have reached your turn limit. Wrap up immediately - provide your final answer now.",
 					);
 				} else if (softLimitReached && turnCount >= maxTurns + GRACE_TURNS) {
-					aborted = true;
 					turnLimitAborted = true;
 					session.abort();
 				}
@@ -92,7 +90,7 @@ export function subscribeToSession<TSession extends KernelAgentSessionLike>(
 		readResult: () => ({
 			responseText: lastAssistantText.trim() || getLastAssistantText(session),
 			session,
-			aborted,
+			aborted: turnLimitAborted || opts.signal?.aborted === true,
 		}),
 		turnLimitReached: () => turnLimitAborted,
 	};
