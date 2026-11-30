@@ -18,7 +18,7 @@ import {
 	redactText,
 } from "./redact";
 import { defineOwn } from "./blobs";
-import type { EngineAttempt, PiTransport, PiTransportRequest, ResolvedRoute } from "./types";
+import type { CallFailure, EngineAttempt, PiTransport, PiTransportRequest, ResolvedRoute } from "./types";
 
 export type PiReasoning = "low" | "medium" | "high";
 
@@ -47,6 +47,13 @@ export const ROUTE_REFUSAL_MESSAGES: ReadonlySet<string> = new Set<string>([
 	PI_TRANSPORT_UNSUPPORTED_MESSAGE,
 	PI_TRANSPORT_NOT_ROUTED_MESSAGE,
 ]);
+
+/** Copies a refusal from the fixed vocabulary without any engine-supplied fields. */
+export function fixedRouteRefusal(failure: CallFailure): Extract<CallFailure, { kind: "route" }> | undefined {
+	if (failure.kind === "route" && ROUTE_REFUSAL_MESSAGES.has(failure.message)) {
+		return { kind: "route", message: failure.message };
+	}
+}
 
 /**
  * Pi apis whose adapters send every HTTP request through the injected
@@ -228,21 +235,23 @@ export function createPiTransport(
 				response: last?.response ?? null,
 			};
 
+			// Fixed diagnostic text can contain a credential by coincidence. Only
+			// provider-derived text should pass through redactText.
+			if (capture.refused()) return finish(secrets, attempt, null, SHORT_CREDENTIAL_MESSAGE);
+
 			let text: string | null = null;
 			let errorMessage: string | undefined;
-			if (capture.refused()) {
-				errorMessage = SHORT_CREDENTIAL_MESSAGE;
-			} else if (thrown !== undefined || !message) {
+			if (thrown !== undefined || !message) {
 				errorMessage = describeError(thrown);
 			} else if (message.stopReason === "error" || message.stopReason === "aborted") {
 				errorMessage = message.errorMessage ?? `pi request ${message.stopReason}`;
 			} else if (capture.calls() === 0) {
-				errorMessage = PI_TRANSPORT_NOT_ROUTED_MESSAGE;
+				return finish(secrets, attempt, null, PI_TRANSPORT_NOT_ROUTED_MESSAGE);
 			} else {
 				text = assistantText(message);
 				if (text === null) errorMessage = `pi response has no text (stopReason ${message.stopReason})`;
 			}
-			return finish(secrets, attempt, text, errorMessage);
+			return finish(secrets, attempt, text, errorMessage === undefined ? undefined : redactText(errorMessage, secrets));
 		},
 	};
 }
@@ -256,7 +265,7 @@ function finish(
 	return {
 		attempt: redactDeep(attempt, secrets),
 		text: text === null ? null : redactText(text, secrets),
-		...(errorMessage !== undefined && { errorMessage: redactText(errorMessage, secrets) }),
+		...(errorMessage !== undefined && { errorMessage }),
 		secrets,
 	};
 }

@@ -46,6 +46,7 @@ import {
 } from "../node-run";
 import {
 	createPiTransport,
+	fixedRouteRefusal,
 	resolveCallRoute,
 	ROUTE_FAILURE_MESSAGES,
 	ROUTE_REFUSAL_MESSAGES,
@@ -328,7 +329,7 @@ function failedExecution<TCalls>(
 	finalInput: { hash: string; blob: TraceBlobInput } | undefined,
 	opts: { aborted?: boolean; promptHash?: string; provider?: string } = {},
 ): NodeExecution<CallOutcome> {
-	const scrubbed = redactDeep(failure, secrets);
+	const scrubbed = fixedRouteRefusal(failure) ?? redactDeep(failure, secrets);
 	const turns =
 		engineOutcome.attempts.length > 0 && opts.promptHash !== undefined && opts.provider !== undefined
 			? attemptsToEvents(run, {

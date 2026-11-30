@@ -2,7 +2,8 @@
  * The untyped invoke request and outcome both engine paths work on; the
  * typed `CallEngine` surface in `index.ts` casts at its boundary.
  */
-import { collectSecrets, findShortCredential, mergeSecrets, redactDeep } from "../redact";
+import { fixedRouteRefusal } from "../pi-models";
+import { collectSecrets, findShortCredential, mergeSecrets, redactDeep, redactText } from "../redact";
 import type { CallFailure, EngineAttempt, PiTransport, ResolvedRoute } from "../types";
 
 export interface EngineInvoke {
@@ -34,7 +35,18 @@ export interface EngineRun {
  * persisting.
  */
 export function redactOutcome(run: EngineRun): EngineOutcome {
-	return redactDeep(run.outcome, mergeSecrets(run.secrets));
+	const { outcome } = run;
+	const secrets = mergeSecrets(run.secrets);
+	const refusal = outcome.ok ? undefined : fixedRouteRefusal(outcome.failure);
+	if (refusal) {
+		return {
+			ok: false,
+			failure: refusal,
+			attempts: redactDeep(outcome.attempts, secrets),
+			rawText: outcome.rawText === null ? null : redactText(outcome.rawText, secrets),
+		};
+	}
+	return redactDeep(outcome, secrets);
 }
 
 /**
