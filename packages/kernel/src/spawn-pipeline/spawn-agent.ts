@@ -53,7 +53,10 @@ import {
 	type RequestSnapshotRecorder,
 	type RequestSnapshotSessionLike,
 } from "./streaming/request-snapshot";
-import { subscribeToSession } from "./streaming/session-event-subscriber";
+import {
+	subscribeToSession,
+	type SessionSubscription,
+} from "./streaming/session-event-subscriber";
 import { safeEmitAgentRunEnd, safeEmitAgentRunStart } from "./trace/agent-run-trace";
 import { createRunUsageRecorder, type RunUsageRecorder } from "./trace/usage-rollup";
 import { getLastAssistantError } from "./trace/assistant-message-inspection";
@@ -458,57 +461,6 @@ export function createSpawnAgent(
 			variables_resolved: (resolved.variables ?? {}) as Record<string, string>,
 		});
 
-		if (resolver && !hasAgentContext(session, name)) {
-			const result = await v2BuildContext({
-				resolver,
-				spawnContext: spawnCtx,
-				catalog: adapters.createContextCatalog(),
-				emitter,
-			});
-			if (stateExtension) {
-				// Section ② is REBUILT each request from the L2 set, never pinned
-				// to history — so the built context becomes an entry rather than a
-				// transcript message.
-				stateExtension.contextSet.add({
-					id: `agent-context:${name}`,
-					content: result.renderedContext,
-					...(result.contextImages ? { images: result.contextImages } : {}),
-				});
-			} else {
-				await injectAgentContext(session, name, result);
-			}
-		}
-
-		const maxTurns = normalizeMaxTurns(
-			opts.maxTurns ?? resolved.config.maxTurns,
-		);
-		const sub = subscribeToSession(
-			session,
-			opts,
-			maxTurns,
-			kernelEmitter,
-			snapshotRecorder,
-		);
-
-		const stateManager = opts.stateManager ?? null;
-		const runCtx = buildRunContext(
-			name,
-			{
-				containerId,
-				trigger,
-				traceWriter,
-				parentRunId: opts.parentRunId,
-				sessionDir: opts.sessionDir,
-				piSessionsDir: opts.piSessionsDir,
-				phase: opts.phase,
-				userId: opts.userId,
-				traceTags,
-			},
-			cwd,
-			stateManager,
-			runId,
-			session.sessionId,
-		);
 		if (traceWriter) {
 			safeEmitAgentRunStart(traceWriter, ids, name, log, {
 				parentRunId: opts.parentRunId,
@@ -518,7 +470,60 @@ export function createSpawnAgent(
 			});
 		}
 
+		let sub: SessionSubscription<AgentSession> | undefined;
 		try {
+			if (resolver && !hasAgentContext(session, name)) {
+				const result = await v2BuildContext({
+					resolver,
+					spawnContext: spawnCtx,
+					catalog: adapters.createContextCatalog(),
+					emitter,
+				});
+				if (stateExtension) {
+					// Section ② is REBUILT each request from the L2 set, never pinned
+					// to history — so the built context becomes an entry rather than a
+					// transcript message.
+					stateExtension.contextSet.add({
+						id: `agent-context:${name}`,
+						content: result.renderedContext,
+						...(result.contextImages ? { images: result.contextImages } : {}),
+					});
+				} else {
+					await injectAgentContext(session, name, result);
+				}
+			}
+
+			const maxTurns = normalizeMaxTurns(
+				opts.maxTurns ?? resolved.config.maxTurns,
+			);
+			sub = subscribeToSession(
+				session,
+				opts,
+				maxTurns,
+				kernelEmitter,
+				snapshotRecorder,
+			);
+
+			const stateManager = opts.stateManager ?? null;
+			const runCtx = buildRunContext(
+				name,
+				{
+					containerId,
+					trigger,
+					traceWriter,
+					parentRunId: opts.parentRunId,
+					sessionDir: opts.sessionDir,
+					piSessionsDir: opts.piSessionsDir,
+					phase: opts.phase,
+					userId: opts.userId,
+					traceTags,
+				},
+				cwd,
+				stateManager,
+				runId,
+				session.sessionId,
+			);
+
 			const cancelledBeforeTurn = opts.signal?.aborted === true;
 			if (!cancelledBeforeTurn) {
 				const run = () => triggerRun(session, prompt, opts);
@@ -601,8 +606,8 @@ export function createSpawnAgent(
 			]);
 			throw err;
 		} finally {
-			sub.unsub();
-			sub.cleanupAbort();
+			sub?.unsub();
+			sub?.cleanupAbort();
 		}
 	};
 }
