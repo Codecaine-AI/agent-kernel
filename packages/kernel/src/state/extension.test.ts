@@ -192,6 +192,40 @@ describe("state extension — event derivation", () => {
 	});
 });
 
+test("a retry keeps the completed turn count in the state snapshot", () => {
+	const sink = createMemoryStateSink();
+	const { emit } = setup({ runId: "first-run", window: { maxTurns: 4 }, sink });
+	emit("agent_start");
+	emit("turn_end", { turnIndex: 0, message: { stopReason: "toolUse" } });
+	emit("turn_end", { turnIndex: 1, message: { stopReason: "toolUse" } });
+	emit("turn_end", { turnIndex: 2, message: { stopReason: "error" } });
+	emit("agent_end");
+	emit("agent_start");
+	emit("turn_end", { turnIndex: 0, message: { stopReason: "stop" } });
+
+	expect(sink.snapshots.map(({ state }) => state)).toMatchObject([
+		{ turns: 1 }, { turns: 2 }, { turns: 3 }, { turns: 4 },
+	]);
+});
+
+test("a new run starts with zero completed turns even with prior state", () => {
+	const sink = createMemoryStateSink();
+	const { emit } = setup({
+		runId: "next-run",
+		window: { maxTurns: 4 },
+		priorState: {
+			kind: "base", turns: 4, userMessages: 2, toolCalls: 1, toolErrors: 0, lastEventSeq: 6,
+		},
+		sink,
+	});
+	emit("agent_settled");
+	emit("turn_end", { turnIndex: 0, message: { stopReason: "stop" } });
+
+	expect(sink.snapshots.map(({ state }) => state)).toMatchObject([
+		{ turns: 0, userMessages: 2 }, { turns: 1, userMessages: 2 },
+	]);
+});
+
 describe("state extension — catch-up idempotence", () => {
 	test("a context hook right after turn_end folds nothing and keeps state identity", () => {
 		const module = recordingModule();
