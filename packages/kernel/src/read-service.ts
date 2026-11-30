@@ -338,11 +338,16 @@ function toTraceEvent(
 	};
 }
 
+function sessionUpdatedAt(
+	container: Pick<Container, "endedAt" | "startedAt" | "createdAt">,
+	latestEventAt: string | null,
+): string {
+	return latestEventAt ?? container.endedAt ?? container.startedAt ?? container.createdAt;
+}
+
 function toDetail(rows: KernelTraceReadRows): KernelContainerTraceDetail {
 	const container = toContainer(rows.rootContainer);
 	const events = rows.events.map(toTraceEvent);
-	const latestEventAt =
-		events.at(-1)?.timestamp ?? container.endedAt ?? container.createdAt;
 
 	return {
 		session: {
@@ -353,7 +358,7 @@ function toDetail(rows: KernelTraceReadRows): KernelContainerTraceDetail {
 			topic: metadataString(container.metadata, "topic") ?? container.label,
 			status: container.status,
 			createdAt: container.createdAt,
-			updatedAt: latestEventAt,
+			updatedAt: sessionUpdatedAt(rows.rootContainer, rows.latestEventAt),
 		},
 		container,
 		containers: rows.containers.map(toContainer),
@@ -407,11 +412,7 @@ export function createContainerReadService(
 					status: container.status,
 					phase: container.phase ?? null,
 					createdAt: container.createdAt,
-					updatedAt:
-						latestEventAt ??
-						container.endedAt ??
-						container.startedAt ??
-						container.createdAt,
+					updatedAt: sessionUpdatedAt(container, latestEventAt),
 					piSessionCount,
 					eventCount,
 					latestEventAt,

@@ -38,6 +38,7 @@ export interface PiAgentSessionWithEventCount
 
 export interface KernelTraceReadRows {
   rootContainer: Container;
+  latestEventAt: string | null;
   containers: Container[];
   piSessions: PiAgentSessionWithEventCount[];
   agentRuns: AgentRun[];
@@ -276,8 +277,15 @@ export async function getKernelTraceReadRows(
     .orderBy(asc(traceEvents.timestamp), asc(traceEvents.eventId))
     .limit(limit);
 
+  const rootEventStats = db
+    .select({ latestEventAt: max(traceEvents.timestamp) })
+    .from(traceEvents)
+    .where(eq(traceEvents.containerId, rootContainerId))
+    .get();
+
   return {
     rootContainer,
+    latestEventAt: rootEventStats?.latestEventAt ?? null,
     containers: containerRows,
     piSessions,
     agentRuns: runRows,
