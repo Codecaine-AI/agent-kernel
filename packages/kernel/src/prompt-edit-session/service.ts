@@ -1118,7 +1118,7 @@ export function createPromptEditSessionService(
 			}
 			// A human can reopen an agent-resolved request while its proposal
 			// still awaits review or after an undo.
-			if (entry?.status === "done") {
+			if (entry?.status === "done" && typeof body === "string" && body.trim() !== "") {
 				const reopened = m.session.reopenForRerun(entry.alias);
 				if (!reopened.ok) return reopened;
 			}
