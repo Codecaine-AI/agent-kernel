@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import {
 	ensureKernelObservabilitySchema,
 	getAgentRun,
+	getPiAgentSession,
 	openKernelDatabase,
 	type KernelDatabaseHandle,
 } from "@codecaine-ai/agent-kernel-db";
@@ -192,6 +193,77 @@ describe("spawnAgent", () => {
 			const run = child.traceIds && await getAgentRun(handle.db, child.traceIds.runId);
 			expect({ stored: run?.status, reported: child.status, calls: faux.state.callCount })
 				.toEqual({ stored: "aborted", reported: "aborted", calls: 0 });
+		} finally {
+			await kernel.traceWriter.flush();
+			kernel.dispose();
+		}
+	});
+
+	test("cancellation during async input skips the provider on a reused session", async () => {
+		const controller = new AbortController();
+		const faux = fauxProvider({ provider: "input-cancel-test", models: [{ id: "worker" }] });
+		faux.setResponses([
+			fauxAssistantMessage("previous answer"),
+			fauxAssistantMessage("next answer"),
+		]);
+		const catalogRoot = join(root, "catalog");
+		writeWorker(catalogRoot, "input-cancel-test/worker");
+		const kernel = createKernel({
+			id: "input-cancel-test",
+			db: handle.db,
+			catalog: { roots: [catalogRoot] },
+			sharedTools: () => [(pi) => {
+				pi.registerProvider(faux.provider);
+				pi.on("input", async (event) => {
+					if (event.text === "Cancel in input.") {
+						await Promise.resolve();
+						controller.abort();
+					}
+					return { action: "continue" };
+				});
+			}],
+			piSessionsDir: join(root, "pi-sessions"),
+			piAgentDir: join(root, "pi-agent"),
+			logger: quietLogger,
+		});
+		try {
+			const container = await kernel.container({ kind: "session", key: ["input-abort"] });
+			// Pi resolves the model before loading the provider extension.
+			const ctx = { model: faux.getModel() } as Partial<ExtensionContext> as ExtensionContext;
+			const options = {
+				workingDir: root,
+				sessionDir: root,
+				containerId: container.id,
+				reuseExistingSession: true,
+			};
+			const first = await kernel.spawnAgent("worker", "Give the first answer.", ctx, options);
+			expect(first).toMatchObject({ aborted: false, responseText: "previous answer" });
+
+			const callsBefore = faux.state.callCount;
+			const cancelled = await kernel.spawnAgent("worker", "Cancel in input.", ctx, {
+				...options,
+				signal: controller.signal,
+			});
+			expect(faux.state.callCount - callsBefore).toBe(0);
+			expect(cancelled).toMatchObject({
+				piSessionId: first.piSessionId,
+				aborted: true,
+				responseText: "",
+			});
+			expect(await getAgentRun(handle.db, cancelled.runId ?? ""))
+				.toMatchObject({ status: "aborted", endedAt: expect.any(String) });
+			expect(await getPiAgentSession(handle.db, cancelled.session.sessionId))
+				.toMatchObject({ status: "ended", endedAt: expect.any(String) });
+
+			const streaming = new AbortController();
+			const last = await kernel.spawnAgent("worker", "Give the next answer.", ctx, {
+				...options,
+				signal: streaming.signal,
+				onTextDelta: () => streaming.abort(),
+			});
+			expect(faux.state.callCount - callsBefore).toBe(1);
+			expect(last).toMatchObject({ piSessionId: first.piSessionId, aborted: true });
+			expect(last.responseText).toContain("next");
 		} finally {
 			await kernel.traceWriter.flush();
 			kernel.dispose();

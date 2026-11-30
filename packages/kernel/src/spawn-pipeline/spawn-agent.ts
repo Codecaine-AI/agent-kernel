@@ -524,11 +524,10 @@ export function createSpawnAgent(
 				session.sessionId,
 			);
 
-			const cancelledBeforeTurn = opts.signal?.aborted === true;
-			if (!cancelledBeforeTurn) {
+			if (!opts.signal?.aborted) {
 				const run = () => triggerRun(session, prompt, opts);
 				await (runCtx ? runWithContext(runCtx, run) : run());
-				const turnErr = getLastAssistantError(session);
+				const turnErr = sub.cancelledBeforeAgentStart() ? null : getLastAssistantError(session);
 				if (turnErr) {
 					log.warn("spawn finished with assistant stopReason=error", {
 						agent: name,
@@ -569,7 +568,6 @@ export function createSpawnAgent(
 			log.info(`spawn complete for "${name}"`, { aborted: result.aborted });
 			return {
 				...result,
-				responseText: cancelledBeforeTurn ? "" : result.responseText,
 				runId,
 				containerId,
 				piSessionId: session.sessionId,
