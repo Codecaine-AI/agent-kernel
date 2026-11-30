@@ -15,9 +15,11 @@ import type { CallEndData, CallStartData, PiTurnEndData } from "@codecaine-ai/ag
 import { InMemoryCredentialStore } from "@earendil-works/pi-ai";
 
 import { createTempKernelDb, disableNetwork, type TempKernelDb } from "../__fixtures__/temp-kernel";
+import { bamlEngine } from "../baml-engine";
+import { FakeBamlClient, fakeBaml } from "../baml-engine/__fixtures__/fake-baml";
 import { createModelNodeContext, type ModelNodeLogger } from "../context";
 import { CALLBACK_THREW, EXECUTION_THREW, REQUEST_MISMATCH_MESSAGE } from "../node-run";
-import { ROUTE_FAILURE_MESSAGES, SHORT_CREDENTIAL_MESSAGE } from "../pi-models";
+import { PI_TRANSPORT_UNSUPPORTED_MESSAGE, ROUTE_FAILURE_MESSAGES, SHORT_CREDENTIAL_MESSAGE } from "../pi-models";
 import { KernelCallError, KernelNodeError, type FnName, type PiTransport } from "../types";
 import { createCall } from "./index";
 import { createCallKit, type CallKit, type CallKitOptions } from "./__fixtures__/call-kit";
@@ -212,6 +214,29 @@ describe("call secrets (S4)", () => {
 			}).toEqual({ error: { kind: "finish_reason", message: c.message }, stop: c.stop });
 		}
 		expect(hits(k.temp.db, [FINISH_SENTINEL])).toEqual([]);
+	});
+
+	test("a Pi transport refusal keeps its route diagnostic and scrubs the call input", async () => {
+		const credential = "provider";
+		const { ctx, temp } = await kit({ pi: { api: "mistral-conversations", apiKey: credential } });
+		const engine = bamlEngine({
+			client: new FakeBamlClient(),
+			baml: fakeBaml,
+			sources: {},
+			manifests: {},
+			transport: "pi",
+		});
+		const call = createCall({ ...ctx, calls: { engine } });
+		const error = await rejection(call("ExtractNote", [`note with ${credential} inside`], { containerId: temp.containerId }));
+		const [end] = await getTraceEventsForRun(temp.db, error.runId, ["call_end"]);
+		const refusal = { kind: "route", message: PI_TRANSPORT_UNSUPPORTED_MESSAGE };
+
+		expect((end?.eventData as CallEndData).error).toEqual(refusal);
+		expect(error.failure).toEqual(refusal);
+		expect(await storedInputs(temp.db, error.runId)).toEqual({
+			start: { pending: true },
+			end: ["note with <redacted> inside"],
+		});
 	});
 
 	const shortCredentials: Array<{ name: string; pi: CallKitOptions["pi"]; value: string }> = [
