@@ -295,13 +295,13 @@ export class AgentManager {
 				record.session = session;
 				record.completedAt ??= Date.now();
 				detachAbortListener?.();
+				this.settleCompletion(record);
 
 				if (options.isBackground) {
 					this.runningBackground--;
 					this.onComplete?.(record);
 					this.drainQueue();
 				}
-				this.settleCompletion(record);
 				return responseText;
 			})
 			.catch((err) => {
@@ -311,13 +311,13 @@ export class AgentManager {
 				record.error = err instanceof Error ? err.message : String(err);
 				record.completedAt ??= Date.now();
 				detachAbortListener?.();
+				this.settleCompletion(record);
 
 				if (options.isBackground) {
 					this.runningBackground--;
 					this.onComplete?.(record);
 					this.drainQueue();
 				}
-				this.settleCompletion(record);
 				return "";
 			});
 
