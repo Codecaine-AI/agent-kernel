@@ -132,21 +132,24 @@ export interface CorePromptEditSessionOptions {
 export function createCorePromptEditSessions<TToolRuntime>(
 	kernel: KernelInstance<TToolRuntime>,
 	options: CorePromptEditSessionOptions,
-): PromptEditSessionService {
+): PromptEditSessionService & { shutdown(): Promise<void> } {
 	const runner: KernelInstance<unknown> =
 		options.spawnKernel ?? (kernel as KernelInstance<unknown>);
-	return createPromptEditSessionService({
+	type TerminalStatus = "done" | "error" | "aborted";
+	const activeTurns = new Set<(status: TerminalStatus) => Promise<void>>();
+	let shuttingDown = false;
+	const sessions = createPromptEditSessionService({
 		registry: () => kernel.registry(),
 		catalog: kernel.catalogApiService({ allowWrites: true }),
 		allowWrites: true,
 		spawnAgent: async (launch) => {
+			if (shuttingDown) return;
 			const sessionDir = join(options.sessionRoot, launch.session.id);
 			mkdirSync(sessionDir, { recursive: true });
-			enqueuePromptEditLaunch(launch);
 			// Kind "session" + this label + the status updates mirror the
 			// prompt-kit harness's own prompt-edit containers, so core-driven
 			// edits list identically in that kernel's trace surface.
-			const container = await runner.container({
+			const ready = runner.container({
 				kind: "session",
 				key: ["prompt-edit", launch.session.id],
 				label: `Edit prompt: ${launch.session.targetAgent}`,
@@ -159,39 +162,69 @@ export function createCorePromptEditSessions<TToolRuntime>(
 					targetAgent: launch.session.targetAgent,
 					promptEditSessionId: launch.session.id,
 				},
+			}).then(async (container) => {
+				if (runner.db) {
+					await updateContainerStatus(runner.db, container.id, "active", {
+						startedAt: new Date().toISOString(),
+					});
+				}
+				return container;
 			});
-			if (runner.db) {
-				await updateContainerStatus(runner.db, container.id, "active", {
-					startedAt: new Date().toISOString(),
+			// Shutdown and model completion share one terminal write. Shutdown
+			// waits for SQLite writes without waiting for a detached model turn.
+			let terminalWrite: Promise<void> | undefined;
+			const finish = (status: TerminalStatus): Promise<void> => {
+				terminalWrite ??= ready.then(async (container) => {
+					if (runner.db) {
+						await updateContainerStatus(runner.db, container.id, status, {
+							endedAt: new Date().toISOString(),
+						});
+					}
 				});
-			}
+				return terminalWrite;
+			};
+			activeTurns.add(finish);
 			try {
-				await runner.spawnAgent(
-					launch.spawn.agentName,
-					launch.spawn.prompt,
-					null,
-					{
-						containerId: container.id,
-						workingDir: options.workingDir,
-						sessionDir,
-						phase: "prompt-edit",
-						trigger: "operator",
-						sessionData: launch.spawn.sessionData,
-						displayLabel: "Prompt Editor",
-					},
-				);
-				if (runner.db) {
-					await updateContainerStatus(runner.db, container.id, "done", {
-						endedAt: new Date().toISOString(),
-					});
+				const container = await ready;
+				if (shuttingDown) {
+					await finish("aborted");
+					return;
 				}
-			} catch (error) {
-				if (runner.db) {
-					await updateContainerStatus(runner.db, container.id, "error", {
-						endedAt: new Date().toISOString(),
-					});
+				enqueuePromptEditLaunch(launch);
+				try {
+					await runner.spawnAgent(
+						launch.spawn.agentName,
+						launch.spawn.prompt,
+						null,
+						{
+							containerId: container.id,
+							workingDir: options.workingDir,
+							sessionDir,
+							phase: "prompt-edit",
+							trigger: "operator",
+							sessionData: launch.spawn.sessionData,
+							displayLabel: "Prompt Editor",
+						},
+					);
+				} catch (error) {
+					await finish("error");
+					throw error;
 				}
-				throw error;
+				await finish("done");
+			} finally {
+				activeTurns.delete(finish);
+			}
+		},
+	});
+	return Object.assign(sessions, {
+		async shutdown(): Promise<void> {
+			shuttingDown = true;
+			const results = await Promise.allSettled(
+				[...activeTurns].map((finish) => finish("aborted")),
+			);
+			sessions.disposeAll();
+			for (const result of results) {
+				if (result.status === "rejected") throw result.reason;
 			}
 		},
 	});
