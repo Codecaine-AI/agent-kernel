@@ -13,6 +13,44 @@ const ctx: KernelExtensionContext = {
 	sessionManager: { getSessionId: () => "parent-uuid" },
 };
 
+test("clearCompleted preserves a stopped child's session and container wait until its run ends", async () => {
+	const finish = Promise.withResolvers<void>();
+	let disposed = false;
+	const session: AgentSpawnResult["session"] = {
+		sessionId: "child-uuid",
+		messages: [],
+		async steer() {},
+		dispose() { disposed = true; },
+	};
+	const manager = new AgentManager(undefined, 1, undefined, {
+		spawnAgent: async (_name, _prompt, _ctx, options) => {
+			options.onSessionCreated?.(session);
+			await finish.promise;
+			return { responseText: "", session, aborted: true };
+		},
+	});
+	try {
+		const id = manager.spawn({ appendEntry() {} }, ctx, "worker", "go", {
+			description: "background child",
+			containerId: CONTAINER_ID,
+			isBackground: true,
+		});
+		expect(manager.abort(id)).toBe(true);
+		manager.clearCompleted();
+
+		let containerEnded = false;
+		const waiting = manager.waitForContainer(CONTAINER_ID).then(() => { containerEnded = true; });
+		await Promise.resolve();
+		const beforeRunEnd = { containerEnded, disposed };
+		finish.resolve();
+		await waiting;
+		expect(beforeRunEnd).toEqual({ containerEnded: false, disposed: false });
+	} finally {
+		finish.resolve();
+		manager.dispose();
+	}
+});
+
 describe("AgentManager.steer", () => {
 	test("emits exactly one run_steered event per steering message, store or flush", async () => {
 		const submitted: TraceEvent[] = [];
