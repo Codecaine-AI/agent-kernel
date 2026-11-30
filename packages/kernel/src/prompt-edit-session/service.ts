@@ -101,7 +101,7 @@ import {
 	type LaunchedPromptEditSession,
 	type LaunchPromptEditSessionFailure,
 } from "./launch";
-import type { PromptEditSession } from "./session";
+import type { PromptEditSession, ReplyPromptEditRequestResult } from "./session";
 import type {
 	PromptEditProposal,
 	PromptEditRequestEntry,
@@ -389,7 +389,7 @@ export interface PromptEditSessionService {
 		sessionId: string,
 		requestAlias: string,
 		body: string,
-	): PromptEditSimpleResult | null;
+	): ReplyPromptEditRequestResult | null;
 	/** Host-side mid-session request add. Generates an id when none given —
 	 * such requests have no sidecar annotation and skip sidecar ops on
 	 * accept/reject. */

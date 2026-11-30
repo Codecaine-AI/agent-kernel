@@ -94,7 +94,7 @@ export type ResolvePromptEditRequestResult =
 
 export type ReplyPromptEditRequestResult =
 	| { ok: true; request: PromptEditRequestEntry }
-	| { ok: false; message: string };
+	| { ok: false; kind?: "unknown_request"; message: string };
 
 export type AddPromptEditNoteResult =
 	| { ok: true; request: PromptEditRequestEntry }
@@ -447,7 +447,11 @@ export function createPromptEditSession(
 		}
 		const entry = findEntry(aliasOrId);
 		if (!entry) {
-			return { ok: false, message: `No request "${aliasOrId.trim()}" in the queue.` };
+			return {
+				ok: false,
+				kind: "unknown_request",
+				message: `No request "${aliasOrId.trim()}" in the queue.`,
+			};
 		}
 		if (entry.status === "done" || entry.status === "declined") {
 			return {

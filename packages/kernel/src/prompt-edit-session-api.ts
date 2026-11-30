@@ -393,7 +393,7 @@ export function createKernelPromptEditSessionApi(
 					);
 					if (result === null) return notFound(params.id, set);
 					if (!result.ok) {
-						set.status = 400;
+						set.status = result.kind === "unknown_request" ? 404 : 400;
 						return { errors: [result.message] };
 					}
 					return result;
