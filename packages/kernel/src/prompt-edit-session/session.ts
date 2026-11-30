@@ -107,6 +107,7 @@ export interface PromptEditSession {
 	readonly instruction?: string;
 	status(): PromptEditSessionStatus;
 	requests(): readonly PromptEditRequestEntry[];
+	findRequest(aliasOrId: string): PromptEditRequestEntry | undefined;
 	proposals(): readonly PromptEditProposal[];
 	/** Base document + every staged proposal applied in staging order. */
 	workingDocument(): PromptDocument;
@@ -632,6 +633,7 @@ export function createPromptEditSession(
 		instruction: options.instruction,
 		status: () => status,
 		requests: () => entries,
+		findRequest: findEntry,
 		proposals: () => [...stagedProposals],
 		workingDocument: () => workingDoc,
 		renderedPrompt: () => renderPromptWithNodeIds(workingDoc),

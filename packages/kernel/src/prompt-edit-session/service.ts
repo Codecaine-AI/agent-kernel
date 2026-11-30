@@ -1083,20 +1083,17 @@ export function createPromptEditSessionService(
 		replyToRequest(sessionId, requestAlias, body) {
 			const m = sessions.get(sessionId);
 			if (!m) return null;
-			// RE-RUN ON REPLY includes a request the agent already resolved
-			// `done`: while its staged proposal awaits review, a human reply
-			// REOPENS the loop (the next turn re-proposes, replacing the staged
-			// proposal). Once the review settled it (applied/rejected), the
-			// thread is genuinely closed and appendHumanReply refuses below.
-			const entry = m.session
-				.requests()
-				.find((candidate) => candidate.alias === requestAlias.trim());
+			const entry = m.session.findRequest(requestAlias);
 			const review = entry && m.review.get(entry.alias);
-			if (
-				entry !== undefined &&
-				entry.status === "done" &&
-				(review === undefined || review === "undone")
-			) {
+			if (entry && (review === "applied" || review === "rejected")) {
+				return {
+					ok: false,
+					message: `${entry.alias} is already ${review} — its thread is closed.`,
+				};
+			}
+			// A human can reopen an agent-resolved request while its proposal
+			// still awaits review or after an undo.
+			if (entry?.status === "done") {
 				const reopened = m.session.reopenForRerun(entry.alias);
 				if (!reopened.ok) return reopened;
 			}
