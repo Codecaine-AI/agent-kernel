@@ -2302,7 +2302,10 @@ async function main(): Promise<void> {
 				[options.routesPath, routes],
 			].filter(([path, text]) => !existsSync(path!) || readFileSync(path!, "utf8") !== text);
 			for (const [path] of stale) console.error(`stale: ${path}`);
-			if (stale.length > 0) process.exit(1);
+			if (stale.length > 0) {
+				process.exitCode = 1;
+				return;
+			}
 			console.log("model-nodes demo fixture is up to date");
 			return;
 		}
