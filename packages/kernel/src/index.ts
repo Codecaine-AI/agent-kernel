@@ -70,7 +70,7 @@ export const DEFAULT_MAX_BACKGROUND_AGENTS = 4;
 export const DEFAULT_SESSION_BINDING_CUSTOM_TYPE = "agent-kernel:session-binding";
 
 export const KernelConcurrencyConfig = Schema.Struct({
-  maxBackgroundAgents: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+  maxBackgroundAgents: Schema.mutableKey(Schema.optional(Schema.Number))
 })
 export type KernelConcurrencyConfig = typeof KernelConcurrencyConfig.Type
 

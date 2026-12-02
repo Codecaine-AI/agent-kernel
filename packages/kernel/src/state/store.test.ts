@@ -168,6 +168,6 @@ describe("state store — memory sink", () => {
 		sink.submit(snapshot({ state: mutable }));
 		mutable.ops.push("connect");
 		await sink.flush();
-		expect((sink.snapshots[0].state as { ops: string[] }).ops).toEqual(["move"]);
+		expect((sink.snapshots[0]!.state as { ops: string[] }).ops).toEqual(["move"]);
 	});
 });

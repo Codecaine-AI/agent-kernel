@@ -56,7 +56,7 @@ function normalizeScoutArguments(args: unknown): { assignments: Array<{ focus: s
 			const prompt = record.prompt ?? record.assignment ?? record.focus ?? record.question;
 			return {
 				focus: String(focus ?? prompt ?? "Research assignment"),
-				prompt: prompt == null ? undefined : String(prompt)
+				...(prompt == null ? {} : { prompt: String(prompt) })
 			};
 		}
 		return { focus: "Research assignment" };

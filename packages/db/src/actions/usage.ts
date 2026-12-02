@@ -18,7 +18,7 @@ export const UsageDelta = Schema.Struct({
   outputTokens: Schema.mutableKey(Schema.Number),
   cacheReadTokens: Schema.mutableKey(Schema.Number),
   cacheWriteTokens: Schema.mutableKey(Schema.Number),
-  costEstimate: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+  costEstimate: Schema.mutableKey(Schema.optional(Schema.Number))
 })
 export type UsageDelta = typeof UsageDelta.Type
 

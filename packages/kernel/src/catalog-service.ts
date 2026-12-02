@@ -169,8 +169,8 @@ export interface KernelCatalogAgentDetail {
 
 /** Partial manifest patch accepted by `PUT .../catalog/agents/:name/manifest`. */
 export const KernelCatalogManifestPatch = Schema.Struct({
-  description: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  model: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  description: Schema.mutableKey(Schema.optional(Schema.String)),
+  model: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type KernelCatalogManifestPatch = typeof KernelCatalogManifestPatch.Type
 
@@ -190,7 +190,7 @@ export interface KernelCatalogRevisionDocument {
 	document: PromptDocument;
 }
 
-export const KernelCatalogPromptSaveResult = Schema.Union([Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(true)), hash: Schema.mutableKey(Schema.String) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), currentHash: Schema.mutableKey(Schema.String) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), errors: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))), committed: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)), hash: Schema.mutableKey(Schema.optionalKey(Schema.String)) })])
+export const KernelCatalogPromptSaveResult = Schema.Union([Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(true)), hash: Schema.mutableKey(Schema.String) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), currentHash: Schema.mutableKey(Schema.String) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), errors: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))), committed: Schema.mutableKey(Schema.optional(Schema.Boolean)), hash: Schema.mutableKey(Schema.optional(Schema.String)) })])
 export type KernelCatalogPromptSaveResult = typeof KernelCatalogPromptSaveResult.Type
 
 export const KernelCatalogManifestSaveResult = Schema.Union([Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(true)), manifest: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), errors: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) })])

@@ -8,7 +8,7 @@ export type OperationType = typeof OperationType.Type
 
 export const DomainCheckResult = Schema.Struct({
   allowed: Schema.mutableKey(Schema.Boolean),
-  reason: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  reason: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type DomainCheckResult = typeof DomainCheckResult.Type
 

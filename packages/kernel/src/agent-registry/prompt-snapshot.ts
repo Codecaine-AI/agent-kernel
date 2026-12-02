@@ -68,9 +68,9 @@ export const RefreshPromptSnapshotOptions = Schema.Struct({
 	 * Also rewrite prompt.json in canonical bytes, so a hand edit normalizes
 	 * back to the form the hash is computed over. Default true.
 	 */
-  canonicalize: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
+  canonicalize: Schema.mutableKey(Schema.optional(Schema.Boolean)),
   /** Report what would change without writing anything. Default false. */
-  dryRun: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+  dryRun: Schema.mutableKey(Schema.optional(Schema.Boolean))
 })
 export type RefreshPromptSnapshotOptions = typeof RefreshPromptSnapshotOptions.Type
 

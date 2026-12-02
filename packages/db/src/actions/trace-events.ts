@@ -27,9 +27,9 @@ export async function insertTraceEventsBatch(
 }
 
 export const ListTraceEventsOptions = Schema.Struct({
-  typeFilter: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
-  after: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  limit: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+  typeFilter: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
+  after: Schema.mutableKey(Schema.optional(Schema.String)),
+  limit: Schema.mutableKey(Schema.optional(Schema.Number))
 })
 export type ListTraceEventsOptions = typeof ListTraceEventsOptions.Type
 

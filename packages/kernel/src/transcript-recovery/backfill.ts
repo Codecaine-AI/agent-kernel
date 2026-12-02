@@ -37,7 +37,7 @@ export interface RunBackfillOptions {
   /** Accepts container ids eligible for binding. Overrides mapper.acceptContainerId. */
   acceptContainerId?: (id: string) => boolean;
   /** Events per idempotent batch insert. */
-  batchSize?: number;
+  batchSize?: number | undefined;
 }
 
 export const BackfillSummary = Schema.Struct({

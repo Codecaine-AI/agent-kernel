@@ -158,7 +158,7 @@ export const PromptEditSessionAgentState = Schema.Struct({
   /** True when a spawn function was invoked for this session. */
   spawned: Schema.mutableKey(Schema.Boolean),
   /** Set when the spawn function threw/rejected; the session stays usable. */
-  error: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  error: Schema.mutableKey(Schema.optional(Schema.String)),
   /** An agent turn is in flight right now (the lab's "working…" state). */
   running: Schema.mutableKey(Schema.Boolean),
   /** Turns started so far: 1 is the session's own spawn, 2+ are reply re-runs. */
@@ -233,7 +233,7 @@ export const PromptEditAnnotationOutcome = Schema.Struct({
   /** Annotation resolved in the sidecar. */
   resolved: Schema.mutableKey(Schema.Boolean),
   /** "not-in-sidecar" for extraRequests/agent notes, or an error detail. */
-  detail: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  detail: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type PromptEditAnnotationOutcome = typeof PromptEditAnnotationOutcome.Type
 
@@ -327,7 +327,7 @@ export type PromptEditSimpleResult =
 
 // TODO(port:S-STRUCT) CreatePromptEditSessionInput stays a TypeScript type: it uses the imported type PromptEditRequestInput.
 export interface CreatePromptEditSessionInput {
-	instruction?: string;
+	instruction?: string | undefined;
 	/**
 	 * Scope the session to these annotation ids — one id for "run now", the
 	 * queued set for "apply". Omitted: every open agent-request on the sidecar
@@ -335,13 +335,13 @@ export interface CreatePromptEditSessionInput {
 	 * fails the create with `reason: "empty-scope"` when NOTHING in the scope
 	 * lands, and is reported in `skipped` otherwise.
 	 */
-	requestIds?: readonly string[];
+	requestIds?: readonly string[] | undefined;
 	extraRequests?: PromptEditRequestInput[];
-	sessionId?: string;
+	sessionId?: string | undefined;
 	/** Skip the spawn function for this session (headless) — for its whole
 	 * life, replies included. Default: spawn when a spawn function is
 	 * configured. */
-	spawn?: boolean;
+	spawn?: boolean | undefined;
 }
 
 export interface PromptEditSessionService {
@@ -388,7 +388,7 @@ export interface PromptEditSessionService {
 	addHumanRequest(
 		sessionId: string,
 		input: {
-			id?: string;
+			id?: string | undefined;
 			target: PromptEditTarget;
 			body: string;
 			author?: PromptEditRequestEntry["author"];

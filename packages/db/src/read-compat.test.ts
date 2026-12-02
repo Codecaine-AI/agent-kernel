@@ -93,7 +93,7 @@ describe("piAgentSessionSelection", () => {
       // Type level: the selected row and PiAgentSession assign both ways.
       const asSession: PiAgentSession = row!;
       const asSelected: typeof row = asSession;
-      expect(asSelected).toBe(row);
+      expect(asSelected).toBe(row!);
       expect(Object.keys(row!).sort()).toEqual(
         Object.keys(getTableColumns(piAgentSessions)).sort(),
       );

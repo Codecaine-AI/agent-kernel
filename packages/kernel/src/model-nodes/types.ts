@@ -41,7 +41,7 @@ export const NodeIds = Schema.Struct({
   sessionId: Schema.mutableKey(Schema.String),
   /** call/decision: the node's own run. step/gate: the parent run or "". */
   runId: Schema.mutableKey(Schema.String),
-  parentRunId: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  parentRunId: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type NodeIds = typeof NodeIds.Type
 
@@ -49,7 +49,7 @@ export interface NodeScopeOptions {
 	/** Defaults to the parent run's container, then the ambient RunContext container. Required if neither exists. */
 	containerId?: string;
 	/** The run this node describes. Must exist in this kernel's DB (FK). Defaults to the ambient RunContext run. */
-	parentRunId?: string;
+	parentRunId?: string | undefined;
 	parentToolUseId?: string;
 	displayLabel?: string;
 	/** Trace tags sent as `X-Trace-*` headers on the engine request. Defaults to the ambient RunContext tags. */
@@ -122,9 +122,9 @@ export const CallManifest = Schema.Struct({
   $schema: Schema.mutableKey(Schema.Literal("agent-kernel/call-v1")),
   name: Schema.mutableKey(Schema.String),
   description: Schema.mutableKey(Schema.String),
-  model: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  model: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Reserved, ignored in v1. */
-  exposeAsTool: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+  exposeAsTool: Schema.mutableKey(Schema.optional(Schema.Boolean))
 })
 export type CallManifest = typeof CallManifest.Type
 
@@ -137,7 +137,7 @@ export const ResolvedRoute = Schema.Struct({
   api: Schema.mutableKey(Schema.String),
   baseUrl: Schema.mutableKey(Schema.String),
   /** Never persisted; listed in `secrets`. */
-  apiKey: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  apiKey: Schema.mutableKey(Schema.optional(Schema.String)),
   headers: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.String))),
   reasoning: Schema.mutableKey(Schema.Literals(["low", "medium", "high"]))
 })
@@ -161,7 +161,7 @@ export interface EngineAttempt {
 	response: { status: number; headers: Record<string, string>; body: unknown } | { sse: unknown[] } | null;
 }
 
-export const CallFailure = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("parse")), message: Schema.mutableKey(Schema.String), rawOutput: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("http")), status: Schema.mutableKey(Schema.Number), rawResponse: Schema.mutableKey(Schema.optionalKey(Schema.String)) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("timeout")) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("aborted")) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("finish_reason")), finishReason: Schema.mutableKey(Schema.optionalKey(Schema.String)), rawOutput: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("route")), message: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("other")), message: Schema.mutableKey(Schema.String) })])
+export const CallFailure = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("parse")), message: Schema.mutableKey(Schema.String), rawOutput: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("http")), status: Schema.mutableKey(Schema.Number), rawResponse: Schema.mutableKey(Schema.optional(Schema.String)) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("timeout")) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("aborted")) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("finish_reason")), finishReason: Schema.mutableKey(Schema.optional(Schema.String)), rawOutput: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("route")), message: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("other")), message: Schema.mutableKey(Schema.String) })])
 export type CallFailure = typeof CallFailure.Type
 
 // TODO(port:S-STRUCT) PiTransportRequest stays a TypeScript type: it uses the type AbortSignal, which has no Schema here.
@@ -238,23 +238,23 @@ export const BoolQuestion = Schema.Struct({
   type: Schema.mutableKey(Schema.Literal("bool")),
   instructions: Schema.mutableKey(Schema.String),
   criteria: Schema.mutableKey(Schema.Struct({ true: Schema.mutableKey(Schema.String), false: Schema.mutableKey(Schema.String) })),
-  passAt: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
-  failAt: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+  passAt: Schema.mutableKey(Schema.optional(Schema.Number)),
+  failAt: Schema.mutableKey(Schema.optional(Schema.Number))
 })
 export type BoolQuestion = typeof BoolQuestion.Type
 export const ChoiceQuestion = Schema.Struct({
   type: Schema.mutableKey(Schema.Literal("choice")),
   instructions: Schema.mutableKey(Schema.String),
   criteria: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.String))),
-  minTop: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
-  minMargin: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+  minTop: Schema.mutableKey(Schema.optional(Schema.Number)),
+  minMargin: Schema.mutableKey(Schema.optional(Schema.Number))
 })
 export type ChoiceQuestion = typeof ChoiceQuestion.Type
 export const ScoreQuestion = Schema.Struct({
   type: Schema.mutableKey(Schema.Literal("score")),
   instructions: Schema.mutableKey(Schema.String),
   criteria: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
-  abstainBelow: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+  abstainBelow: Schema.mutableKey(Schema.optional(Schema.Number))
 })
 export type ScoreQuestion = typeof ScoreQuestion.Type
 export const DecisionQuestion = Schema.Union([BoolQuestion, ChoiceQuestion, ScoreQuestion])
@@ -349,11 +349,11 @@ export interface EngineRequest {
 }
 export const EngineAnswer = Schema.Struct({
   type: Schema.mutableKey(Schema.Literals(["bool", "choice", "score"])),
-  probability: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
-  choice: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  score: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
-  distribution: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Number)))),
-  confidence: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+  probability: Schema.mutableKey(Schema.optional(Schema.Number)),
+  choice: Schema.mutableKey(Schema.optional(Schema.String)),
+  score: Schema.mutableKey(Schema.optional(Schema.Number)),
+  distribution: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.Number)))),
+  confidence: Schema.mutableKey(Schema.optional(Schema.Number))
 })
 export type EngineAnswer = typeof EngineAnswer.Type
 export const EngineResult = Schema.Struct({
@@ -364,14 +364,14 @@ export const EngineResult = Schema.Struct({
   requestedModel: Schema.mutableKey(Schema.String),
   resolvedModel: Schema.mutableKey(Schema.String),
   answers: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(EngineAnswer))),
-  usage: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ inputTokens: Schema.mutableKey(Schema.Number), outputTokens: Schema.mutableKey(Schema.Number) }))),
+  usage: Schema.mutableKey(Schema.optional(Schema.Struct({ inputTokens: Schema.mutableKey(Schema.Number), outputTokens: Schema.mutableKey(Schema.Number) }))),
   latencyMs: Schema.mutableKey(Schema.Number),
   attempts: Schema.mutableKey(Schema.Number),
   startedAtMs: Schema.mutableKey(Schema.Number),
-  error: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ kind: Schema.mutableKey(EngineErrorKind), message: Schema.mutableKey(Schema.String), httpStatus: Schema.mutableKey(Schema.optionalKey(Schema.Number)) }))),
+  error: Schema.mutableKey(Schema.optional(Schema.Struct({ kind: Schema.mutableKey(EngineErrorKind), message: Schema.mutableKey(Schema.String), httpStatus: Schema.mutableKey(Schema.optional(Schema.Number)) }))),
   /** Already scrubbed by the engine. */
-  wireRequest: Schema.mutableKey(Schema.optionalKey(Schema.Unknown)),
-  wireResponse: Schema.mutableKey(Schema.optionalKey(Schema.Unknown)),
+  wireRequest: Schema.mutableKey(Schema.optional(Schema.Unknown)),
+  wireResponse: Schema.mutableKey(Schema.optional(Schema.Unknown)),
   /** Credential values captured from outbound request headers; used for the kernel's second scrub pass; never persisted. */
   secrets: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
 })
@@ -407,7 +407,7 @@ export interface StepSpan {
 
 export interface KernelStepOptions<T = unknown> {
 	containerId?: string;
-	parentRunId?: string;
+	parentRunId?: string | undefined;
 	/** Start facts; never prompts or outputs. */
 	attributes?: Record<string, StepAttributeValue>;
 	/** Deterministic spanId → event dedupe only. */
@@ -416,7 +416,7 @@ export interface KernelStepOptions<T = unknown> {
 	summarize?: (result: T) => JsonValue;
 }
 
-export const GateStepOutcome = Schema.Union([Schema.Boolean, Schema.Struct({ result: Schema.mutableKey(Schema.Literals(["pass", "fail", "abstain"])), value: Schema.mutableKey(Schema.optionalKey(JsonPrimitive)), reason: Schema.mutableKey(Schema.optionalKey(Schema.String)) })])
+export const GateStepOutcome = Schema.Union([Schema.Boolean, Schema.Struct({ result: Schema.mutableKey(Schema.Literals(["pass", "fail", "abstain"])), value: Schema.mutableKey(Schema.optional(JsonPrimitive)), reason: Schema.mutableKey(Schema.optional(Schema.String)) })])
 export type GateStepOutcome = typeof GateStepOutcome.Type
 
 export type GateCheckSpec =
@@ -439,7 +439,7 @@ export type GateCheckSpec =
 // TODO(port:S-STRUCT) KernelGateOptions stays a TypeScript type: it uses the type AbortSignal, which has no Schema here.
 export interface KernelGateOptions {
 	containerId?: string;
-	parentRunId?: string;
+	parentRunId?: string | undefined;
 	requestId?: string;
 	/** Default "never": every check runs and is traced. */
 	stopOn?: "never" | "fail";

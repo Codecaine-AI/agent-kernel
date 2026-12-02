@@ -8,6 +8,7 @@ import {
 } from "../schema/prompt-revisions";
 import type { PromptRevision } from "../types";
 import { Schema } from "effect"
+import { invariant } from "../lib/invariant";
 
 // TODO(port:S-STRUCT) UpsertPromptRevisionInput stays a TypeScript type: it uses the imported type PromptRevisionSource.
 export interface UpsertPromptRevisionInput {
@@ -45,6 +46,7 @@ export async function upsertPromptRevision(
     .from(promptRevisions)
     .where(eq(promptRevisions.hash, input.hash))
     .limit(1);
+  invariant(existing, "a revision whose insert conflicted on its hash is already stored");
   return existing;
 }
 

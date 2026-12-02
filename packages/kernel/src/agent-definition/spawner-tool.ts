@@ -37,15 +37,15 @@ export const SPAWNER_TOOL_MARKER = "__agentKernelSpawner" as const;
 
 export const SpawnerDispatchOptions = Schema.Struct({
   /** Queue on the background lane instead of awaiting completion. */
-  background: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
+  background: Schema.mutableKey(Schema.optional(Schema.Boolean)),
   /** Human description stored on the agent record. */
-  description: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  description: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Display label stamped onto the spawned run. */
-  displayLabel: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  displayLabel: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Prompt variables forwarded to the spawned agent. */
-  variables: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))),
+  variables: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))),
   /** Working directory override; defaults to the parent session's cwd. */
-  workingDir: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  workingDir: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type SpawnerDispatchOptions = typeof SpawnerDispatchOptions.Type
 
@@ -100,7 +100,7 @@ export interface SpawnerToolContext<TRuntime = unknown> {
 	/** The app runtime handle passed to `createKernel({ toolRuntime })`. */
 	toolRuntime?: TRuntime;
 	/** Abort signal of the enclosing tool call. */
-	signal?: AbortSignal;
+	signal?: AbortSignal | undefined;
 }
 
 export interface SpawnerToolDeclaration<

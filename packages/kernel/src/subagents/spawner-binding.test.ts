@@ -128,7 +128,7 @@ describe("bindSpawnerTools", () => {
 		expect(registered).toHaveLength(1);
 
 		const abort = new AbortController();
-		const result = await registered[0].execute(
+		const result = await registered[0]!.execute(
 			"toolu_42",
 			{ focus: "auth flows" },
 			abort.signal,
@@ -137,13 +137,13 @@ describe("bindSpawnerTools", () => {
 		);
 
 		expect(spawned).toHaveLength(1);
-		expect(spawned[0].agentName).toBe("source-scout");
-		expect(spawned[0].prompt).toBe("auth flows");
+		expect(spawned[0]!.agentName).toBe("source-scout");
+		expect(spawned[0]!.prompt).toBe("auth flows");
 		// The manager adapter receives the identity the author cannot set:
-		expect(spawned[0].options.parentToolUseId).toBe("toolu_42");
-		expect(spawned[0].options.trigger).toBe("parent-tool");
-		expect(spawned[0].options.parentPiSessionUuid).toBe("parent-uuid");
-		expect((result as { content: Array<{ text: string }> }).content[0].text).toBe(
+		expect(spawned[0]!.options.parentToolUseId).toBe("toolu_42");
+		expect(spawned[0]!.options.trigger).toBe("parent-tool");
+		expect(spawned[0]!.options.parentPiSessionUuid).toBe("parent-uuid");
+		expect((result as { content: Array<{ text: string }> }).content[0]!.text).toBe(
 			"source-scout done",
 		);
 		manager.dispose();
@@ -164,7 +164,7 @@ describe("bindSpawnerTools", () => {
 		);
 
 		await expect(
-			registered[0].execute("toolu_1", {}, undefined, undefined, ctx),
+			registered[0]!.execute("toolu_1", {}, undefined, undefined, ctx),
 		).rejects.toThrow(
 			'Spawner tool "spawn_scouts" is not allowed to dispatch agent "report-writer" — declared spawns: ["source-scout"]',
 		);
@@ -187,7 +187,7 @@ describe("bindSpawnerTools", () => {
 			}),
 		);
 
-		await registered[0].execute("toolu_1", {}, undefined, undefined, ctx);
+		await registered[0]!.execute("toolu_1", {}, undefined, undefined, ctx);
 		expect(spawned.map((s) => s.agentName)).toEqual([
 			"report-writer",
 			"source-scout",
@@ -223,14 +223,14 @@ describe("bindSpawnerTools", () => {
 			}),
 		);
 
-		const result = (await registered[0].execute(
+		const result = (await registered[0]!.execute(
 			"toolu_bg",
 			{},
 			undefined,
 			undefined,
 			ctx,
 		)) as { content: Array<{ text: string }> };
-		expect(result.content[0].text).toBe(
+		expect(result.content[0]!.text).toBe(
 			"report-writer/running→completed:report-writer done",
 		);
 		manager.dispose();
@@ -266,34 +266,34 @@ describe("bindSpawnerTools", () => {
 
 		// Parent A's dispatch starts immediately (fills the single slot).
 		await runWithContext(ctxA, async () => {
-			await registered[0].execute("toolu_a", { label: "child-of-A" }, undefined, undefined, ctx);
+			await registered[0]!.execute("toolu_a", { label: "child-of-A" }, undefined, undefined, ctx);
 		});
 		// Parent B's dispatch queues behind it.
 		await runWithContext(ctxB, async () => {
-			await registered[0].execute("toolu_b", { label: "child-of-B" }, undefined, undefined, ctx);
+			await registered[0]!.execute("toolu_b", { label: "child-of-B" }, undefined, undefined, ctx);
 		});
 		expect(spawned).toHaveLength(1);
-		expect(handles[0].status).toBe("running");
-		expect(handles[1].status).toBe("queued");
+		expect(handles[0]!.status).toBe("running");
+		expect(handles[1]!.status).toBe("queued");
 
 		// Release A: its completion continuation (inside ctxA) drains B.
-		gates[0]();
-		await handles[0].done;
+		gates[0]!();
+		await handles[0]!.done;
 		expect(spawned).toHaveLength(2);
 
 		// B's child must carry B's identity, not drainer A's.
-		expect(spawned[1].prompt).toBe("child-of-B");
-		expect(spawned[1].options.containerId).toBe("container-B");
-		expect(spawned[1].options.parentRunId).toBe("run-B");
-		expect(spawned[1].options.sessionDir).toBe("/sessions/B");
-		expect(spawned[1].options.piSessionsDir).toBe("/pi-sessions/B");
-		expect(spawned[1].options.phase).toBe("phase-B");
-		expect(spawned[1].options.parentPiSessionUuid).toBe("pi-uuid-B");
-		expect(spawned[1].options.parentToolUseId).toBe("toolu_b");
+		expect(spawned[1]!.prompt).toBe("child-of-B");
+		expect(spawned[1]!.options.containerId).toBe("container-B");
+		expect(spawned[1]!.options.parentRunId).toBe("run-B");
+		expect(spawned[1]!.options.sessionDir).toBe("/sessions/B");
+		expect(spawned[1]!.options.piSessionsDir).toBe("/pi-sessions/B");
+		expect(spawned[1]!.options.phase).toBe("phase-B");
+		expect(spawned[1]!.options.parentPiSessionUuid).toBe("pi-uuid-B");
+		expect(spawned[1]!.options.parentToolUseId).toBe("toolu_b");
 
 		// The queued child's done handle resolves once it completes.
-		gates[1]();
-		const recordB = await handles[1].done;
+		gates[1]!();
+		const recordB = await handles[1]!.done;
 		expect(recordB.status).toBe("completed");
 		manager.dispose();
 	});
@@ -317,13 +317,13 @@ describe("bindSpawnerTools", () => {
 				},
 			}),
 		);
-		await registered[0].execute("toolu_1", { label: "first" }, undefined, undefined, ctx);
-		await registered[0].execute("toolu_2", { label: "second" }, undefined, undefined, ctx);
-		expect(handles[1].status).toBe("queued");
+		await registered[0]!.execute("toolu_1", { label: "first" }, undefined, undefined, ctx);
+		await registered[0]!.execute("toolu_2", { label: "second" }, undefined, undefined, ctx);
+		expect(handles[1]!.status).toBe("queued");
 
 		// Abort the queued child: it never starts, but done still settles.
-		expect(manager.abort(handles[1].id)).toBe(true);
-		const record = await handles[1].done;
+		expect(manager.abort(handles[1]!.id)).toBe(true);
+		const record = await handles[1]!.done;
 		expect(record.status).toBe("stopped");
 		manager.dispose();
 	});
@@ -345,7 +345,7 @@ describe("bindSpawnerTools", () => {
 		);
 
 		await expect(
-			registered[0].execute("toolu_1", {}, undefined, undefined, ctx),
+			registered[0]!.execute("toolu_1", {}, undefined, undefined, ctx),
 		).rejects.toThrow(
 			'Spawner tool "spawn_anything" cannot dispatch unknown agent "sorce-scout" — no such agent in the catalog',
 		);
@@ -376,8 +376,8 @@ describe("bindSpawnerTools", () => {
 			},
 		});
 
-		await registered[0].execute("toolu_sig", { focus: "x" }, signal, undefined, ctx);
-		await registered[0].execute("toolu_sig2", { focus: "y" }, signal, undefined, ctx);
+		await registered[0]!.execute("toolu_sig", { focus: "x" }, signal, undefined, ctx);
+		await registered[0]!.execute("toolu_sig2", { focus: "y" }, signal, undefined, ctx);
 		// One listener added per dispatch, and each removed on completion —
 		// a long-lived coordinator signal does not accrue listeners.
 		expect(added).toBe(2);
@@ -408,10 +408,10 @@ describe("bindSpawnerTools", () => {
 		};
 		bound.registerTool(plainTool as Parameters<ExtensionAPI["registerTool"]>[0]);
 
-		await registered[0].execute("toolu_1", {}, undefined, undefined, ctx);
+		await registered[0]!.execute("toolu_1", {}, undefined, undefined, ctx);
 		expect(seenRuntime).toEqual({ marker: "app-runtime" });
 		// The non-spawner tool is registered as-is (same execute reference).
-		expect(registered[1].execute).toBe(plainTool.execute as never);
+		expect(registered[1]!.execute).toBe(plainTool.execute as never);
 		manager.dispose();
 	});
 });

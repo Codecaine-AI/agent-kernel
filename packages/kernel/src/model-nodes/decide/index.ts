@@ -99,7 +99,7 @@ export { DEFAULT_WIRE_PRECISION } from "./validate-answers";
 /** Internal options for a decide run on behalf of another node (M4 gates). */
 export const DecideInternalOptions = Schema.Struct({
   /** The enclosing gate's span id: written as `gate_span_id` on call_start, decision_made and call_end. */
-  gateSpanId: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  gateSpanId: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type DecideInternalOptions = typeof DecideInternalOptions.Type
 

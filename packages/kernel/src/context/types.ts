@@ -14,14 +14,14 @@ import { Schema } from "effect"
 export const RuntimeState = Schema.Struct({
   cwd: Schema.mutableKey(Schema.String),
   /** Primary grouping identity for the spawn (container kind + key tree). */
-  containerId: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  platform: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  topic: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  phase: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  status: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  containerId: Schema.mutableKey(Schema.optional(Schema.String)),
+  platform: Schema.mutableKey(Schema.optional(Schema.String)),
+  topic: Schema.mutableKey(Schema.optional(Schema.String)),
+  phase: Schema.mutableKey(Schema.optional(Schema.String)),
+  status: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Session working directory (app-provided file layout root). */
-  sessionDir: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  priorSessions: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String))))
+  sessionDir: Schema.mutableKey(Schema.optional(Schema.String)),
+  priorSessions: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String))))
 })
 export type RuntimeState = typeof RuntimeState.Type
 
@@ -36,8 +36,8 @@ export interface ContextLifecycleEmitter {
 		status: "ok" | "empty" | "error";
 		bytes: number;
 		from_cache: boolean;
-		error?: string;
-		content_hash?: string;
+		error?: string | undefined;
+		content_hash?: string | undefined;
 	}): void;
 	contextBuildCompleted(input: {
 		inputs: InputsSummaryEntry[];
@@ -63,7 +63,7 @@ export type SpawnContextCaller = typeof SpawnContextCaller.Type
 export const SpawnContextPaths = Schema.Struct({
   workingDir: Schema.mutableKey(Schema.String),
   activeSessionDir: Schema.mutableKey(Schema.String),
-  priorSessionsDir: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  priorSessionsDir: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type SpawnContextPaths = typeof SpawnContextPaths.Type
 
@@ -86,7 +86,7 @@ export interface SpawnContext {
 	 * `_syntheticState` is the raw state.json for synthetic sessions — loaders
 	 * can use it directly as the state root instead of querying the DB.
 	 */
-	sessionData?: AppSessionData | null;
+	sessionData?: AppSessionData | null | undefined;
 }
 
 // TODO(port:S-STRUCT) LoadedInput stays a TypeScript type: it uses the imported type LoaderDeclaration.
@@ -96,7 +96,7 @@ export interface LoadedInput {
 	content: string;
 	bytes: number;
 	hash: string;
-	error?: string;
+	error?: string | undefined;
 	fromCache: boolean;
 }
 

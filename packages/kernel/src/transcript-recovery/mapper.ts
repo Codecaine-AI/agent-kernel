@@ -45,11 +45,11 @@ const UUID_RE =
 export const EventMapperSessionBindingOptions = Schema.Struct({
   customType: Schema.mutableKey(Schema.String),
   /** Field in the marker payload carrying the container id. Default: "containerId". */
-  containerIdField: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  containerIdField: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Field in the marker payload carrying the run id. Default: "runId". */
-  runIdField: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  slugField: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  dirField: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  runIdField: Schema.mutableKey(Schema.optional(Schema.String)),
+  slugField: Schema.mutableKey(Schema.optional(Schema.String)),
+  dirField: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type EventMapperSessionBindingOptions = typeof EventMapperSessionBindingOptions.Type
 

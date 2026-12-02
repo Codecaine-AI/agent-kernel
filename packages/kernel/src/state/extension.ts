@@ -227,7 +227,7 @@ export function createStateExtension<S = unknown>(
 		if (messages.length === cursor) return 0;
 		let applied = 0;
 		for (let i = cursor; i < messages.length; i += 1) {
-			for (const event of deriveEvents(messages[i], i)) {
+			for (const event of deriveEvents(messages[i]!, i)) {
 				fold(event);
 				applied += 1;
 			}

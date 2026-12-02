@@ -2,15 +2,15 @@ import type { RuntimeState } from "../context";
 import { Schema } from "effect"
 
 export const VariableDeclaration = Schema.Struct({
-  default: Schema.mutableKey(Schema.optionalKey(Schema.Unknown)),
-  description: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  default: Schema.mutableKey(Schema.optional(Schema.Unknown)),
+  description: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Documentation flag only: a variable is optional unless `required`. */
-  optional: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
+  optional: Schema.mutableKey(Schema.optional(Schema.Boolean)),
   /**
 	 * Enforced at spawn: with no caller value and no `default`, resolution
 	 * throws AgentVariableError("MISSING_REQUIRED_VARIABLES").
 	 */
-  required: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+  required: Schema.mutableKey(Schema.optional(Schema.Boolean))
 })
 export type VariableDeclaration = typeof VariableDeclaration.Type
 
@@ -32,18 +32,18 @@ export const AgentConfig = Schema.Struct({
   description: Schema.mutableKey(Schema.String),
   model: Schema.mutableKey(Schema.String),
   tools: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
-  disallowedTools: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
-  extensions: Schema.mutableKey(Schema.optionalKey(Schema.Union([Schema.Literal(true), Schema.mutable(Schema.Array(Schema.String)), Schema.Literal(false)]))),
+  disallowedTools: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
+  extensions: Schema.mutableKey(Schema.optional(Schema.Union([Schema.Literal(true), Schema.mutable(Schema.Array(Schema.String)), Schema.Literal(false)]))),
   /**
 	 * Spawner tool name → declared agent-name allowlist (D77). Harvested from
 	 * the tools.ts sidecar at boot; the emitter uses it to mark spawner tool
 	 * calls in traces (`toolKind: "spawner"`).
 	 */
-  spawnerTools: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))))),
+  spawnerTools: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))))),
   variables: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(VariableDeclaration))),
-  maxTurns: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
-  runInBackground: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
-  thinking: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  maxTurns: Schema.mutableKey(Schema.optional(Schema.Number)),
+  runInBackground: Schema.mutableKey(Schema.optional(Schema.Boolean)),
+  thinking: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type AgentConfig = typeof AgentConfig.Type
 
@@ -55,7 +55,7 @@ export const ParsedAgent = Schema.Struct({
 	 * was rendered from. Stamped onto pi_agent_sessions.prompt_hash at
 	 * session creation (D72).
 	 */
-  promptHash: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  promptHash: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type ParsedAgent = typeof ParsedAgent.Type
 
@@ -66,7 +66,7 @@ export const ResumeToolResultInput = Schema.Struct({
   toolUseId: Schema.mutableKey(Schema.String),
   toolName: Schema.mutableKey(Schema.String),
   content: Schema.mutableKey(Schema.String),
-  contentBlocks: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(PiToolResultBlock))))
+  contentBlocks: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(PiToolResultBlock))))
 })
 export type ResumeToolResultInput = typeof ResumeToolResultInput.Type
 
@@ -112,7 +112,7 @@ export type KernelAgentSessionEventLike =
 export const KernelSessionEntryLike = Schema.Struct({
   id: Schema.mutableKey(Schema.String),
   type: Schema.mutableKey(Schema.String),
-  message: Schema.mutableKey(Schema.optionalKey(Schema.Any))
+  message: Schema.mutableKey(Schema.optional(Schema.Any))
 })
 export type KernelSessionEntryLike = typeof KernelSessionEntryLike.Type
 

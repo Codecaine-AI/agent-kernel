@@ -40,8 +40,8 @@ export interface AgentRecord {
 	toolCallId?: string;
 	resultConsumed?: boolean;
 	notificationTimeout?: ReturnType<typeof setTimeout>;
-	pendingSteers?: string[];
-	isBackground?: boolean;
+	pendingSteers?: string[] | undefined;
+	isBackground?: boolean | undefined;
 	/** The container of the run that started the agent, known from spawn time, even while queued. */
 	containerId?: string;
 	/** Trace identity of the spawned run, once the pipeline reports it. */

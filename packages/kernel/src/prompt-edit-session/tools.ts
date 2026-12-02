@@ -22,7 +22,7 @@ import type { PromptEditProposeFailure } from "./types";
 import { Schema } from "effect"
 
 export const PromptEditToolResult = Schema.Struct({
-  isError: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
+  isError: Schema.mutableKey(Schema.optional(Schema.Boolean)),
   text: Schema.mutableKey(Schema.String),
   details: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))
 })

@@ -153,7 +153,7 @@ export function segmentTurns(messages: AgentMessage[]): Turn[] {
 	const lastResultById = new Map<string, number>();
 	let lastAssistant = -1;
 	for (let i = 0; i < messages.length; i += 1) {
-		const { role, toolCallId } = asMessage(messages[i]);
+		const { role, toolCallId } = asMessage(messages[i]!);
 		if (role === "assistant") lastAssistant = i;
 		if (role === "toolResult" && typeof toolCallId === "string") {
 			lastResultById.set(toolCallId, i);
@@ -164,7 +164,7 @@ export function segmentTurns(messages: AgentMessage[]): Turn[] {
 	const openToolCalls = new Set<string>();
 
 	for (let i = 0; i < messages.length; i += 1) {
-		const message = messages[i];
+		const message = messages[i]!;
 		const { role, stopReason, toolCallId } = asMessage(message);
 		if (start === -1) {
 			start = i;
@@ -218,7 +218,7 @@ export function estimateTurnTokens(
 ): number {
 	let total = 0;
 	for (let i = turn.start; i < turn.end; i += 1) {
-		total += estimateMessageTokens(messages[i], policy);
+		total += estimateMessageTokens(messages[i]!, policy);
 	}
 	return total;
 }
@@ -238,7 +238,7 @@ export function selectFirstKeptTurn(
 		let used = 0;
 		let first = turns.length - 1;
 		for (let t = turns.length - 1; t >= 0; t -= 1) {
-			const cost = estimateTurnTokens(messages, turns[t], policy);
+			const cost = estimateTurnTokens(messages, turns[t]!, policy);
 			if (t < turns.length - 1 && used + cost > policy.maxTokens) break;
 			used += cost;
 			first = t;
@@ -279,7 +279,7 @@ export function stubOldImages(
 	let stubbed = 0;
 	const out = messages.slice();
 	for (let i = messages.length - 1; i >= 0; i -= 1) {
-		const blocks = blocksOf(messages[i]);
+		const blocks = blocksOf(messages[i]!);
 		if (blocks.length === 0) continue;
 		let changed = false;
 		// Within a message, later blocks are newer.
@@ -347,7 +347,7 @@ export function applyWindow(
 		};
 	}
 	const firstKept = selectFirstKeptTurn(messages, turns, policy);
-	const kept = messages.slice(turns[firstKept].start);
+	const kept = messages.slice(turns[firstKept]!.start);
 	const { messages: stubbedMessages, stubbed } = stubOldImages(
 		kept,
 		policy.maxImages,

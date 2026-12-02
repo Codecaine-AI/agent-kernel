@@ -79,7 +79,7 @@ export interface KernelSpawnOptions {
 	 */
 	variant?: string;
 	/** App-owned per-spawn context snapshot forwarded to context loaders. */
-	sessionData?: AppSessionData | null;
+	sessionData?: AppSessionData | null | undefined;
 	domain?: DomainRule[];
 	onToolActivity?: (activity: { type: "start" | "end"; toolName: string }) => void;
 	onTextDelta?: (delta: string) => void;
@@ -106,16 +106,16 @@ export interface KernelSpawnOptions {
 	trigger?: RunTrigger;
 	/** Session working directory for Pi session storage (was appSessionDir). */
 	sessionDir?: string;
-	traceWriter?: TraceWriterSink;
-	piSessionsDir?: string;
-	piAgentDir?: string;
+	traceWriter?: TraceWriterSink | undefined;
+	piSessionsDir?: string | undefined;
+	piAgentDir?: string | undefined;
 	stateManager?: RunStateManagerLike | null;
 	parentRunId?: string;
 	parentPiSessionUuid?: string;
 	/** Optional actor correlation stamped onto emitted events. */
-	userId?: string;
-	phase?: string;
-	displayLabel?: string;
+	userId?: string | undefined;
+	phase?: string | undefined;
+	displayLabel?: string | undefined;
 	parentToolUseId?: string;
 	resumeFromToolResult?: {
 		toolUseId: string;
@@ -129,7 +129,7 @@ export interface KernelSpawnOptions {
 	 * context messages into trace_blobs) at every turn_start. Defaults to
 	 * true; only effective when the spawn has a trace writer.
 	 */
-	captureRequestSnapshots?: boolean;
+	captureRequestSnapshots?: boolean | undefined;
 	/**
 	 * A previous run's final state, handed to `state.ts`'s `seed(ctx, prior)`.
 	 * Nothing auto-loads this — resume means multi-prompt continuity, and a
@@ -149,7 +149,7 @@ export interface KernelSpawnOptions {
 	 * default-ON whenever state is active, so this chooses *where*, never
 	 * *whether*. Pass-through agents (no state extension) write nothing.
 	 */
-	stateRoot?: string;
+	stateRoot?: string | undefined;
 	/** Replace the file sink with another StateSink (remote sink, tests). */
 	stateSink?: StateSink | null;
 }
@@ -207,16 +207,16 @@ export interface CreateSpawnAgentAdapters {
 	createContextCatalog(): LoaderCatalog;
 	getDb(): KernelDatabase;
 	/** Model price table keyed by resolved model string; powers costEstimate. */
-	modelPrices?: Record<string, { inputPerMTok?: number; outputPerMTok?: number }>;
+	modelPrices?: Record<string, { inputPerMTok?: number | undefined; outputPerMTok?: number | undefined }> | undefined;
 	/**
 	 * Optional JSONL binding marker for the new Pi session. The pipeline
 	 * always merges containerId + runId into the marker payload so Phase 2
 	 * backfill can recover kernel identity from the transcript.
 	 */
 	createSessionBinding?(opts: KernelSpawnOptions): SessionBindingInput | undefined;
-	piLifecycleCustomType?: string;
-	logger?: SpawnAgentLoggerLike;
-	lifecycleLogger?: KernelLoggerLike;
+	piLifecycleCustomType?: string | undefined;
+	logger?: SpawnAgentLoggerLike | undefined;
+	lifecycleLogger?: KernelLoggerLike | undefined;
 }
 
 export type KernelSpawnAgent = (

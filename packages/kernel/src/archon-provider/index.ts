@@ -76,7 +76,7 @@ export const AgentKernelSettings = Schema.Struct({
   catalogRoots: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Model aliases, such as `fast`, `standard` and `strong`. */
   aliases: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.String))),
-  piAgentDir: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  piAgentDir: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type AgentKernelSettings = typeof AgentKernelSettings.Type
 

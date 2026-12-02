@@ -12,12 +12,12 @@ import { Elysia } from "elysia";
 import { Schema } from "effect"
 
 export const KernelTraceReadQuery = Schema.Struct({
-  after: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
-  limit: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  after: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.String))),
+  limit: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** List filters (trace-sessions only): container kind and trace tags. */
-  kind: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  engine: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  runId: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  kind: Schema.mutableKey(Schema.optional(Schema.String)),
+  engine: Schema.mutableKey(Schema.optional(Schema.String)),
+  runId: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type KernelTraceReadQuery = typeof KernelTraceReadQuery.Type
 
@@ -61,9 +61,9 @@ export interface KernelTraceReadService<TDetail = unknown, TList = unknown> {
 }
 
 export const CreateKernelTraceReadApiOptions = Schema.Struct({
-  prefix: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  maxLimit: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
-  defaultLimit: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+  prefix: Schema.mutableKey(Schema.optional(Schema.String)),
+  maxLimit: Schema.mutableKey(Schema.optional(Schema.Number)),
+  defaultLimit: Schema.mutableKey(Schema.optional(Schema.Number))
 })
 export type CreateKernelTraceReadApiOptions = typeof CreateKernelTraceReadApiOptions.Type
 

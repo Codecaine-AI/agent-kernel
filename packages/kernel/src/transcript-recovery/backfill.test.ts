@@ -304,7 +304,7 @@ describe("runBackfill", () => {
       ]));
     }
 
-    const [invalidFile, legacyFile, currentFile] = transcripts.map(([file]) => file);
+    const [invalidFile, legacyFile, currentFile] = transcripts.map(([file]) => file) as [string, string, string];
     const summary = await runTuiIngest({ files: [invalidFile, legacyFile, currentFile] });
     expect(summary.warnings).toEqual([
       expect.stringContaining(`${invalidFile}: cannot read ${invalidTemplate}`),

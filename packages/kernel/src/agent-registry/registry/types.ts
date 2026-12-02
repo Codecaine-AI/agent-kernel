@@ -19,7 +19,7 @@ import { Schema } from "effect"
  */
 export const CatalogRoot = Schema.Struct({
   path: Schema.mutableKey(Schema.String),
-  listed: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+  listed: Schema.mutableKey(Schema.optional(Schema.Boolean))
 })
 export type CatalogRoot = typeof CatalogRoot.Type
 

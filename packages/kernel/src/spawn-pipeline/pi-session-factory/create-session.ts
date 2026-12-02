@@ -37,18 +37,18 @@ export interface PiSessionFactoryLoggerLike {
  */
 export const SessionBindingInput = Schema.Struct({
   customType: Schema.mutableKey(Schema.String),
-  data: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))))
+  data: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))))
 })
 export type SessionBindingInput = typeof SessionBindingInput.Type
 
 // TODO(port:S-STRUCT) CreatePiSessionInput stays a TypeScript type: it uses the imported type ResolvedAgent.
 export interface CreatePiSessionInput {
 	resolved: ResolvedAgent;
-	ctx?: ExtensionContext | null;
+	ctx?: ExtensionContext | null | undefined;
 	cwd: string;
-	domain?: DomainRule[];
-	thinkingLevel?: string;
-	sessionManager?: SessionManager;
+	domain?: DomainRule[] | undefined;
+	thinkingLevel?: string | undefined;
+	sessionManager?: SessionManager | undefined;
 	toolFactories?: ExtensionFactory[];
 	/**
 	 * The agent's state extension (seed/update/render + three-section request
@@ -57,11 +57,11 @@ export interface CreatePiSessionInput {
 	 * the session behaves exactly as before.
 	 */
 	stateExtension?: StateExtensionHandle<any> | null;
-	sessionBinding?: SessionBindingInput;
-	piLifecycleCustomType?: string;
-	piAgentDir?: string;
+	sessionBinding?: SessionBindingInput | undefined;
+	piLifecycleCustomType?: string | undefined;
+	piAgentDir?: string | undefined;
 	/** Trace tags that every provider request of the session sends as `X-Trace-*` headers. */
-	traceTags?: TraceTags;
+	traceTags?: TraceTags | undefined;
 	logger?: PiSessionFactoryLoggerLike;
 }
 
@@ -85,7 +85,7 @@ export function buildDomainGuardFactory(
 
 			const result = checkDomainAccess(domain, filePath, operation, cwd);
 			if (!result.allowed) {
-				return { block: true, reason: result.reason };
+				return { block: true, ...(result.reason !== undefined && { reason: result.reason }) };
 			}
 		});
 	};

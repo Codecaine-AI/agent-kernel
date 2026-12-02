@@ -259,7 +259,7 @@ export interface AddAnnotationInput {
 	body: string;
 	intent: PromptAnnotationIntent;
 	author: string;
-	expectedHash?: string;
+	expectedHash?: string | undefined;
 }
 
 // TODO(port:A-FN): addAnnotation: it returns `withPathLock(annotationsSidecarPath(bundleDir...`, which may be a Promise
@@ -317,7 +317,7 @@ export async function addAnnotation(
 export const AddAnnotationReplyInput = Schema.Struct({
   author: Schema.mutableKey(Schema.String),
   body: Schema.mutableKey(Schema.String),
-  expectedHash: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  expectedHash: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type AddAnnotationReplyInput = typeof AddAnnotationReplyInput.Type
 
@@ -343,8 +343,8 @@ export async function addAnnotationReply(
 export interface SetAnnotationStatusInput {
 	status: PromptAnnotationStatus;
 	/** Optional resolution note persisted when resolving with a response. */
-	resolution?: string;
-	expectedHash?: string;
+	resolution?: string | undefined;
+	expectedHash?: string | undefined;
 }
 
 // TODO(port:A-FN): setAnnotationStatus: it returns `mutateAnnotation(bundleDir, annotationId, inp...`, which may be a Promise
@@ -373,8 +373,8 @@ export const AttachAgentRunInput = Schema.Struct({
   sessionId: Schema.mutableKey(Schema.String),
   patchId: Schema.mutableKey(Schema.String),
   summary: Schema.mutableKey(Schema.String),
-  changedIds: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
-  expectedHash: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  changedIds: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
+  expectedHash: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type AttachAgentRunInput = typeof AttachAgentRunInput.Type
 
@@ -435,8 +435,8 @@ export const PruneAnnotationsInput = Schema.Struct({
 	 * instant are pruned. Omit to prune every resolved annotation. (The shared
 	 * schema records no resolvedAt, so createdAt is the available clock.)
 	 */
-  resolvedOlderThan: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  expectedHash: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  resolvedOlderThan: Schema.mutableKey(Schema.optional(Schema.String)),
+  expectedHash: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type PruneAnnotationsInput = typeof PruneAnnotationsInput.Type
 
@@ -510,7 +510,7 @@ async function mutateAnnotation(
 		if (index < 0) {
 			return { ok: false, reason: "annotation-not-found", annotationId };
 		}
-		const updated = transform(existing.annotations.annotations[index]);
+		const updated = transform(existing.annotations.annotations[index]!);
 		const nextAnnotations = existing.annotations.annotations.map(
 			(annotation, position) => (position === index ? updated : annotation),
 		);

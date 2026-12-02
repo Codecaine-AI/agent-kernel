@@ -42,7 +42,7 @@ import type {
 export interface SpawnerBindingDeps<TRuntime = unknown> {
 	agentManager: AgentManager;
 	/** The app runtime handle (createKernel `toolRuntime`), forwarded to ctx. */
-	toolRuntime?: TRuntime;
+	toolRuntime?: TRuntime | undefined;
 	/**
 	 * Catalog membership check — the kernel passes `registry.tryGet(...)`.
 	 * When present, dispatching an agent that does not exist throws the same

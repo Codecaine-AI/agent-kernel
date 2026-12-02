@@ -33,9 +33,9 @@ import type {
 import { Schema } from "effect"
 
 export const CreateKernelCatalogAnnotationsApiOptions = Schema.Struct({
-  prefix: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  prefix: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Overrides the service's write gate when provided. */
-  allowWrites: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+  allowWrites: Schema.mutableKey(Schema.optional(Schema.Boolean))
 })
 export type CreateKernelCatalogAnnotationsApiOptions = typeof CreateKernelCatalogAnnotationsApiOptions.Type
 

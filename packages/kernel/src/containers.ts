@@ -37,7 +37,7 @@ function uuidToBytes(uuid: string): Uint8Array {
 function bytesToUuid(bytes: Uint8Array): string {
 	const hex: string[] = [];
 	for (let i = 0; i < 16; i++) {
-		hex.push(bytes[i].toString(16).padStart(2, "0"));
+		hex.push(bytes[i]!.toString(16).padStart(2, "0"));
 	}
 	return [
 		hex.slice(0, 4).join(""),
@@ -58,8 +58,8 @@ export function uuidv5(namespace: string, name: string): string {
 		.update(Buffer.from(name, "utf8"))
 		.digest();
 	const bytes = Uint8Array.prototype.slice.call(digest, 0, 16);
-	bytes[6] = (bytes[6] & 0x0f) | 0x50; // version 5
-	bytes[8] = (bytes[8] & 0x3f) | 0x80; // RFC 4122 variant
+	bytes[6] = (bytes[6]! & 0x0f) | 0x50; // version 5
+	bytes[8] = (bytes[8]! & 0x3f) | 0x80; // RFC 4122 variant
 	return bytesToUuid(bytes);
 }
 

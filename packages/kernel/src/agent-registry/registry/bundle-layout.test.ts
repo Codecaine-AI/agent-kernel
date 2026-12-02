@@ -333,7 +333,7 @@ describe("catalog doctor — bundle layout", () => {
 				expect(report.counts.bundles).toBe(1);
 				expect(report.counts.folderForm).toBe(3);
 				expect(report.counts.fileForm).toBe(0);
-				expect(report.bundles[0].forms).toEqual({
+				expect(report.bundles[0]!.forms).toEqual({
 					prompt: "folder",
 					context: "folder",
 					tools: "folder",

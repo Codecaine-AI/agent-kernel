@@ -22,7 +22,7 @@ export type FileLoaderDeclaration = typeof FileLoaderDeclaration.Type
 export const DirectoryLoaderDeclaration = Schema.Struct({
   kind: Schema.mutableKey(Schema.Literal("directory")),
   pattern: Schema.mutableKey(Schema.String),
-  extensions: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String))))
+  extensions: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String))))
 })
 export type DirectoryLoaderDeclaration = typeof DirectoryLoaderDeclaration.Type
 
@@ -33,22 +33,22 @@ export type SkillLoaderMode = typeof SkillLoaderMode.Type
 export const SkillLoaderDeclaration = Schema.Struct({
   kind: Schema.mutableKey(Schema.Literal("skill")),
   name: Schema.mutableKey(Schema.String),
-  mode: Schema.mutableKey(Schema.optionalKey(SkillLoaderMode))
+  mode: Schema.mutableKey(Schema.optional(SkillLoaderMode))
 })
 export type SkillLoaderDeclaration = typeof SkillLoaderDeclaration.Type
 
 export const CommandLoaderDeclaration = Schema.Struct({
   kind: Schema.mutableKey(Schema.Literal("command")),
   command: Schema.mutableKey(Schema.String),
-  args: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
-  timeoutMs: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+  args: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
+  timeoutMs: Schema.mutableKey(Schema.optional(Schema.Number))
 })
 export type CommandLoaderDeclaration = typeof CommandLoaderDeclaration.Type
 
 export const TextLoaderDeclaration = Schema.Struct({
   kind: Schema.mutableKey(Schema.Literal("text")),
   content: Schema.mutableKey(Schema.String),
-  label: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  label: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type TextLoaderDeclaration = typeof TextLoaderDeclaration.Type
 
@@ -76,9 +76,9 @@ export interface LoaderResolveContext {
 	cwd: string;
 	activeSessionDir?: string;
 	/** Primary grouping identity (container) for app-defined loaders. */
-	containerId?: string;
+	containerId?: string | undefined;
 	/** Pre-fetched session data — synthetic sessions set _syntheticState to bypass DB. */
-	sessionData?: Record<string, any> & { _syntheticState?: Record<string, unknown> };
+	sessionData?: Record<string, any> & { _syntheticState?: Record<string, unknown> } | undefined;
 }
 
 export const LoaderResult = Schema.Struct({
@@ -86,7 +86,7 @@ export const LoaderResult = Schema.Struct({
   content: Schema.mutableKey(Schema.String),
   bytes: Schema.mutableKey(Schema.Number),
   hash: Schema.mutableKey(Schema.String),
-  error: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  error: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type LoaderResult = typeof LoaderResult.Type
 

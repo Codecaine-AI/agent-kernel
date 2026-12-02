@@ -143,7 +143,7 @@ const VERBATIM_ENGINE_MESSAGES: ReadonlySet<string> = new Set([SHORT_CREDENTIAL_
  * bodies, which can echo state, instructions and credentials (numeric ones
  * included); the scrubbed response itself stays in the response blob.
  */
-export function summarizeEngineError(error: { kind: EngineErrorKind; message: string; httpStatus?: number }): string {
+export function summarizeEngineError(error: { kind: EngineErrorKind; message: string; httpStatus?: number | undefined }): string {
 	if (VERBATIM_ENGINE_MESSAGES.has(error.message)) return error.message;
 	const summary = ENGINE_ERROR_SUMMARIES[error.kind] ?? "decision engine error";
 	const status = Number.isInteger(error.httpStatus) && error.httpStatus! >= 100 && error.httpStatus! <= 599;

@@ -548,16 +548,16 @@ describe("manifest agent registry (agent.json)", () => {
 			const registry = await buildRegistry({ roots: [join(root, "catalog")] });
 			const first = await registerPromptRevisions(handle.db, registry);
 			expect(first).toHaveLength(1);
-			expect(first[0].hash).toBe(registry.get("manifest-agent").promptHash);
-			expect(first[0].agentName).toBe("manifest-agent");
-			expect(first[0].source).toBe("registry-boot");
-			expect(first[0].schemaVersion).toBe("prompt-kit/v1");
-			expect(first[0].renderedText).toContain("<request>");
+			expect(first[0]!.hash).toBe(registry.get("manifest-agent").promptHash);
+			expect(first[0]!.agentName).toBe("manifest-agent");
+			expect(first[0]!.source).toBe("registry-boot");
+			expect(first[0]!.schemaVersion).toBe("prompt-kit/v1");
+			expect(first[0]!.renderedText).toContain("<request>");
 
 			// Idempotent on hash: a second boot returns the same row untouched.
 			const second = await registerPromptRevisions(handle.db, registry);
 			expect(second).toHaveLength(1);
-			expect(second[0].createdAt).toBe(first[0].createdAt);
+			expect(second[0]!.createdAt).toBe(first[0]!.createdAt);
 		} finally {
 			handle.close();
 			rmSync(root, { recursive: true, force: true });

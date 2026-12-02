@@ -17,11 +17,11 @@ import type { AppSessionData, RuntimeState, SpawnContext, SpawnContextCaller } f
 export interface CreateSpawnContextParams {
 	agentName: string;
 	runtime: RuntimeState;
-	variables?: Record<string, unknown>;
+	variables?: Record<string, unknown> | undefined;
 	caller?: SpawnContextCaller;
 	cwd?: string;
 	priorSessionsDir?: string;
-	sessionData?: AppSessionData | null;
+	sessionData?: AppSessionData | null | undefined;
 }
 
 export function createSpawnContext(

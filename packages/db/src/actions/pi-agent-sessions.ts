@@ -3,6 +3,7 @@ import type { KernelDatabase } from "../client";
 import { piAgentSessionSelection } from "../read-compat";
 import { piAgentSessions, type SessionStatus } from "../schema/pi-agent-sessions";
 import type { NewPiAgentSession, PiAgentSession } from "../types";
+import { invariant } from "../lib/invariant";
 
 // TODO(port:A-FN): upsertPiAgentSession: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function upsertPiAgentSession(
@@ -32,6 +33,7 @@ export async function upsertPiAgentSession(
       },
     })
     .returning();
+  invariant(row, "an insert with returning() gives back the pi agent session row");
   return row;
 }
 
@@ -51,6 +53,7 @@ export async function setParentSession(
     })
     .where(eq(piAgentSessions.id, childSessionId))
     .returning();
+  invariant(row, "an insert with returning() gives back the pi agent session row");
   return row;
 }
 
@@ -69,6 +72,7 @@ export async function updatePiAgentSessionStatus(
     })
     .where(eq(piAgentSessions.id, piSessionId))
     .returning();
+  invariant(row, "an insert with returning() gives back the pi agent session row");
   return row;
 }
 

@@ -314,7 +314,7 @@ describe("state extension — the base agent", () => {
 		const first = result.messages[0] as unknown as {
 			content: Array<{ text: string }>;
 		};
-		expect(first.content[0].text).toBe("[turns 1–4 elided]");
+		expect(first.content[0]!.text).toBe("[turns 1–4 elided]");
 		expect(result.messages).toHaveLength(5);
 		expect(handle.lastRequest()?.sections).toEqual([
 			{ kind: "state", start: 0, end: 1 },
@@ -369,7 +369,7 @@ describe("state extension — the three-section request", () => {
 			customType: string;
 			content: Array<{ text: string }>;
 		};
-		expect(contextBlock.content[0].text).toContain("op reference");
+		expect(contextBlock.content[0]!.text).toContain("op reference");
 		expect(contextBlock.role).toBe("custom");
 		expect(contextBlock.customType).toBe(KERNEL_CONTEXT_MESSAGE_CUSTOM_TYPE);
 		expect(handle.lastRequest()?.sections).toEqual([
@@ -386,8 +386,8 @@ describe("state extension — the three-section request", () => {
 			content: Array<{ type: string; text: string }>;
 		};
 		expect(stateBlock.content).toHaveLength(1);
-		expect(stateBlock.content[0].type).toBe("text");
-		expect(stateBlock.content[0].text.startsWith("<state")).toBe(true);
+		expect(stateBlock.content[0]!.type).toBe("text");
+		expect(stateBlock.content[0]!.text.startsWith("<state")).toBe(true);
 	});
 
 	test("every built request reaches the onRequestBuilt listeners", () => {
@@ -457,10 +457,10 @@ describe("state extension — persistence", () => {
 		await handle.flush();
 
 		expect(sink.snapshots).toHaveLength(2);
-		expect(sink.snapshots[0].version).toBe(1);
-		expect(sink.snapshots[1].version).toBe(2);
-		expect(sink.snapshots[0].containerId).toBe("container-1");
-		expect(sink.snapshots[0].agentName).toBe("state-agent");
+		expect(sink.snapshots[0]!.version).toBe(1);
+		expect(sink.snapshots[1]!.version).toBe(2);
+		expect(sink.snapshots[0]!.containerId).toBe("container-1");
+		expect(sink.snapshots[0]!.agentName).toBe("state-agent");
 	});
 
 	test("state.json lands on disk and JSON-round-trips", async () => {

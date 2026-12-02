@@ -18,7 +18,7 @@ export type PiToolCallBlock = typeof PiToolCallBlock.Type
 export const PiThinkingBlock = Schema.Struct({
   type: Schema.mutableKey(Schema.Literal("thinking")),
   thinking: Schema.mutableKey(Schema.String),
-  thinkingSignature: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  thinkingSignature: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type PiThinkingBlock = typeof PiThinkingBlock.Type
 
@@ -34,13 +34,13 @@ export const PiNestedToolCallRecord = Schema.Struct({
   id: Schema.mutableKey(Schema.String),
   name: Schema.mutableKey(Schema.String),
   /** Omitted when over Pi's size limits; `argumentsBytes` then gives their size. */
-  arguments: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))),
-  argumentsBytes: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  arguments: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))),
+  argumentsBytes: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** `unfinished`: still running when the calling tool finished. */
   status: Schema.mutableKey(Schema.Literals(["ok", "error", "unfinished"])),
-  durationMs: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  durationMs: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** Error text, truncated. */
-  error: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  error: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type PiNestedToolCallRecord = typeof PiNestedToolCallRecord.Type
 
@@ -57,18 +57,18 @@ export const PiMessage = Schema.Struct({
   role: Schema.mutableKey(Schema.Literals(["user", "assistant", "toolResult", "system"])),
   content: Schema.mutableKey(Schema.mutable(Schema.Array(PiContentBlock))),
   timestamp: Schema.mutableKey(Schema.Number),
-  usage: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ input: Schema.mutableKey(Schema.Number), output: Schema.mutableKey(Schema.Number), cacheRead: Schema.mutableKey(Schema.Number), cacheWrite: Schema.mutableKey(Schema.Number), totalTokens: Schema.mutableKey(Schema.Number), cost: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ input: Schema.mutableKey(Schema.Number), output: Schema.mutableKey(Schema.Number), cacheRead: Schema.mutableKey(Schema.Number), cacheWrite: Schema.mutableKey(Schema.Number), total: Schema.mutableKey(Schema.Number) }))) }))),
-  api: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  provider: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  model: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  stopReason: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  responseId: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  toolCallId: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  toolName: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  isError: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
-  details: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))),
+  usage: Schema.mutableKey(Schema.optional(Schema.Struct({ input: Schema.mutableKey(Schema.Number), output: Schema.mutableKey(Schema.Number), cacheRead: Schema.mutableKey(Schema.Number), cacheWrite: Schema.mutableKey(Schema.Number), totalTokens: Schema.mutableKey(Schema.Number), cost: Schema.mutableKey(Schema.optional(Schema.Struct({ input: Schema.mutableKey(Schema.Number), output: Schema.mutableKey(Schema.Number), cacheRead: Schema.mutableKey(Schema.Number), cacheWrite: Schema.mutableKey(Schema.Number), total: Schema.mutableKey(Schema.Number) }))) }))),
+  api: Schema.mutableKey(Schema.optional(Schema.String)),
+  provider: Schema.mutableKey(Schema.optional(Schema.String)),
+  model: Schema.mutableKey(Schema.optional(Schema.String)),
+  stopReason: Schema.mutableKey(Schema.optional(Schema.String)),
+  responseId: Schema.mutableKey(Schema.optional(Schema.String)),
+  toolCallId: Schema.mutableKey(Schema.optional(Schema.String)),
+  toolName: Schema.mutableKey(Schema.optional(Schema.String)),
+  isError: Schema.mutableKey(Schema.optional(Schema.Boolean)),
+  details: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))),
   /** toolResult only: the calls this tool made to other tools. */
-  nestedCalls: Schema.mutableKey(Schema.optionalKey(PiNestedToolCalls))
+  nestedCalls: Schema.mutableKey(Schema.optional(PiNestedToolCalls))
 })
 export type PiMessage = typeof PiMessage.Type
 
@@ -131,10 +131,10 @@ export const PiEvent = Schema.Union([PiSessionEvent, PiMessageEvent, PiModelChan
 export type PiEvent = typeof PiEvent.Type
 
 export const MapperContainerBindingMetadata = Schema.Struct({
-  containerId: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  runId: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  slug: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  dir: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  containerId: Schema.mutableKey(Schema.optional(Schema.String)),
+  runId: Schema.mutableKey(Schema.optional(Schema.String)),
+  slug: Schema.mutableKey(Schema.optional(Schema.String)),
+  dir: Schema.mutableKey(Schema.optional(Schema.String)),
   customType: Schema.mutableKey(Schema.String),
   raw: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))
 })
@@ -153,7 +153,7 @@ export type MapperSubagentLinkMetadata = typeof MapperSubagentLinkMetadata.Type
 export interface MapperResult {
   traceEvents: TraceEvent[];
   /** Non-fatal diagnostics raised while mapping (e.g. missing turn usage). */
-  warnings?: string[];
+  warnings?: string[] | undefined;
   metadata?: {
     /** Container/run identity discovered from a binding-marker JSONL event. */
     containerBinding?: MapperContainerBindingMetadata;
@@ -161,5 +161,5 @@ export interface MapperResult {
     piSessionUuid?: string;
     /** Parent-child sub-agent link data from a configured custom event. */
     subagentLink?: MapperSubagentLinkMetadata;
-  };
+  } | undefined;
 }

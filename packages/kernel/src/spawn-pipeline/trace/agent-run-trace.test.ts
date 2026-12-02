@@ -22,7 +22,7 @@ function throwingSink(): TraceWriterSink {
 }
 
 function recordingLogger() {
-	const warnings: Array<{ message: string; data?: Record<string, unknown> }> = [];
+	const warnings: Array<{ message: string; data?: Record<string, unknown> | undefined }> = [];
 	return {
 		warnings,
 		logger: {

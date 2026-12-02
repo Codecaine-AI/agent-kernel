@@ -51,7 +51,7 @@ export interface NodeStartInput {
   sessionId: string;
   /** Allocated by the lifecycle before the claim, so call_start's id is known. */
   runId: string;
-  requestId?: string;
+  requestId?: string | undefined;
   containerId: string;
   agentName: string;
   displayLabel?: string | null;

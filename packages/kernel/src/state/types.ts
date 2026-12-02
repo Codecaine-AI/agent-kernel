@@ -89,7 +89,7 @@ export const StateTurnEndEvent = Schema.Struct({
   kind: Schema.mutableKey(Schema.Literal("turn_end")),
   /** 0-based index of the completed turn within the kernel run. */
   turnIndex: Schema.mutableKey(Schema.Number),
-  stopReason: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  stopReason: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type StateTurnEndEvent = typeof StateTurnEndEvent.Type
 
@@ -128,23 +128,23 @@ export type WindowStrategy = typeof WindowStrategy.Type
  */
 export const WindowPolicy = Schema.Struct({
   /** "turns" keeps the last N turns; "token-budget" fills a token ceiling. */
-  strategy: Schema.mutableKey(Schema.optionalKey(WindowStrategy)),
+  strategy: Schema.mutableKey(Schema.optional(WindowStrategy)),
   /** strategy "turns": how many most-recent turns stay verbatim. */
-  maxTurns: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  maxTurns: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** strategy "token-budget": approximate token ceiling for the window. */
-  maxTokens: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  maxTokens: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** Estimator: characters per token. */
-  charsPerToken: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  charsPerToken: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** Estimator: tokens charged per image block. */
-  imageTokens: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  imageTokens: Schema.mutableKey(Schema.optional(Schema.Number)),
   /**
 	 * Newest-K image cap. Image blocks inside the window beyond the K newest
 	 * become one-line text stubs. Omitted defaults to 4; `0` stubs every image;
 	 * a negative value (or `null` from an untyped caller) keeps all.
 	 */
-  maxImages: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  maxImages: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** Emit the "[turns 1–5 elided]" marker when history was cut. Default true. */
-  elisionMarker: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+  elisionMarker: Schema.mutableKey(Schema.optional(Schema.Boolean))
 })
 export type WindowPolicy = typeof WindowPolicy.Type
 
@@ -251,7 +251,7 @@ export interface BuiltRequest {
 export const StateSnapshot = Schema.Struct({
   containerId: Schema.mutableKey(Schema.String),
   agentName: Schema.mutableKey(Schema.String),
-  runId: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  runId: Schema.mutableKey(Schema.optional(Schema.String)),
   /** 1-based, incremented per snapshot within one extension instance. */
   version: Schema.mutableKey(Schema.Number),
   updatedAt: Schema.mutableKey(Schema.String),

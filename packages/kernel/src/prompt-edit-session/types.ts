@@ -36,7 +36,7 @@ export const PROMPT_EDITOR_AGENT_NAME = "prompt-editor";
  * here it is explicit), `node` anchors to one block node, `range` to a
  * character range of one node's rendered extent.
  */
-export const PromptEditTarget = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("doc")) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("node")), nodeId: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("range")), nodeId: Schema.mutableKey(Schema.String), start: Schema.mutableKey(Schema.Number), end: Schema.mutableKey(Schema.Number), quote: Schema.mutableKey(Schema.optionalKey(Schema.String)) })])
+export const PromptEditTarget = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("doc")) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("node")), nodeId: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("range")), nodeId: Schema.mutableKey(Schema.String), start: Schema.mutableKey(Schema.Number), end: Schema.mutableKey(Schema.Number), quote: Schema.mutableKey(Schema.optional(Schema.String)) })])
 export type PromptEditTarget = typeof PromptEditTarget.Type
 
 export const PromptEditRequestAuthor = Schema.Literals(["human", "agent", "system"])
@@ -45,7 +45,7 @@ export type PromptEditRequestAuthor = typeof PromptEditRequestAuthor.Type
 export const PromptEditThreadReply = Schema.Struct({
   author: Schema.mutableKey(PromptEditRequestAuthor),
   body: Schema.mutableKey(Schema.String),
-  createdAt: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  createdAt: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type PromptEditThreadReply = typeof PromptEditThreadReply.Type
 
@@ -57,9 +57,9 @@ export const PromptEditRequestInput = Schema.Struct({
   /** The thread's opening post. */
   body: Schema.mutableKey(Schema.String),
   /** Who opened the thread. Defaults to "human". */
-  author: Schema.mutableKey(Schema.optionalKey(PromptEditRequestAuthor)),
+  author: Schema.mutableKey(Schema.optional(PromptEditRequestAuthor)),
   /** Prior replies on the thread, oldest first. */
-  thread: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(PromptEditThreadReply))))
+  thread: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(PromptEditThreadReply))))
 })
 export type PromptEditRequestInput = typeof PromptEditRequestInput.Type
 
@@ -109,9 +109,9 @@ export const PromptEditRequestEntry = Schema.Struct({
 	 */
   waitingOnHuman: Schema.mutableKey(Schema.Boolean),
   /** The resolve_request note, set when the entry is disposed. */
-  note: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  note: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Transaction id of the staged proposal for this request, when one exists. */
-  proposalId: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  proposalId: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type PromptEditRequestEntry = typeof PromptEditRequestEntry.Type
 

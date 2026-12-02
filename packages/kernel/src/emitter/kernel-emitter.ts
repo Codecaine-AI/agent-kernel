@@ -76,10 +76,10 @@ export const EmitterSessionEntryLike = Schema.Struct({
   type: Schema.mutableKey(Schema.String),
   id: Schema.mutableKey(Schema.String),
   /** ISO entry time; stamps approximate nested spans like backfill does. */
-  timestamp: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  customType: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  data: Schema.mutableKey(Schema.optionalKey(Schema.Unknown)),
-  message: Schema.mutableKey(Schema.optionalKey(Schema.Unknown))
+  timestamp: Schema.mutableKey(Schema.optional(Schema.String)),
+  customType: Schema.mutableKey(Schema.optional(Schema.String)),
+  data: Schema.mutableKey(Schema.optional(Schema.Unknown)),
+  message: Schema.mutableKey(Schema.optional(Schema.Unknown))
 })
 export type EmitterSessionEntryLike = typeof EmitterSessionEntryLike.Type
 
@@ -97,30 +97,30 @@ export interface KernelEmitterOptions {
 	ids: RunTraceEventIds & { piSessionUuid: string };
 	agentName: string;
 	/** Resolved model label — used until per-message model info is observed. */
-	model?: string;
+	model?: string | undefined;
 	/** Run phase stamped onto user_message eventData. */
-	phase?: string;
+	phase?: string | undefined;
 	/**
 	 * The agent's harvested spawner map (tool name → `spawns` allowlist, D77).
 	 * Tool calls whose name is in this map are marked with
 	 * `toolKind: "spawner"` + `spawns` so viewers can render agent dispatch
 	 * differently from ordinary tools.
 	 */
-	spawnerTools?: Record<string, string[]>;
+	spawnerTools?: Record<string, string[]> | undefined;
 	/** Custom type the pipeline's lifecycle logger writes (JSONL parity check). */
-	lifecycleCustomType?: string;
+	lifecycleCustomType?: string | undefined;
 	/** Session manager of the live Pi session, for JSONL entry-id recovery. */
 	sessionManager?: EmitterSessionManagerLike;
 	/** Called once per pi_turn_end that carried usage (run rollup increments). */
-	onTurnUsage?: (usage: TurnUsage) => void;
+	onTurnUsage?: ((usage: TurnUsage) => void) | undefined;
 	/** Called when the first user_message of the run is emitted. */
-	onInboundEvent?: (eventId: string) => void;
+	onInboundEvent?: ((eventId: string) => void) | undefined;
 	/**
 	 * Model price table keyed by resolved model string. When the provider does
 	 * not report a cost, per-turn costEstimate is derived from these prices.
 	 */
-	prices?: ModelPriceTable;
-	logger?: KernelEmitterLoggerLike;
+	prices?: ModelPriceTable | undefined;
+	logger?: KernelEmitterLoggerLike | undefined;
 }
 
 /**
@@ -132,7 +132,7 @@ export function isNestedToolExecutionEvent(event: KernelAgentSessionEventLike): 
 	return typeof parentToolCallId === "string" && parentToolCallId !== "";
 }
 
-export const ModelPriceTable = Schema.Record(Schema.String, Schema.mutableKey(Schema.Struct({ inputPerMTok: Schema.mutableKey(Schema.optionalKey(Schema.Number)), outputPerMTok: Schema.mutableKey(Schema.optionalKey(Schema.Number)) })))
+export const ModelPriceTable = Schema.Record(Schema.String, Schema.mutableKey(Schema.Struct({ inputPerMTok: Schema.mutableKey(Schema.optional(Schema.Number)), outputPerMTok: Schema.mutableKey(Schema.optional(Schema.Number)) })))
 export type ModelPriceTable = typeof ModelPriceTable.Type
 
 /**
@@ -170,25 +170,25 @@ export interface KernelEmitter {
 }
 
 const PiContentBlockLike = Schema.Struct({
-  type: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  text: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  id: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  name: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  arguments: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  type: Schema.mutableKey(Schema.optional(Schema.String)),
+  text: Schema.mutableKey(Schema.optional(Schema.String)),
+  id: Schema.mutableKey(Schema.optional(Schema.String)),
+  name: Schema.mutableKey(Schema.optional(Schema.String)),
+  arguments: Schema.mutableKey(Schema.optional(Schema.String))
 })
 type PiContentBlockLike = typeof PiContentBlockLike.Type
 
 const PiMessageLike = Schema.Struct({
-  role: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  content: Schema.mutableKey(Schema.optionalKey(Schema.Unknown)),
-  usage: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ input: Schema.mutableKey(Schema.optionalKey(Schema.Number)), output: Schema.mutableKey(Schema.optionalKey(Schema.Number)), cacheRead: Schema.mutableKey(Schema.optionalKey(Schema.Number)), cacheWrite: Schema.mutableKey(Schema.optionalKey(Schema.Number)), cost: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ total: Schema.mutableKey(Schema.optionalKey(Schema.Number)) }))) }))),
-  model: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  stopReason: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  toolCallId: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  toolName: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  isError: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
+  role: Schema.mutableKey(Schema.optional(Schema.String)),
+  content: Schema.mutableKey(Schema.optional(Schema.Unknown)),
+  usage: Schema.mutableKey(Schema.optional(Schema.Struct({ input: Schema.mutableKey(Schema.optional(Schema.Number)), output: Schema.mutableKey(Schema.optional(Schema.Number)), cacheRead: Schema.mutableKey(Schema.optional(Schema.Number)), cacheWrite: Schema.mutableKey(Schema.optional(Schema.Number)), cost: Schema.mutableKey(Schema.optional(Schema.Struct({ total: Schema.mutableKey(Schema.optional(Schema.Number)) }))) }))),
+  model: Schema.mutableKey(Schema.optional(Schema.String)),
+  stopReason: Schema.mutableKey(Schema.optional(Schema.String)),
+  toolCallId: Schema.mutableKey(Schema.optional(Schema.String)),
+  toolName: Schema.mutableKey(Schema.optional(Schema.String)),
+  isError: Schema.mutableKey(Schema.optional(Schema.Boolean)),
   /** toolResult only: Pi's record of the calls the tool made (`NestedToolCalls`). */
-  nestedCalls: Schema.mutableKey(Schema.optionalKey(Schema.Unknown))
+  nestedCalls: Schema.mutableKey(Schema.optional(Schema.Unknown))
 })
 type PiMessageLike = typeof PiMessageLike.Type
 
@@ -197,7 +197,7 @@ const LiveNestedCall = Schema.Struct({
   toolName: Schema.mutableKey(Schema.String),
   parentToolUseId: Schema.mutableKey(Schema.String),
   /** Set once the live start was seen. */
-  startedAtMs: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  startedAtMs: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** Set once a live end was seen, or an approximate end closed it. */
   ended: Schema.mutableKey(Schema.Boolean)
 })

@@ -71,7 +71,7 @@ export interface CreatePromptEditSessionOptions {
 	baseHash?: string;
 	requests: PromptEditRequestInput[];
 	/** Optional operator instruction accompanying the batch. */
-	instruction?: string;
+	instruction?: string | undefined;
 	/** Declared prompt variables (agent.json `variables` keys) for validation. */
 	declaredVariables?: Iterable<string>;
 	/**
@@ -83,7 +83,7 @@ export interface CreatePromptEditSessionOptions {
 		| string
 		| undefined
 		| Promise<string | undefined>;
-	sessionId?: string;
+	sessionId?: string | undefined;
 	now?: () => string;
 	generateTransactionId?: () => string;
 }
@@ -107,7 +107,7 @@ export interface PromptEditSession {
 	readonly id: string;
 	readonly targetAgent: string;
 	readonly baseHash: string;
-	readonly instruction?: string;
+	readonly instruction?: string | undefined;
 	status(): PromptEditSessionStatus;
 	requests(): readonly PromptEditRequestEntry[];
 	proposals(): readonly PromptEditProposal[];
@@ -193,7 +193,7 @@ export function createPromptEditSession(
 	 * only charged for NEW errors, so a pre-existing invalid prompt cannot
 	 * deadlock the retry loop. */
 	const baselineErrorKeys = new Set(
-		validatePrompt(baseDocument, { declaredVariables })
+		validatePrompt(baseDocument, declaredVariables === undefined ? {} : { declaredVariables })
 			.diagnostics.filter((diagnostic) => diagnostic.severity === "error")
 			.map(diagnosticKey),
 	);
@@ -326,7 +326,7 @@ export function createPromptEditSession(
 			return { ok: false, failure: { kind: "compile", errors: compiled.errors } };
 		}
 
-		const validation = validatePrompt(compiled.doc, { declaredVariables });
+		const validation = validatePrompt(compiled.doc, declaredVariables === undefined ? {} : { declaredVariables });
 		const newErrors = validation.diagnostics.filter(
 			(diagnostic) =>
 				diagnostic.severity === "error" &&

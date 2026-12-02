@@ -276,7 +276,7 @@ describe("runTraceDoctor", () => {
 		]);
 		const report = await runTraceDoctor(handle.db);
 		expect(violationInvariants(report)).toEqual([1]);
-		expect(report.violations[0].sampleIds).toEqual(["evt-orphan"]);
+		expect(report.violations[0]!.sampleIds).toEqual(["evt-orphan"]);
 		expect(report.ok).toBe(false);
 	});
 
@@ -302,7 +302,7 @@ describe("runTraceDoctor", () => {
 		});
 		const report = await runTraceDoctor(handle.db);
 		expect(violationInvariants(report)).toEqual([2]);
-		expect(report.violations[0].sampleIds.sort()).toEqual([
+		expect(report.violations[0]!.sampleIds.sort()).toEqual([
 			"run-bad-container",
 			"run-bad-session",
 		]);
@@ -329,7 +329,7 @@ describe("runTraceDoctor", () => {
 		});
 		const report = await runTraceDoctor(handle.db);
 		expect(violationInvariants(report)).toEqual([3]);
-		expect(report.violations[0].sampleIds.sort()).toEqual([
+		expect(report.violations[0]!.sampleIds.sort()).toEqual([
 			"session-no-tool-use",
 			"session-orphan-parent",
 		]);
@@ -366,7 +366,7 @@ describe("runTraceDoctor", () => {
 		});
 		const report = await runTraceDoctor(handle.db);
 		expect(violationInvariants(report)).toEqual([4]);
-		expect(report.violations[0].sampleIds).toEqual(["run-stuck"]);
+		expect(report.violations[0]!.sampleIds).toEqual(["run-stuck"]);
 	});
 
 	test("5: flags unmatched tool_call_start on a normally-finished run", async () => {
@@ -381,7 +381,7 @@ describe("runTraceDoctor", () => {
 		]);
 		const report = await runTraceDoctor(handle.db);
 		expect(violationInvariants(report)).toEqual([5]);
-		expect(report.violations[0].sampleIds).toEqual(["evt-unmatched"]);
+		expect(report.violations[0]!.sampleIds).toEqual(["evt-unmatched"]);
 	});
 
 	test("5: excuses unmatched tool_call_start when the run ended abnormally", async () => {
@@ -428,8 +428,8 @@ describe("runTraceDoctor", () => {
 		});
 		const report = await runTraceDoctor(handle.db);
 		expect(violationInvariants(report)).toEqual([6]);
-		expect(report.violations[0].name).toBe("container-tree-acyclic");
-		expect(report.violations[0].sampleIds.sort()).toEqual(["cycle-a", "cycle-b"]);
+		expect(report.violations[0]!.name).toBe("container-tree-acyclic");
+		expect(report.violations[0]!.sampleIds.sort()).toEqual(["cycle-a", "cycle-b"]);
 	});
 
 	test("6: flags containers with an empty kind", async () => {
@@ -443,8 +443,8 @@ describe("runTraceDoctor", () => {
 		});
 		const report = await runTraceDoctor(handle.db);
 		expect(violationInvariants(report)).toEqual([6]);
-		expect(report.violations[0].name).toBe("container-kind-present");
-		expect(report.violations[0].sampleIds).toEqual(["kindless"]);
+		expect(report.violations[0]!.name).toBe("container-kind-present");
+		expect(report.violations[0]!.sampleIds).toEqual(["kindless"]);
 	});
 
 	test("7: flags events whose run_id does not resolve", async () => {
@@ -454,7 +454,7 @@ describe("runTraceDoctor", () => {
 		]);
 		const report = await runTraceDoctor(handle.db);
 		expect(violationInvariants(report)).toEqual([7]);
-		expect(report.violations[0].sampleIds).toEqual(["evt-ghost-run"]);
+		expect(report.violations[0]!.sampleIds).toEqual(["evt-ghost-run"]);
 	});
 
 	test("8: passes when run sums match session and container rollups", async () => {
@@ -557,7 +557,7 @@ describe("runTraceDoctor model nodes", () => {
 		});
 		const report = await runTraceDoctor(handle.db);
 		expect(violationInvariants(report)).toEqual([9]);
-		expect(report.violations[0].sampleIds.sort()).toEqual([
+		expect(report.violations[0]!.sampleIds.sort()).toEqual([
 			"call-session-with-parent",
 			"decision-session-with-parent",
 		]);
@@ -583,8 +583,8 @@ describe("runTraceDoctor model nodes", () => {
 		]);
 		const report = await runTraceDoctor(handle.db);
 		expect(violationInvariants(report)).toEqual([9]);
-		expect(report.violations[0].name).toBe("model-node-shape");
-		expect(report.violations[0].sampleIds).toEqual(["node-call"]);
+		expect(report.violations[0]!.name).toBe("model-node-shape");
+		expect(report.violations[0]!.sampleIds).toEqual(["node-call"]);
 	});
 
 	test("invariant 9 flags a done decision run without a turn", async () => {
@@ -604,7 +604,7 @@ describe("runTraceDoctor model nodes", () => {
 		});
 		const report = await runTraceDoctor(handle.db);
 		expect(violationInvariants(report)).toEqual([9]);
-		expect(report.violations[0].sampleIds).toEqual(["decision-no-turn"]);
+		expect(report.violations[0]!.sampleIds).toEqual(["decision-no-turn"]);
 	});
 
 	test("invariant 10 flags an unpaired call_start on a terminal run", async () => {
@@ -624,8 +624,8 @@ describe("runTraceDoctor model nodes", () => {
 		});
 		const report = await runTraceDoctor(handle.db);
 		expect(violationInvariants(report)).toEqual([10]);
-		expect(report.violations[0].name).toBe("node-span-pairing");
-		expect(report.violations[0].sampleIds).toEqual(["call-errored-unpaired-start"]);
+		expect(report.violations[0]!.name).toBe("node-span-pairing");
+		expect(report.violations[0]!.sampleIds).toEqual(["call-errored-unpaired-start"]);
 	});
 
 	test("invariant 10 flags an unpaired step_start", async () => {
@@ -649,7 +649,7 @@ describe("runTraceDoctor model nodes", () => {
 		]);
 		const report = await runTraceDoctor(handle.db);
 		expect(violationInvariants(report)).toEqual([10]);
-		expect(report.violations[0].sampleIds.sort()).toEqual([
+		expect(report.violations[0]!.sampleIds.sort()).toEqual([
 			"step-runless-start",
 			"step-unpaired-start",
 		]);
@@ -671,8 +671,8 @@ describe("runTraceDoctor model nodes", () => {
 		});
 		const report = await runTraceDoctor(handle.db);
 		expect(violationInvariants(report)).toEqual([11]);
-		expect(report.violations[0].name).toBe("decision-made");
-		expect(report.violations[0].sampleIds.sort()).toEqual([
+		expect(report.violations[0]!.name).toBe("decision-made");
+		expect(report.violations[0]!.sampleIds.sort()).toEqual([
 			"decision-missing",
 			"decision-twice",
 		]);
@@ -706,8 +706,8 @@ describe("runTraceDoctor model nodes", () => {
 		});
 		const report = await runTraceDoctor(handle.db);
 		expect(violationInvariants(report)).toEqual([12]);
-		expect(report.violations[0].name).toBe("node-inbound-linkage");
-		expect(report.violations[0].sampleIds.sort()).toEqual([
+		expect(report.violations[0]!.name).toBe("node-inbound-linkage");
+		expect(report.violations[0]!.sampleIds.sort()).toEqual([
 			"call-inbound-foreign",
 			"call-inbound-missing",
 			"decision-inbound-turn",

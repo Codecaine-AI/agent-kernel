@@ -165,7 +165,7 @@ type AdvisoryFindingRef = typeof AdvisoryFindingRef.Type
 const AdvisoryJustification = Schema.Struct({
   finding_id: Schema.mutableKey(Schema.String),
   kept: Schema.mutableKey(Schema.Boolean),
-  justification: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
+  justification: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.String))),
   evidence: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
 })
 type AdvisoryJustification = typeof AdvisoryJustification.Type
@@ -176,10 +176,10 @@ const CheckpointKnowledge = Schema.Struct({
 type CheckpointKnowledge = typeof CheckpointKnowledge.Type
 const AdvisoryCase = Schema.Struct({
   finding: Schema.mutableKey(AdvisoryFindingRef),
-  detail: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
-  hunk: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
-  justification: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
-  code_facts: Schema.mutableKey(Schema.Struct({ exact: Schema.mutableKey(Schema.Boolean), old_score: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.Number))), new_score: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.Number))) }))
+  detail: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.String))),
+  hunk: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.String))),
+  justification: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.String))),
+  code_facts: Schema.mutableKey(Schema.Struct({ exact: Schema.mutableKey(Schema.Boolean), old_score: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.Number))), new_score: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.Number))) }))
 })
 type AdvisoryCase = typeof AdvisoryCase.Type
 const AdvisoryJudgement = Schema.Struct({
@@ -192,13 +192,13 @@ const ConfirmedCheckpointInput = Schema.Struct({
   unit: Schema.mutableKey(Schema.String),
   function_name: Schema.mutableKey(Schema.String),
   target_key: Schema.mutableKey(Schema.String),
-  old_score: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.Number))),
-  new_score: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.Number))),
+  old_score: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.Number))),
+  new_score: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.Number))),
   exact: Schema.mutableKey(Schema.Boolean),
   note: Schema.mutableKey(Schema.String),
   hunks: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   advisories: Schema.mutableKey(Schema.mutable(Schema.Array(AdvisoryFindingRef))),
-  prior_adjudication: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String)))
+  prior_adjudication: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.String)))
 })
 type ConfirmedCheckpointInput = typeof ConfirmedCheckpointInput.Type
 const ConfirmedCheckpointKnowledge = Schema.Struct({

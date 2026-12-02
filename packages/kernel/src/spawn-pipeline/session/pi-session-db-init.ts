@@ -16,17 +16,17 @@ export interface SetupPiSessionAndRunArgs {
 	agentName: string;
 	/** What opened the run: operator | parent-tool | steer | resume | system. */
 	trigger: RunTrigger;
-	model?: string;
+	model?: string | undefined;
 	/**
 	 * Prompt revision ("pk1-<sha256>") frozen at Pi session creation. All runs
 	 * in a session share this hash (D72 — revisions bind to sessions).
 	 */
-	promptHash?: string;
-	parentPiSessionUuid?: string;
-	parentRunId?: string;
-	phase?: string;
-	displayLabel?: string;
-	parentToolUseId?: string;
+	promptHash?: string | undefined;
+	parentPiSessionUuid?: string | undefined;
+	parentRunId?: string | undefined;
+	phase?: string | undefined;
+	displayLabel?: string | undefined;
+	parentToolUseId?: string | undefined;
 	/** The user_message event that opened the run, when the pipeline emitted it. */
 	inboundEventId?: string;
 }

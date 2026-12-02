@@ -16,10 +16,10 @@ import { Schema } from "effect"
 const CliArgs = Schema.Struct({
   jsonlDir: Schema.mutableKey(Schema.String),
   dbPath: Schema.mutableKey(Schema.String),
-  batchSize: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  batchSize: Schema.mutableKey(Schema.optional(Schema.Number)),
   bindingType: Schema.mutableKey(Schema.String),
-  lifecycleType: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  subagentType: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  lifecycleType: Schema.mutableKey(Schema.optional(Schema.String)),
+  subagentType: Schema.mutableKey(Schema.optional(Schema.String)),
   anyContainerId: Schema.mutableKey(Schema.Boolean)
 })
 type CliArgs = typeof CliArgs.Type

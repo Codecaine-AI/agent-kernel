@@ -7,14 +7,14 @@ import { appendResumeToolResult } from "./branch-based-resume";
 
 // TODO(port:S-STRUCT) BuildSessionManagerOptions stays a TypeScript type: it uses the imported type SessionManager.
 export interface BuildSessionManagerOptions {
-	sessionManager?: SessionManager;
+	sessionManager?: SessionManager | undefined;
 	/** Primary grouping identity — namespaces the Pi session storage path. */
 	containerId?: string;
 	/** Session working directory (SessionManager root). */
-	sessionDir?: string;
-	piSessionsDir?: string;
-	reuseExistingSession?: boolean;
-	resumeFromToolResult?: ResumeToolResultInput;
+	sessionDir?: string | undefined;
+	piSessionsDir?: string | undefined;
+	reuseExistingSession?: boolean | undefined;
+	resumeFromToolResult?: ResumeToolResultInput | undefined;
 }
 
 // TODO(port:A-FN): buildSessionManager: convertible: no await or throw in try, no runner in reach, no returned Promise
@@ -43,7 +43,7 @@ async function openOrCreateSessionManager(
 	const shouldReuse = Boolean(opts.reuseExistingSession || opts.resumeFromToolResult);
 	if (shouldReuse) {
 		const existing = await SessionManager.list(opts.sessionDir, sessionsDir);
-		if (existing.length > 0) return SessionManager.open(existing[0].path, sessionsDir);
+		if (existing.length > 0) return SessionManager.open(existing[0]!.path, sessionsDir);
 	}
 	return SessionManager.create(opts.sessionDir, sessionsDir);
 }

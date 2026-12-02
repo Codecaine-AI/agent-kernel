@@ -43,14 +43,14 @@ type Attributes = Record<string, StepAttributeValue>;
 /** Where a span hangs: its container and, when known, its parent run. */
 export const SpanScope = Schema.Struct({
   containerId: Schema.mutableKey(Schema.String),
-  parentRunId: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  parentRunId: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type SpanScope = typeof SpanScope.Type
 
 /** A step check's verdict, written to step_end.check_result / check_value. */
 export const StepCheckFields = Schema.Struct({
   check_result: Schema.mutableKey(Schema.Literals(["pass", "fail", "abstain"])),
-  check_value: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.Union([Schema.String, Schema.Number, Schema.Boolean]))))
+  check_value: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.Union([Schema.String, Schema.Number, Schema.Boolean]))))
 })
 export type StepCheckFields = typeof StepCheckFields.Type
 
@@ -100,7 +100,7 @@ export function spanEventId(spanId: string, type: string): string {
 /** Container and parent run for a step or gate; rejects before any write (§4.6). */
 export async function resolveSpanScope(
 	ctx: ModelNodeContext,
-	opts: { containerId?: string; parentRunId?: string },
+	opts: { containerId?: string; parentRunId?: string | undefined },
 ): Promise<SpanScope> {
 	const scope = await resolveNodeScope(
 		{

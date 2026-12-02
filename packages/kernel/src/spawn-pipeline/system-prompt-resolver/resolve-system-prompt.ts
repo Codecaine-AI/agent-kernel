@@ -14,13 +14,13 @@ export interface ResolvedAgent {
 	systemPrompt: string;
 	variables: ResolvedVariables;
 	/** Content address of the canonical prompt.json this prompt renders (D72). */
-	promptHash?: string;
+	promptHash?: string | undefined;
 }
 
 // TODO(port:S-STRUCT) ResolveAgentInput stays a TypeScript type: it uses the imported type ParsedAgent.
 export interface ResolveAgentInput {
 	parsed: ParsedAgent;
-	callerVariables?: Record<string, unknown>;
+	callerVariables?: Record<string, unknown> | undefined;
 	runtime: RuntimeState;
 }
 
@@ -36,7 +36,7 @@ function stringifyVars(vars: ResolvedVariables): Record<string, string> {
 
 function substituteBody(text: string, map: Record<string, string>): string {
 	return text.replace(PLACEHOLDER, (full, key) =>
-		key in map ? map[key] : full,
+		key in map ? map[key]! : full,
 	);
 }
 
@@ -46,7 +46,7 @@ function collectUnresolvedPlaceholders(
 ): string[] {
 	const leftovers = new Set<string>();
 	for (const m of text.matchAll(PLACEHOLDER)) {
-		if (!allowedKeys.has(m[1])) leftovers.add(m[1]);
+		if (!allowedKeys.has(m[1]!)) leftovers.add(m[1]!);
 	}
 	return [...leftovers].sort();
 }

@@ -26,7 +26,7 @@ describe("parseKernelTraceLimit", () => {
 
 describe("createKernelTraceReadApi", () => {
 	test("serves container trace through the injected service", async () => {
-		const calls: Array<{ id: string; after?: string | null; limit?: number }> = [];
+		const calls: Array<{ id: string; after?: string | null | undefined; limit?: number | undefined }> = [];
 		const app = createKernelTraceReadApi({
 			async getContainerTrace(containerId, query) {
 				calls.push({ id: containerId, ...query });

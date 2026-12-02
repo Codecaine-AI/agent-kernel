@@ -13,7 +13,7 @@ import { Schema } from "effect"
 export const ProviderFailureClass = Schema.Literals(["auth", "quota_exhausted", "budget_exceeded", "misconfigured", "rate_limited", "overloaded", "transient", "unknown"])
 export type ProviderFailureClass = typeof ProviderFailureClass.Type
 
-export const AgentKernelChunk = Schema.Union([Schema.Struct({ type: Schema.mutableKey(Schema.Literal("agent_message_chunk")), text: Schema.mutableKey(Schema.String) }), Schema.Struct({ type: Schema.mutableKey(Schema.Literal("result")), sessionId: Schema.mutableKey(Schema.optionalKey(Schema.String)), text: Schema.mutableKey(Schema.optionalKey(Schema.String)), structuredOutput: Schema.mutableKey(Schema.optionalKey(Schema.Unknown)), isError: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)), errors: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))), failure: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ class: Schema.mutableKey(ProviderFailureClass), evidence: Schema.mutableKey(Schema.String) }))) }), Schema.Struct({ type: Schema.mutableKey(Schema.Literal("settled")) })])
+export const AgentKernelChunk = Schema.Union([Schema.Struct({ type: Schema.mutableKey(Schema.Literal("agent_message_chunk")), text: Schema.mutableKey(Schema.String) }), Schema.Struct({ type: Schema.mutableKey(Schema.Literal("result")), sessionId: Schema.mutableKey(Schema.optional(Schema.String)), text: Schema.mutableKey(Schema.optional(Schema.String)), structuredOutput: Schema.mutableKey(Schema.optional(Schema.Unknown)), isError: Schema.mutableKey(Schema.optional(Schema.Boolean)), errors: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))), failure: Schema.mutableKey(Schema.optional(Schema.Struct({ class: Schema.mutableKey(ProviderFailureClass), evidence: Schema.mutableKey(Schema.String) }))) }), Schema.Struct({ type: Schema.mutableKey(Schema.Literal("settled")) })])
 export type AgentKernelChunk = typeof AgentKernelChunk.Type
 
 /** An `extract:` node of the fork: one BAML function of the workflow's pack. */
@@ -34,7 +34,7 @@ export const DecideModelNode = Schema.Struct({
   enum: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** A Pi model ref, `typesafe/jev-1.13.0` unless the YAML names another. */
   classifier: Schema.mutableKey(Schema.String),
-  threshold: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ minProbability: Schema.mutableKey(Schema.Number), minMargin: Schema.mutableKey(Schema.Number) })))
+  threshold: Schema.mutableKey(Schema.optional(Schema.Struct({ minProbability: Schema.mutableKey(Schema.Number), minMargin: Schema.mutableKey(Schema.Number) })))
 })
 export type DecideModelNode = typeof DecideModelNode.Type
 
@@ -46,7 +46,7 @@ export type ModelNodeConfig = typeof ModelNodeConfig.Type
 export interface AgentKernelSendQueryOptions {
 	model?: string;
 	abortSignal?: AbortSignal;
-	outputFormat?: { type: "json_schema"; schema: Record<string, unknown> };
+	outputFormat?: { type: "json_schema"; schema: Record<string, unknown> } | undefined;
 	/** `PACK_DIR` names the pack root of the workflow, or is empty outside a pack. */
 	env?: Record<string, string>;
 	assistantConfig?: Record<string, unknown>;
@@ -57,7 +57,7 @@ export interface AgentKernelSendQueryOptions {
 export const AgentKernelCapabilities = Schema.Struct({
   backgroundWork: Schema.mutableKey(Schema.Literals(["reported", "none", "unobserved"])),
   sessionResume: Schema.mutableKey(Schema.Boolean),
-  sessionFork: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
+  sessionFork: Schema.mutableKey(Schema.optional(Schema.Boolean)),
   mcp: Schema.mutableKey(Schema.Boolean),
   hooks: Schema.mutableKey(Schema.Boolean),
   skills: Schema.mutableKey(Schema.Boolean),

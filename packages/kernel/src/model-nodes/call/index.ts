@@ -83,7 +83,7 @@ const ROUTE_FAILURE_INPUT = { omitted: "arguments are not recorded when the rout
 /** call_start's input until the completion records the final one on call_end. */
 const PendingInput = Schema.Struct({
   pending: Schema.mutableKey(Schema.Literal(true)),
-  redacted: Schema.mutableKey(Schema.optionalKey(Schema.Unknown))
+  redacted: Schema.mutableKey(Schema.optional(Schema.Unknown))
 })
 type PendingInput = typeof PendingInput.Type
 

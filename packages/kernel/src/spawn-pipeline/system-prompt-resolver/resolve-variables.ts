@@ -11,9 +11,9 @@ export type AgentVariableErrorCode = typeof AgentVariableErrorCode.Type
 
 export class AgentVariableError extends Error {
 	readonly code: AgentVariableErrorCode;
-	readonly unknown?: string[];
-	readonly placeholders?: string[];
-	readonly missing?: string[];
+	readonly unknown?: string[] | undefined;
+	readonly placeholders?: string[] | undefined;
+	readonly missing?: string[] | undefined;
 
 	constructor(
 		message: string,

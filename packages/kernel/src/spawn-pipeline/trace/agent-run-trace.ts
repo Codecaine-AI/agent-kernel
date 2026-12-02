@@ -20,10 +20,10 @@ export function emitAgentRunStart(
 	ids: RunTraceEventIds,
 	agentName: string,
 	opts?: {
-		parentRunId?: string;
-		phase?: string;
-		parentToolUseId?: string;
-		displayLabel?: string;
+		parentRunId?: string | undefined;
+		phase?: string | undefined;
+		parentToolUseId?: string | undefined;
+		displayLabel?: string | undefined;
 	},
 ): void {
 	traceWriter.submit(
@@ -42,10 +42,10 @@ export function safeEmitAgentRunStart(
 	agentName: string,
 	logger: TraceEmissionLogger,
 	opts?: {
-		parentRunId?: string;
-		phase?: string;
-		parentToolUseId?: string;
-		displayLabel?: string;
+		parentRunId?: string | undefined;
+		phase?: string | undefined;
+		parentToolUseId?: string | undefined;
+		displayLabel?: string | undefined;
 	},
 ): void {
 	try {

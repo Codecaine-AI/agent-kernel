@@ -53,7 +53,7 @@ export type SkippedAnnotationReason = typeof SkippedAnnotationReason.Type
 export const SkippedAnnotation = Schema.Struct({
   annotationId: Schema.mutableKey(Schema.String),
   reason: Schema.mutableKey(SkippedAnnotationReason),
-  detail: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  detail: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type SkippedAnnotation = typeof SkippedAnnotation.Type
 

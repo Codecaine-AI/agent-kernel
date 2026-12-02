@@ -33,7 +33,7 @@ export interface CallKitOptions {
 	transport?: "baml-http" | "pi";
 	manifests?: Partial<Record<"Extract" | "Summarize", CallManifest>>;
 	models?: { aliases?: Record<string, string>; prices?: ModelPriceTable; defaults?: { call?: string } };
-	pi?: FakePiModelsOptions;
+	pi?: FakePiModelsOptions | undefined;
 	logger?: ModelNodeLogger;
 	defaultTimeoutMs?: number;
 }

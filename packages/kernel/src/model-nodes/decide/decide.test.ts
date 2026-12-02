@@ -400,7 +400,7 @@ describe("kernel.decide", () => {
 		const { replayed: _r, latencyMs: _l1, ...fresh } = first;
 		const { replayed: _s, latencyMs: _l2, ...stored } = second;
 		expect(stored).toEqual(fresh);
-		expect(second.answers.justified.verdict).toBe("fail");
+		expect(second.answers.justified!.verdict).toBe("fail");
 		expect(countRows(temp.tempDb.db, "agent_runs")).toBe(1);
 	});
 
@@ -525,7 +525,7 @@ describe("kernel.decide", () => {
 			abstainReason: "engine-error",
 			error: { kind: "aborted", message: "decision request aborted" },
 		});
-		expect(outcome.answers.justified.verdict).toBeUndefined();
+		expect(outcome.answers.justified!.verdict).toBeUndefined();
 		expect((await getAgentRun(temp.tempDb.db, outcome.ids.runId))?.status).toBe("aborted");
 		const events = await getTraceEventsForRun(temp.tempDb.db, outcome.ids.runId);
 		expect((events.find((e) => e.type === "call_end")!.eventData as CallEndData).status).toBe("aborted");
@@ -549,7 +549,7 @@ describe("kernel.decide", () => {
 			abstained: true,
 			error: { kind: "timeout", message: "decision operation deadline exceeded" },
 		});
-		expect(outcome.answers.justified.verdict).toBeUndefined();
+		expect(outcome.answers.justified!.verdict).toBeUndefined();
 		expect((await getAgentRun(temp.tempDb.db, outcome.ids.runId))?.status).toBe("aborted");
 		await expectDoctorOk(temp.tempDb.db);
 	});
@@ -686,7 +686,7 @@ describe("kernel.decide", () => {
 			questions: JUDGE,
 			model: `fake-decide/${credential}`,
 		});
-		expect(outcome.answers.justified.verdict).toBe("pass");
+		expect(outcome.answers.justified!.verdict).toBe("pass");
 		const made = logs.find((line) => line.includes("decision made"));
 		expect(made).toBeDefined();
 		expect(made).toContain("judge-<redacted>");
@@ -779,7 +779,7 @@ describe("kernel.decide", () => {
 			}),
 		);
 		const recovered = await recover("late", { a: 1 }, opts);
-		expect(recovered.answers.justified.verdict).toBe("fail");
+		expect(recovered.answers.justified!.verdict).toBe("fail");
 		expect((await getAgentRun(temp.tempDb.db, stuck!.runId!))?.status).toBe("aborted");
 
 		release();

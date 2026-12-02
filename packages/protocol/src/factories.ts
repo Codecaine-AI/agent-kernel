@@ -82,10 +82,10 @@ export function newSpanId(): string {
  */
 export interface TraceEventIds {
   containerId: string;
-  runId?: string;
+  runId?: string | undefined;
   userId?: string;
   agentId?: string;
-  piSessionUuid?: string;
+  piSessionUuid?: string | undefined;
 }
 
 /** Identity for run lifecycle events, where the run id must be known. */
@@ -95,15 +95,15 @@ export type RunTraceEventIds = TraceEventIds & { runId: string };
 
 interface CreateEventOptions {
   /** Explicit (deterministic) event id; a random uuid when omitted. */
-  eventId?: string;
+  eventId?: string | undefined;
   type: string;
   ids: TraceEventIds;
   eventData: EventData;
   source: TraceSourceValue;
   traceLevel?: number;
-  spanId?: string;
-  parentEventId?: string;
-  timestamp?: string;
+  spanId?: string | undefined;
+  parentEventId?: string | undefined;
+  timestamp?: string | undefined;
 }
 
 function createEvent(opts: CreateEventOptions): TraceEvent {
@@ -186,12 +186,12 @@ export function createAgentRunStartEvent(
   ids: RunTraceEventIds,
   agentName: string,
   opts?: {
-    parentRunId?: string;
+    parentRunId?: string | undefined;
     spanId?: string;
     parentEventId?: string;
-    phase?: string;
-    parentToolUseId?: string;
-    displayLabel?: string;
+    phase?: string | undefined;
+    parentToolUseId?: string | undefined;
+    displayLabel?: string | undefined;
   },
 ): TraceEvent {
   const data: AgentRunStartData = {
@@ -299,8 +299,8 @@ export function createPiAgentEndEvent(
   status: "ok" | "error",
   opts?: {
     errorMessage?: string;
-    inputTokens?: number;
-    outputTokens?: number;
+    inputTokens?: number | undefined;
+    outputTokens?: number | undefined;
     spanId?: string;
     parentEventId?: string;
   },
@@ -325,7 +325,7 @@ export function createPiAgentEndEvent(
 export function createPiTurnStartEvent(
   ids: TraceEventIds,
   opts?: {
-    turnNumber?: number;
+    turnNumber?: number | undefined;
     spanId?: string;
     parentEventId?: string;
     eventId?: string;
@@ -351,8 +351,8 @@ export function createPiTurnStartEvent(
 export function createPiTurnEndEvent(
   ids: TraceEventIds,
   opts?: {
-    turnNumber?: number;
-    stopReason?: string;
+    turnNumber?: number | undefined;
+    stopReason?: string | undefined;
     usage?: TurnUsage;
     /** Model-node turns: blob of the raw provider response. */
     responseBlobHash?: string;
@@ -471,15 +471,15 @@ export function createToolCallStartEvent(
   toolName: string,
   toolUseId: string,
   opts?: {
-    toolInput?: Record<string, unknown>;
-    spanId?: string;
+    toolInput?: Record<string, unknown> | undefined;
+    spanId?: string | undefined;
     parentEventId?: string;
     /** Mark the call as an agent-dispatching spawner tool (D77). */
     toolKind?: "spawner";
     /** The spawner tool's declared agent-name allowlist (D77). */
     spawns?: string[];
     /** Nested calls: the immediate parent tool call id (immediateParentId). */
-    parentToolUseId?: string;
+    parentToolUseId?: string | undefined;
     /** Mark a nested call (made inside a codemode script). */
     nested?: boolean;
     timing?: "live" | "approximate";
@@ -515,9 +515,9 @@ export function createToolCallEndEvent(
   toolName: string,
   toolUseId: string,
   opts?: {
-    toolOutput?: string;
-    durationMs?: number;
-    isError?: boolean;
+    toolOutput?: string | undefined;
+    durationMs?: number | undefined;
+    isError?: boolean | undefined;
     spanId?: string;
     parentEventId?: string;
     /** Mark the call as an agent-dispatching spawner tool (D77). */
@@ -525,7 +525,7 @@ export function createToolCallEndEvent(
     /** The spawner tool's declared agent-name allowlist (D77). */
     spawns?: string[];
     /** Nested calls: the immediate parent tool call id (immediateParentId). */
-    parentToolUseId?: string;
+    parentToolUseId?: string | undefined;
     /** Mark a nested call (made inside a codemode script). */
     nested?: boolean;
     nestedStatus?: "ok" | "error" | "unfinished";
@@ -697,7 +697,7 @@ export function createContainerEndEvent(
 export interface NodeEventOpts {
   eventId?: string;
   spanId?: string;
-  parentEventId?: string;
+  parentEventId?: string | undefined;
   timestamp?: string;
 }
 
@@ -792,7 +792,7 @@ export function createSystemPromptResolvedEvent(
   data: SystemPromptResolvedData,
   opts?: {
     spanId?: string;
-    parentEventId?: string;
+    parentEventId?: string | undefined;
   },
 ): TraceEvent {
   return createEvent({
@@ -811,7 +811,7 @@ export function createContextBuildStartedEvent(
   data: ContextBuildStartedData,
   opts?: {
     spanId?: string;
-    parentEventId?: string;
+    parentEventId?: string | undefined;
   },
 ): TraceEvent {
   return createEvent({
@@ -830,7 +830,7 @@ export function createContextInputResolvedEvent(
   data: ContextInputResolvedData,
   opts?: {
     spanId?: string;
-    parentEventId?: string;
+    parentEventId?: string | undefined;
   },
 ): TraceEvent {
   return createEvent({
@@ -849,7 +849,7 @@ export function createContextBuildCompletedEvent(
   data: ContextBuildCompletedData,
   opts?: {
     spanId?: string;
-    parentEventId?: string;
+    parentEventId?: string | undefined;
   },
 ): TraceEvent {
   return createEvent({

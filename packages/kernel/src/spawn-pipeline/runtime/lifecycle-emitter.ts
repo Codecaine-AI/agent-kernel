@@ -12,13 +12,13 @@ export type { LifecycleEmitter, KernelLoggerLike };
 
 // TODO(port:S-STRUCT) ResolveLifecycleEmitterOptions stays a TypeScript type: it uses the imported type TraceWriterSink.
 export interface ResolveLifecycleEmitterOptions {
-	traceWriter?: TraceWriterSink;
+	traceWriter?: TraceWriterSink | undefined;
 	/**
 	 * Envelope identity for the spawn being traced. When omitted, identity is
 	 * read from the ambient run context (currentTraceIds semantics).
 	 */
 	ids?: TraceEventIds;
-	logger?: KernelLoggerLike;
+	logger?: KernelLoggerLike | undefined;
 }
 
 export function resolveLifecycleEmitter(

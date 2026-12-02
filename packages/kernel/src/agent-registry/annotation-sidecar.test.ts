@@ -125,7 +125,7 @@ describe("addAnnotation", () => {
 		const listed = await listAnnotations(bundleDir, prompt);
 		expect(listed.ok).toBe(true);
 		if (listed.ok) {
-			expect(listed.annotations.annotations[0].id).toBe(result.annotation.id);
+			expect(listed.annotations.annotations[0]!.id).toBe(result.annotation.id);
 			expect(listed.hash).toBe(result.hash);
 			expect(listed.dangling).toEqual([]);
 		}

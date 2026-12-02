@@ -33,7 +33,7 @@ export interface BamlEngineConfig<C extends object> {
 	retryPolicy?: string;
 	/** Default "baml-http". */
 	transport?: "baml-http" | "pi";
-	transportByFunction?: Partial<Record<FnName<C>, "baml-http" | "pi">>;
+	transportByFunction?: Partial<Record<FnName<C>, "baml-http" | "pi">> | undefined;
 }
 
 /**

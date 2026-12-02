@@ -384,7 +384,7 @@ const NestedCallSpec = Schema.Struct({
 	 * Backfill (from the parent toolResult's nestedCalls) stored an approximate
 	 * end at this time before the live end arrived; the live end promotes it.
 	 */
-  approximateEndMs: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+  approximateEndMs: Schema.mutableKey(Schema.optional(Schema.Number))
 })
 type NestedCallSpec = typeof NestedCallSpec.Type
 
@@ -395,7 +395,7 @@ const ToolCallSpec = Schema.Struct({
   output: Schema.mutableKey(Schema.String),
   startMs: Schema.mutableKey(Schema.Number),
   endMs: Schema.mutableKey(Schema.Number),
-  nested: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(NestedCallSpec))))
+  nested: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(NestedCallSpec))))
 })
 type ToolCallSpec = typeof ToolCallSpec.Type
 
@@ -403,7 +403,7 @@ const TurnSpec = Schema.Struct({
   startMs: Schema.mutableKey(Schema.Number),
   endMs: Schema.mutableKey(Schema.Number),
   tools: Schema.mutableKey(Schema.mutable(Schema.Array(ToolCallSpec))),
-  reply: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ ms: Schema.mutableKey(Schema.Number), text: Schema.mutableKey(Schema.String) }))),
+  reply: Schema.mutableKey(Schema.optional(Schema.Struct({ ms: Schema.mutableKey(Schema.Number), text: Schema.mutableKey(Schema.String) }))),
   stopReason: Schema.mutableKey(Schema.Literals(["toolUse", "stop"])),
   usage: Schema.mutableKey(Schema.Struct({ input: Schema.mutableKey(Schema.Number), output: Schema.mutableKey(Schema.Number), cacheRead: Schema.mutableKey(Schema.Number), cost: Schema.mutableKey(Schema.Number) }))
 })
@@ -2226,7 +2226,7 @@ const DEFAULT_ROUTES_PATH = resolve(SCRIPT_DIR, "routes.json");
 const CliOptions = Schema.Struct({
   jsonPath: Schema.mutableKey(Schema.String),
   routesPath: Schema.mutableKey(Schema.String),
-  dbPath: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  dbPath: Schema.mutableKey(Schema.optional(Schema.String)),
   journalMode: Schema.mutableKey(Schema.Literals(["delete", "wal"])),
   check: Schema.mutableKey(Schema.Boolean)
 })

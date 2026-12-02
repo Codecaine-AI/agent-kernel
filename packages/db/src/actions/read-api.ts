@@ -22,9 +22,9 @@ import type {
 import { Schema } from "effect"
 
 export const KernelTraceReadOptions = Schema.Struct({
-  after: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
-  limit: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
-  maxContainers: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+  after: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.String))),
+  limit: Schema.mutableKey(Schema.optional(Schema.Number)),
+  maxContainers: Schema.mutableKey(Schema.optional(Schema.Number))
 })
 export type KernelTraceReadOptions = typeof KernelTraceReadOptions.Type
 
@@ -77,17 +77,17 @@ export interface SessionContainerStatsRow {
 
 export const ListSessionContainersOptions = Schema.Struct({
   /** Scope to one kernel's containers. */
-  kernelId: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  kernelId: Schema.mutableKey(Schema.optional(Schema.String)),
   /**
 	 * Container kind to list. Defaults to "session" when no engine or runId
 	 * filter is given. With one of them, every kind matches.
 	 */
-  kind: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  kind: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The `engine` trace tag. */
-  engine: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  engine: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The `run_id` trace tag (the engine's own run id). */
-  runId: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  limit: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+  runId: Schema.mutableKey(Schema.optional(Schema.String)),
+  limit: Schema.mutableKey(Schema.optional(Schema.Number))
 })
 export type ListSessionContainersOptions = typeof ListSessionContainersOptions.Type
 
@@ -184,7 +184,7 @@ export async function listSessionContainersWithStats(
 export async function listContainerTree(
   db: KernelDatabase,
   rootContainerId: string,
-  opts: { maxContainers?: number } = {},
+  opts: { maxContainers?: number | undefined } = {},
 ): Promise<Container[]> {
   return readContainerTree(db, rootContainerId, opts.maxContainers);
 }

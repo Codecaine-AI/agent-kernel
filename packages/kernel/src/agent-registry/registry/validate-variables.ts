@@ -14,7 +14,7 @@ export function validateVariables(
 	declarations: Record<string, VariableDeclaration>,
 ): ValidationResult {
 	const refs = new Set<string>();
-	for (const m of body.matchAll(VAR_REF)) refs.add(m[1]);
+	for (const m of body.matchAll(VAR_REF)) refs.add(m[1]!);
 
 	const declared = new Set(Object.keys(declarations));
 

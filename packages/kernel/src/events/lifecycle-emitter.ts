@@ -32,7 +32,7 @@ export interface LifecycleEmitterOptions {
 	traceWriter: TraceWriterSink;
 	spawnSpanId: string;
 	parentEventId?: string;
-	logger?: KernelLoggerLike;
+	logger?: KernelLoggerLike | undefined;
 }
 
 export class LifecycleEmitter {
@@ -57,7 +57,7 @@ export class LifecycleEmitter {
 
 	private factoryOpts(): {
 		spanId: string;
-		parentEventId?: string;
+		parentEventId?: string | undefined;
 	} {
 		return {
 			spanId: this.opts.spawnSpanId,

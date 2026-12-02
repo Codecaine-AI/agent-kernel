@@ -382,7 +382,7 @@ export interface BuildRegistryOptions {
 	 */
 	roots: CatalogRootSpec[];
 	/** Named tool bundles referenced by manifest `toolProfiles` (D76/4b). */
-	toolProfiles?: Record<string, string[]>;
+	toolProfiles?: Record<string, string[]> | undefined;
 }
 
 // TODO(port:A-FN): buildRegistry: it uses `loadOne` where the rule cannot yield an Effect, and a runner must not run inside an Effect
@@ -435,12 +435,12 @@ export async function buildRegistry(
 		if (group.length > 1) {
 			const paths = group.map((d) => d.manifestFile).join(", ");
 			errors.push(
-				new RegistryError(group[0].manifestFile, [
+				new RegistryError(group[0]!.manifestFile, [
 					`name collision: '${name}' declared by multiple agent manifests: ${paths}`,
 				]),
 			);
 		} else {
-			defs.set(name, group[0]);
+			defs.set(name, group[0]!);
 		}
 	}
 

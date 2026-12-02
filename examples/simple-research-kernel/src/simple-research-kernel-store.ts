@@ -297,7 +297,7 @@ export class SimpleResearchKernelStore {
 	// TODO(port:A-CALLBACK): startResearchRun: it uses `kernel` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 	async startResearchRun(
 		prompt: string,
-		options: { variant?: string } = {}
+		options: { variant?: string | undefined } = {}
 	): Promise<ResearchRunSummary> {
 		const id = randomUUID();
 		const sessionSlug = `research-${safeSlug(prompt)}-${id.slice(0, 8)}`.slice(0, 90);

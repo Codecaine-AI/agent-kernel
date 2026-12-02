@@ -27,10 +27,10 @@ export {
 } from "./spawner-tool";
 
 export const AgentVariableDeclaration = Schema.Struct({
-  default: Schema.mutableKey(Schema.optionalKey(Schema.Unknown)),
-  description: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  optional: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
-  required: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+  default: Schema.mutableKey(Schema.optional(Schema.Unknown)),
+  description: Schema.mutableKey(Schema.optional(Schema.String)),
+  optional: Schema.mutableKey(Schema.optional(Schema.Boolean)),
+  required: Schema.mutableKey(Schema.optional(Schema.Boolean))
 })
 export type AgentVariableDeclaration = typeof AgentVariableDeclaration.Type
 
@@ -54,11 +54,11 @@ export type AgentPrivateTools<TRuntime = unknown> = (
 ) => void | Promise<void>;
 
 export const AgentVariantDefinition = Schema.Struct({
-  model: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  thinking: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  maxTurns: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
-  runInBackground: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
-  displayLabel: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  model: Schema.mutableKey(Schema.optional(Schema.String)),
+  thinking: Schema.mutableKey(Schema.optional(Schema.String)),
+  maxTurns: Schema.mutableKey(Schema.optional(Schema.Number)),
+  runInBackground: Schema.mutableKey(Schema.optional(Schema.Boolean)),
+  displayLabel: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type AgentVariantDefinition = typeof AgentVariantDefinition.Type
 

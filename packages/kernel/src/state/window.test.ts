@@ -178,7 +178,7 @@ describe("window — pair-safe turn-boundary cuts", () => {
 			for (let maxTurns = 1; maxTurns <= 6; maxTurns += 1) {
 				const policy = resolveWindowPolicy({ strategy: "turns", maxTurns });
 				const first = selectFirstKeptTurn(messages, turns, policy);
-				expect(starts.has(turns[first].start)).toBe(true);
+				expect(starts.has(turns[first]!.start)).toBe(true);
 			}
 		}
 	});
@@ -313,10 +313,10 @@ describe("window — image stubbing", () => {
 		];
 		const { messages: stubbed, stubbed: count } = stubOldImages(messages, 1);
 		expect(count).toBe(2);
-		expect(countImages(stubbed[0])).toBe(0);
-		expect(countImages(stubbed[1])).toBe(0);
+		expect(countImages(stubbed[0]!)).toBe(0);
+		expect(countImages(stubbed[1]!)).toBe(0);
 		// The newest image survives untouched, by reference.
-		expect(countImages(stubbed[2])).toBe(1);
+		expect(countImages(stubbed[2]!)).toBe(1);
 		expect(stubbed[2]).toBe(messages[2]);
 
 		const firstBlocks = (stubbed[0] as unknown as { content: any[] }).content;
@@ -328,7 +328,7 @@ describe("window — image stubbing", () => {
 		// carried: window — image stubbing > maxImages 0 stubs everything
 		const zeroCap = stubOldImages([toolResult("a", { image: true })], 0);
 		expect(zeroCap.stubbed).toBe(1);
-		expect(countImages(zeroCap.messages[0])).toBe(0);
+		expect(countImages(zeroCap.messages[0]!)).toBe(0);
 	});
 
 	test("a null cap keeps every image and returns the input array", () => {

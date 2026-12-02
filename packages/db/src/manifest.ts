@@ -18,18 +18,18 @@ const KernelManifestBase = Schema.Struct({
   /** Directory Pi writes its durable JSONL transcripts into. */
   piSessionsDir: Schema.mutableKey(Schema.String),
   /** Base URL of a viewer serving this kernel, when one is running. */
-  viewerBaseUrl: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  viewerBaseUrl: Schema.mutableKey(Schema.optional(Schema.String))
 })
 type KernelManifestBase = typeof KernelManifestBase.Type
 
 /** Legacy manifest shape, retained for backward-compatible reads. */
 export const KernelManifestV1 = Schema.Struct({
   ...KernelManifestBase.fields,
-  manifestVersion: Schema.mutableKey(Schema.optionalKey(Schema.Literal(1))),
-  kernelRoot: Schema.mutableKey(Schema.optionalKey(Schema.Undefined)),
-  dbPath: Schema.mutableKey(Schema.optionalKey(Schema.Undefined)),
-  catalogRoots: Schema.mutableKey(Schema.optionalKey(Schema.Undefined)),
-  readApiBaseUrl: Schema.mutableKey(Schema.optionalKey(Schema.Undefined))
+  manifestVersion: Schema.mutableKey(Schema.optional(Schema.Literal(1))),
+  kernelRoot: Schema.mutableKey(Schema.optional(Schema.Undefined)),
+  dbPath: Schema.mutableKey(Schema.optional(Schema.Undefined)),
+  catalogRoots: Schema.mutableKey(Schema.optional(Schema.Undefined)),
+  readApiBaseUrl: Schema.mutableKey(Schema.optional(Schema.Undefined))
 })
 export type KernelManifestV1 = typeof KernelManifestV1.Type
 
@@ -44,7 +44,7 @@ export const KernelManifest = Schema.Struct({
   /** Absolute paths to the agent-catalog roots exposed by this kernel. */
   catalogRoots: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Base URL of the harness read/catalog API, when one is running. */
-  readApiBaseUrl: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  readApiBaseUrl: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type KernelManifest = typeof KernelManifest.Type
 

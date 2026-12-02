@@ -33,19 +33,19 @@ export type RunContext = {
 	trigger: RunTrigger;
 	agentName: string;
 	traceWriter: TraceWriterSink;
-	parentRunId?: string;
+	parentRunId?: string | undefined;
 	/** Session working directory for pipeline file layout (Pi session storage root). */
-	sessionDir?: string;
-	piSessionsDir?: string;
+	sessionDir?: string | undefined;
+	piSessionsDir?: string | undefined;
 	workingDir?: string;
 	stateManager?: RunStateManagerLike | null;
-	piSessionUuid?: string;
+	piSessionUuid?: string | undefined;
 	/** Optional actor correlation stamped onto envelope identity. */
-	userId?: string;
+	userId?: string | undefined;
 	agentId?: string;
-	phase?: string;
+	phase?: string | undefined;
 	/** Trace tags that every model request of this run sends as `X-Trace-*` headers. */
-	traceTags?: TraceTags;
+	traceTags?: TraceTags | undefined;
 };
 
 export const runContextStore = new AsyncLocalStorage<RunContext>();

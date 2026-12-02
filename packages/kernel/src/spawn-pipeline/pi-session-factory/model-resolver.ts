@@ -2,7 +2,7 @@ import { Schema } from "effect"
 
 export const ModelEntryLike = Schema.Struct({
   id: Schema.mutableKey(Schema.String),
-  name: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  name: Schema.mutableKey(Schema.optional(Schema.String)),
   provider: Schema.mutableKey(Schema.String)
 })
 export type ModelEntryLike = typeof ModelEntryLike.Type
