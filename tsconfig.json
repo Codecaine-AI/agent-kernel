@@ -28,5 +28,16 @@
       "react-dom/*": ["./node_modules/@types/react-dom/*"]
     }
   },
-  "exclude": ["node_modules", "dist"]
+  "exclude": ["node_modules", "dist"],
+  // The gate project: the batch 1.8 Effect half (root scripts, db, kernel and the
+  // example's server side). Each package keeps its own tsconfig and include.
+  "include": [
+    "scripts",
+    "packages/db/src",
+    "packages/kernel/src",
+    "examples/simple-research-kernel/src/server.ts",
+    "examples/simple-research-kernel/src/simple-research-kernel-store.ts",
+    "examples/simple-research-kernel/src/agent-catalog",
+    "examples/simple-research-kernel/scripts"
+  ]
 }

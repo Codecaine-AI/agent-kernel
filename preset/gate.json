@@ -1,0 +1,37 @@
+{
+  "lane": "effect",
+  "exclude": [
+    "packages/tui",
+    "packages/protocol",
+    "packages/core-harness",
+    "catalog",
+    "spikes",
+    ".archon",
+    "examples/simple-research-kernel/src/_components",
+    "examples/simple-research-kernel/src/shared",
+    "examples/simple-research-kernel/src/App.tsx",
+    "examples/simple-research-kernel/src/main.tsx",
+    "examples/simple-research-kernel/src/run-artifacts.test.tsx",
+    "examples/simple-research-kernel/src/trace-url.ts",
+    "examples/simple-research-kernel/src/useWorkspaceRoute.ts",
+    "examples/simple-research-kernel/src/workspace-paths.ts",
+    "examples/simple-research-kernel/vite.config.ts"
+  ],
+  "reason": {
+    "packages/tui": "The terminal UI package is not a unit of batch 1.8. batches.json lists only the root, packages/db, packages/kernel and examples/simple-research-kernel for this repo.",
+    "packages/protocol": "The protocol package is not a unit of batch 1.8. It holds shared types that trace-viewer and observatory import as source, and it is not ported in this batch.",
+    "packages/core-harness": "The core harness package is not a unit of batch 1.8.",
+    "catalog": "The agent catalog holds agent bundle data and prompts, not a unit of batch 1.8.",
+    "spikes": "Throwaway spikes, not ported.",
+    ".archon": "Archon workflow config, not product code and not a unit of batch 1.8.",
+    "examples/simple-research-kernel/src/_components": "React UI of the simple-research-kernel example. It stays on React through the kernel's Promise facades until its UI batch (4.3).",
+    "examples/simple-research-kernel/src/shared": "React UI of the simple-research-kernel example. It stays on React through the kernel's Promise facades until its UI batch (4.3).",
+    "examples/simple-research-kernel/src/App.tsx": "React UI of the simple-research-kernel example. It stays on React through the kernel's Promise facades until its UI batch (4.3).",
+    "examples/simple-research-kernel/src/main.tsx": "React UI of the simple-research-kernel example. It stays on React through the kernel's Promise facades until its UI batch (4.3).",
+    "examples/simple-research-kernel/src/run-artifacts.test.tsx": "React UI of the simple-research-kernel example. It stays on React through the kernel's Promise facades until its UI batch (4.3).",
+    "examples/simple-research-kernel/src/trace-url.ts": "React UI of the simple-research-kernel example. It stays on React through the kernel's Promise facades until its UI batch (4.3).",
+    "examples/simple-research-kernel/src/useWorkspaceRoute.ts": "React UI of the simple-research-kernel example. It stays on React through the kernel's Promise facades until its UI batch (4.3).",
+    "examples/simple-research-kernel/src/workspace-paths.ts": "React UI of the simple-research-kernel example. It stays on React through the kernel's Promise facades until its UI batch (4.3).",
+    "examples/simple-research-kernel/vite.config.ts": "React UI of the simple-research-kernel example. It stays on React through the kernel's Promise facades until its UI batch (4.3)."
+  }
+}
