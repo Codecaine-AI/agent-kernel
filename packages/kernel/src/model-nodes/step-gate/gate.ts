@@ -55,9 +55,7 @@ import {
 	type StepSettled,
 } from "./step";
 
-// TODO(port:S-ALIAS) StepCheck stays a TypeScript type: it uses the generic type `Extract<GateCheckSpec, { kind: "step" }>`.
 type StepCheck = Extract<GateCheckSpec, { kind: "step" }>;
-// TODO(port:S-ALIAS) DecideCheck stays a TypeScript type: it uses the generic type `Extract<GateCheckSpec, { kind: "decide" }>`.
 type DecideCheck = Extract<GateCheckSpec, { kind: "decide" }>;
 
 export function createGate(ctx: ModelNodeContext): KernelGateFn {
@@ -208,11 +206,9 @@ function decideCheckIssues(ctx: ModelNodeContext, check: DecideCheck): string[] 
 
 // ── the check loop ────────────────────────────────────────────────────────────
 
-// TODO(port:S-STRUCT) CheckOutcome stays a TypeScript type: it intersects `GateCheckResult`, which is not a struct of this file.
 /** One check's result, plus the step span it ran in (gate_end only). */
 type CheckOutcome = GateCheckResult & { stepSpanId?: string };
 
-// TODO(port:S-STRUCT) CheckRun stays a TypeScript type: it uses CheckOutcome, which stays a TypeScript type.
 interface CheckRun {
 	outcomes: CheckOutcome[];
 	aborted: boolean;
@@ -220,7 +216,6 @@ interface CheckRun {
 	rejection?: { error: unknown };
 }
 
-// TODO(port:S-STRUCT) CheckLoopOptions stays a TypeScript type: it uses the imported type SpanScope.
 interface CheckLoopOptions {
 	scope: SpanScope;
 	gate: { spanId: string; startEventId: string };

@@ -44,7 +44,6 @@ function normalizePrefix(prefix: string): string {
 	return prefix.startsWith("/") ? prefix : `/${prefix}`;
 }
 
-// TODO(port:S-ALIAS) MutationResult stays a TypeScript type: it uses the imported type KernelCatalogAnnotationWriteResult.
 type MutationResult =
 	| KernelCatalogAnnotationWriteResult
 	| KernelCatalogAnnotationRemoveResult

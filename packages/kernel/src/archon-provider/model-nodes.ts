@@ -6,10 +6,10 @@
  * - extract: one `kernel.call` of a BAML function of the workflow's pack, on
  *   the pack kernel, checked against the node's `output_format`. A parse
  *   failure or a result that misses the schema sends one more call, up to
- *   `retries`. The last failure throws, so the node fails.
+ *   `retries`. The last failure fails the node.
  * - decide: one `kernel.decide` on the base kernel with one choice question.
  *   A low-confidence abstain answers `other`. An engine error, a refusal or a
- *   malformed answer throws, so the node fails.
+ *   malformed answer fails the node.
  */
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -21,6 +21,12 @@ import type { KernelInstance } from "../index";
 import { bamlEngine, type BamlRuntimeLike } from "../model-nodes/baml-engine";
 import { KernelCallError, type CallEngine, type ChoiceQuestion, type KernelCallFn } from "../model-nodes/types";
 import type { DecideModelNode, DecideResult, ExtractModelNode, ModelNodeConfig } from "./contract";
+import { Data, Effect } from "effect";
+
+import { ForeignFailure, fromPromise, runPromise, runSync } from "../lib/run";
+
+/** A model node whose config is not an extract or decide config, or whose run failed. */
+export class ModelNodeError extends Data.TaggedError("ModelNodeError")<{ readonly message: string }> {}
 
 export type { DecideModelNode, DecideResult, ExtractModelNode, ModelNodeConfig } from "./contract";
 
@@ -52,11 +58,11 @@ export function matchOutputFormat(
 }
 
 /** `nodeConfig.model_node`, checked at the provider boundary. Undefined when the node is not a model node. */
-export function parseModelNode(raw: unknown): ModelNodeConfig | undefined {
-	if (raw === undefined || raw === null) return undefined;
+export const decodeModelNode = (raw: unknown): Effect.Effect<ModelNodeConfig | undefined, ModelNodeError> => {
+	if (raw === undefined || raw === null) return Effect.succeed(undefined);
 	const node = raw as Partial<ExtractModelNode> & Partial<DecideModelNode>;
 	if (node.kind === "extract" && typeof node.function === "string" && typeof node.tier === "string" && Number.isInteger(node.retries)) {
-		return node as ExtractModelNode;
+		return Effect.succeed(node as ExtractModelNode);
 	}
 	if (
 		node.kind === "decide" &&
@@ -65,9 +71,16 @@ export function parseModelNode(raw: unknown): ModelNodeConfig | undefined {
 		node.enum.every((value) => typeof value === "string") &&
 		typeof node.classifier === "string"
 	) {
-		return node as DecideModelNode;
+		return Effect.succeed(node as DecideModelNode);
 	}
-	throw new Error(`nodeConfig.model_node is not an extract or decide config: ${JSON.stringify(raw)}`);
+	return Effect.fail(
+		new ModelNodeError({ message: `nodeConfig.model_node is not an extract or decide config: ${JSON.stringify(raw)}` }),
+	);
+};
+
+/** `nodeConfig.model_node`, checked at the provider boundary. Throws ModelNodeError for a bad config. */
+export function parseModelNode(raw: unknown): ModelNodeConfig | undefined {
+	return runSync(decodeModelNode(raw));
 }
 
 /** A pack's generated BAML client, known at run time by function name only. */
@@ -90,7 +103,6 @@ export async function loadPackCallEngine(packDir: string): Promise<CallEngine<Pa
 	return bamlEngine({ client: b, baml, sources: getBamlFiles(), manifests: {} });
 }
 
-// TODO(port:S-STRUCT) ModelNodeScope stays a TypeScript type: it uses the imported type TraceTags.
 export interface ModelNodeScope {
 	/** The `archon-node` container of the attempt. */
 	containerId: string;
@@ -100,50 +112,62 @@ export interface ModelNodeScope {
 	signal?: AbortSignal;
 }
 
-// TODO(port:A-FN): runExtract: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
- * Runs one extract node on the pack kernel. Returns the typed object that
- * passed `schema`, or throws after the last of `1 + retries` calls fails
- * with a parse failure or a schema miss. Any other call failure throws at once.
+ * Runs one extract node on the pack kernel. Gives the typed object that
+ * passed `schema`, or fails with ModelNodeError after the last of
+ * `1 + retries` calls fails with a parse failure or a schema miss. Any other
+ * call failure fails at once.
  */
-export async function runExtract(
+export const extractNode = Effect.fn("extractNode")(function* (
 	kernel: KernelInstance,
 	node: ExtractModelNode,
 	schema: Record<string, unknown>,
 	scope: ModelNodeScope,
-): Promise<Record<string, unknown>> {
+): Effect.fn.Return<Record<string, unknown>, ModelNodeError | ForeignFailure> {
 	// The pack kernel's call engine comes from the pack at run time, so its client type is PackCalls.
 	const call = kernel.call as KernelCallFn<PackCalls>;
 	let lastFailure = "";
 	for (let attempt = 0; attempt <= node.retries; attempt++) {
-		let value: unknown;
-		try {
-			value = await call(node.function as keyof PackCalls, [scope.prompt], {
+		const value = yield* fromPromise("kernel.call", () =>
+			call(node.function as keyof PackCalls, [scope.prompt], {
 				model: node.tier,
 				containerId: scope.containerId,
 				traceTags: scope.traceTags,
 				...(scope.traceTags.node_path !== undefined && { displayLabel: scope.traceTags.node_path }),
 				...(scope.signal !== undefined && { signal: scope.signal }),
-			});
-		} catch (error) {
-			if (!(error instanceof KernelCallError) || error.failure.kind !== "parse") throw error;
+			}),
+		).pipe(
+			Effect.result,
+		);
+		if (value._tag === "Failure") {
+			const error = value.failure.cause;
+			if (!(error instanceof KernelCallError) || error.failure.kind !== "parse") return yield* value.failure;
 			lastFailure = error.message;
 			continue;
 		}
-		const structured = matchOutputFormat(value, schema);
+		const structured = matchOutputFormat(value.success, schema);
 		if (structured !== undefined) return structured;
 		lastFailure = `${node.function} returned a result that does not match output_format`;
 	}
-	throw new Error(`extract failed after ${node.retries + 1} calls: ${lastFailure}`);
+	return yield* new ModelNodeError({ message: `extract failed after ${node.retries + 1} calls: ${lastFailure}` });
+});
+
+/** The Promise API of extractNode. */
+export function runExtract(
+	kernel: KernelInstance,
+	node: ExtractModelNode,
+	schema: Record<string, unknown>,
+	scope: ModelNodeScope,
+): Promise<Record<string, unknown>> {
+	return runPromise(extractNode(kernel, node, schema, scope));
 }
 
-// TODO(port:A-FN): runDecide: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** Runs one decide node on the base kernel and maps its outcome to the decide result. */
-export async function runDecide(
+export const decideNode = Effect.fn("decideNode")(function* (
 	kernel: KernelInstance,
 	node: DecideModelNode,
 	scope: ModelNodeScope,
-): Promise<DecideResult> {
+): Effect.fn.Return<DecideResult, ModelNodeError | ForeignFailure> {
 	const question: ChoiceQuestion = {
 		type: "choice",
 		instructions: node.question,
@@ -154,18 +178,20 @@ export async function runDecide(
 			minMargin: node.threshold.minMargin,
 		}),
 	};
-	const outcome = await kernel.decide(scope.traceTags.node_path ?? "decide", scope.prompt, {
-		model: node.classifier,
-		questions: { [DECIDE_QUESTION_ID]: question },
-		containerId: scope.containerId,
-		traceTags: scope.traceTags,
-		...(scope.signal !== undefined && { signal: scope.signal }),
-	});
+	const outcome = yield* fromPromise("kernel.decide", () =>
+		kernel.decide(scope.traceTags.node_path ?? "decide", scope.prompt, {
+			model: node.classifier,
+			questions: { [DECIDE_QUESTION_ID]: question },
+			containerId: scope.containerId,
+			traceTags: scope.traceTags,
+			...(scope.signal !== undefined && { signal: scope.signal }),
+		}),
+	);
 	// A low-confidence abstain and a refusal are answers. An engine error or a malformed answer fails the node.
 	const refused = outcome.abstained && outcome.abstainReason === "refusal";
 	if (!refused && (outcome.error !== undefined || (outcome.abstained && outcome.abstainReason !== "low-confidence"))) {
 		const detail = outcome.error !== undefined ? `${outcome.error.kind}: ${outcome.error.message}` : outcome.abstainReason;
-		throw new Error(`decide failed on ${outcome.model || node.classifier}: ${detail}`);
+		return yield* new ModelNodeError({ message: `decide failed on ${outcome.model || node.classifier}: ${detail}` });
 	}
 	const distribution = outcome.answers[DECIDE_QUESTION_ID]?.distribution ?? {};
 	// `chosen` is "abstain" when the kernel abstained, and also when a label named "abstain" won.
@@ -176,6 +202,11 @@ export async function runDecide(
 		probability: distribution[choice] ?? 0,
 		abstained: outcome.abstained,
 	};
+});
+
+/** The Promise API of decideNode. */
+export function runDecide(kernel: KernelInstance, node: DecideModelNode, scope: ModelNodeScope): Promise<DecideResult> {
+	return runPromise(decideNode(kernel, node, scope));
 }
 
 /** "top 0.88, margin 0.71": the top probability and its lead over the runner-up. */

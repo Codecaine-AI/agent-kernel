@@ -11,7 +11,6 @@ import type { ContextImage } from "../context";
 import { kernelContextMessage, type KernelMessageBlock } from "./kernel-messages";
 import type { AgentMessage } from "./types";
 
-// TODO(port:S-STRUCT) ContextEntry stays a TypeScript type: it uses the imported type ContextImage.
 export interface ContextEntry {
 	/** Stable identity — re-adding the same id replaces the entry in place. */
 	id: string;
@@ -37,7 +36,6 @@ export interface ContextSet {
 	render(): AgentMessage | null;
 }
 
-// TODO(port:S-STRUCT) Slot stays a TypeScript type: it uses ContextEntry, which stays a TypeScript type.
 interface Slot {
 	entry: ContextEntry;
 	inserted: number;

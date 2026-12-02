@@ -37,7 +37,6 @@ export type AgentVariableDeclaration = typeof AgentVariableDeclaration.Type
 export const AgentExtensionsConfig = Schema.Union([Schema.Literal(true), Schema.mutable(Schema.Array(Schema.String)), Schema.Literal(false)])
 export type AgentExtensionsConfig = typeof AgentExtensionsConfig.Type
 
-// TODO(port:S-STRUCT) AgentStateConfig stays a TypeScript type: it uses the imported type WindowPolicy.
 /**
  * Optional `state` block in agent.json. Declaring a window policy activates
  * the state extension even for an agent with no `state.ts` sidecar — that is
@@ -78,7 +77,6 @@ export type AgentVariantDefinition = typeof AgentVariantDefinition.Type
 export const AgentHost = Schema.Literals(["app", "any"])
 export type AgentHost = typeof AgentHost.Type
 
-// TODO(port:S-STRUCT) AgentManifest stays a TypeScript type: it uses AgentStateConfig, which stays a TypeScript type.
 export interface AgentManifest {
 	$schema?: string;
 	name: string;
@@ -102,7 +100,6 @@ export interface AgentManifest {
 	state?: AgentStateConfig;
 }
 
-// TODO(port:S-STRUCT) NormalizedAgentManifest stays a TypeScript type: it intersects `AgentManifest`, which is not a struct of this file.
 export type NormalizedAgentManifest = AgentManifest & {
 	host: AgentHost;
 	coreTools: string[];

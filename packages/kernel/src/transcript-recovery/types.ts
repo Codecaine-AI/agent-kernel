@@ -149,7 +149,6 @@ export const MapperSubagentLinkMetadata = Schema.Struct({
 })
 export type MapperSubagentLinkMetadata = typeof MapperSubagentLinkMetadata.Type
 
-// TODO(port:S-STRUCT) MapperResult stays a TypeScript type: it uses the imported type TraceEvent.
 export interface MapperResult {
   traceEvents: TraceEvent[];
   /** Non-fatal diagnostics raised while mapping (e.g. missing turn usage). */

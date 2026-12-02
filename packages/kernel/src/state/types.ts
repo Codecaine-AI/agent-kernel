@@ -106,7 +106,6 @@ type DistributiveOmit<T, K extends keyof any> = T extends unknown
 	? Omit<T, K>
 	: never;
 
-// TODO(port:S-ALIAS) SessionEventInput stays a TypeScript type: it uses the generic type `DistributiveOmit< SessionEvent, "seq" | "timestamp" >`.
 /**
  * An event before the kernel stamps `seq` and `timestamp` on it — what the
  * derivation helpers produce.
@@ -161,7 +160,6 @@ export type ResolvedWindowPolicy = typeof ResolvedWindowPolicy.Type
 
 // ─── The contract ──────────────────────────────────────────────────────────
 
-// TODO(port:S-STRUCT) RenderContext stays a TypeScript type: it uses AgentMessage, which stays a TypeScript type.
 /** Per-request information handed to `render`. */
 export interface RenderContext {
 	agentName: string;
@@ -177,7 +175,6 @@ export interface RenderContext {
 	window: ResolvedWindowPolicy;
 }
 
-// TODO(port:S-STRUCT) RenderResult stays a TypeScript type: it uses AgentMessage, which stays a TypeScript type.
 /**
  * What `render` may return when it wants the kernel to tag section boundaries:
  * the leading `stateMessageCount` messages are section ③'s state block(s), the
@@ -189,7 +186,6 @@ export interface RenderResult {
 	stateMessageCount?: number;
 }
 
-// TODO(port:S-ALIAS) RenderOutput stays a TypeScript type: it uses AgentMessage, which stays a TypeScript type.
 /** A bare array is the plain form — every message counts as tail. */
 export type RenderOutput = AgentMessage[] | RenderResult;
 
@@ -236,7 +232,6 @@ export const RequestSection = Schema.Struct({
 })
 export type RequestSection = typeof RequestSection.Type
 
-// TODO(port:S-STRUCT) BuiltRequest stays a TypeScript type: it uses AgentMessage, which stays a TypeScript type.
 export interface BuiltRequest {
 	messages: AgentMessage[];
 	sections: RequestSection[];

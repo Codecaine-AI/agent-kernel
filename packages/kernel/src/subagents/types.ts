@@ -23,7 +23,6 @@ export interface KernelExtensionContext {
 export const SubagentType = Schema.String
 export type SubagentType = typeof SubagentType.Type
 
-// TODO(port:S-STRUCT) AgentRecord stays a TypeScript type: it uses KernelAgentSession, which stays a TypeScript type.
 export interface AgentRecord {
 	id: string;
 	type: SubagentType;
@@ -76,7 +75,6 @@ export interface SpawnOptions {
 	onTurnEnd?: (turnCount: number) => void;
 }
 
-// TODO(port:S-STRUCT) NotificationDetails stays a TypeScript type: it refers to itself, and a recursive Schema needs Schema.suspend.
 export interface NotificationDetails {
 	id: string;
 	description: string;

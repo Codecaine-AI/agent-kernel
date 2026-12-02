@@ -57,14 +57,12 @@ export const SkippedAnnotation = Schema.Struct({
 })
 export type SkippedAnnotation = typeof SkippedAnnotation.Type
 
-// TODO(port:S-STRUCT) PromptEditRequestsFromAnnotations stays a TypeScript type: it uses the imported type PromptEditRequestInput.
 export interface PromptEditRequestsFromAnnotations {
 	/** In annotation (sidecar) order — creation order, hence R1, R2, … */
 	requests: PromptEditRequestInput[];
 	skipped: SkippedAnnotation[];
 }
 
-// TODO(port:S-STRUCT) PromptEditRequestsFromAnnotationsOptions stays a TypeScript type: it uses the imported type DanglingTarget.
 export interface PromptEditRequestsFromAnnotationsOptions {
 	/**
 	 * The sidecar's advisory dangling report (listAnnotations). An open

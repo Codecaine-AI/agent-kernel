@@ -39,7 +39,6 @@ const DEFAULT_RESEARCH_MODEL = "codex-lb/gpt-5.5";
 /** Manifest model alias — resolved to the live model via kernel config. */
 const RESEARCH_MODEL_ALIAS = "research-default";
 
-// TODO(port:S-STRUCT) ResearchHarnessInfo stays a TypeScript type: it uses ResearchAgentSummary, which stays a TypeScript type.
 type ResearchHarnessInfo = {
 	kernelId: string;
 	concurrency: { maxBackgroundAgents: number };
@@ -60,7 +59,6 @@ type ResearchHarnessInfo = {
 	latestReport: string;
 };
 
-// TODO(port:S-STRUCT) ResearchAgentSummary stays a TypeScript type: it uses the imported type PromptDocument.
 type ResearchAgentSummary = {
 	name: string;
 	description: string;
@@ -109,14 +107,12 @@ const ArtifactSnapshot = Schema.Struct({
 })
 type ArtifactSnapshot = typeof ArtifactSnapshot.Type
 
-// TODO(port:S-STRUCT) WorkingMemoryLoaderDeclaration stays a TypeScript type: it intersects `LoaderDeclaration`, which is not a struct of this file.
 type WorkingMemoryLoaderDeclaration = LoaderDeclaration & {
 	kind: "working-memory";
 	path?: string;
 	scope?: string;
 };
 
-// TODO(port:S-STRUCT) ResearchStoreOptions stays a TypeScript type: it uses the imported type KernelDatabase.
 type ResearchStoreOptions = {
 	db: KernelDatabase;
 	piSessionsDir?: string;

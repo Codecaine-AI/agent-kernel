@@ -42,7 +42,6 @@ export type DecideModelNode = typeof DecideModelNode.Type
 export const ModelNodeConfig = Schema.Union([ExtractModelNode, DecideModelNode])
 export type ModelNodeConfig = typeof ModelNodeConfig.Type
 
-// TODO(port:S-STRUCT) AgentKernelSendQueryOptions stays a TypeScript type: it uses the type AbortSignal, which has no Schema here.
 export interface AgentKernelSendQueryOptions {
 	model?: string;
 	abortSignal?: AbortSignal;

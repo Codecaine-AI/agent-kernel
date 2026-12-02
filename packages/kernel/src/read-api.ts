@@ -21,7 +21,6 @@ export const KernelTraceReadQuery = Schema.Struct({
 })
 export type KernelTraceReadQuery = typeof KernelTraceReadQuery.Type
 
-// TODO(port:S-STRUCT) KernelTraceBlobPayload stays a TypeScript type: it uses the type Uint8Array, which has no Schema here.
 /**
  * Blob bytes + serving metadata for the content-addressed blob route. `data`
  * may be a Node Buffer (what the db hands back) or any Uint8Array.

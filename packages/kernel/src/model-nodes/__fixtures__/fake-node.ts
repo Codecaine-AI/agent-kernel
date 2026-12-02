@@ -18,6 +18,7 @@ import {
 import { jsonBlob } from "../blobs";
 import type { NodeExecution, NodeRunHandle, NodeRunSpec } from "../node-run";
 import type { ResolvedNodeScope } from "../scope";
+import { invariant } from "../../lib/invariant";
 
 export const FAKE_MODEL = "fake/fake-model";
 
@@ -72,7 +73,7 @@ export function fakeNodeSpec(opts: FakeNodeOptions): NodeRunSpec<FakeNodeOutcome
 			const callEnd = events.find((e) => e.type === "call_end");
 			const hash = (callEnd?.eventData as Partial<CallEndData> | undefined)?.output_blob_hash;
 			const blob = hash ? await getTraceBlob(db, hash) : undefined;
-			if (!blob) throw new Error(`replay: run ${ids.runId} has no output blob`);
+			invariant(blob, `replay: run ${ids.runId} has no output blob`);
 			const stored = JSON.parse(Buffer.from(blob.data).toString("utf8")) as { answer: string };
 			return { answer: stored.answer, runId: ids.runId };
 		},

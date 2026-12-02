@@ -62,7 +62,6 @@ export type SpawnAgentAdapter = (
 	options: AgentSpawnOptions,
 ) => Promise<AgentSpawnResult>;
 
-// TODO(port:S-STRUCT) AgentManagerDeps stays a TypeScript type: it uses SpawnAgentAdapter, which stays a TypeScript type.
 export interface AgentManagerDeps {
 	spawnAgent: SpawnAgentAdapter;
 	subagentLinkCustomType?: string;
@@ -70,7 +69,6 @@ export interface AgentManagerDeps {
 	traceWriter?: TraceWriterSink;
 }
 
-// TODO(port:S-STRUCT) SpawnArgs stays a TypeScript type: it uses the imported type KernelExtensionAPI.
 interface SpawnArgs {
 	pi: KernelExtensionAPI;
 	ctx: KernelExtensionContext;

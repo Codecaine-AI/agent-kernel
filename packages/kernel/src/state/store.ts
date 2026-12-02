@@ -42,7 +42,6 @@ export function stateFilePath(
 	);
 }
 
-// TODO(port:S-STRUCT) FileStateSinkOptions stays a TypeScript type: it uses the imported type StateLoggerLike.
 export interface FileStateSinkOptions {
 	/** Filesystem root the `.agent-kernel/state` tree hangs off. */
 	root: string;

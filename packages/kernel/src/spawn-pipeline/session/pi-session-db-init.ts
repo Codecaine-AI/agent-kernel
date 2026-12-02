@@ -6,7 +6,6 @@ import {
 } from "@codecaine-ai/agent-kernel-db";
 import { Schema } from "effect"
 
-// TODO(port:S-STRUCT) SetupPiSessionAndRunArgs stays a TypeScript type: it uses the imported type RunTrigger.
 export interface SetupPiSessionAndRunArgs {
 	piSessionUuid: string;
 	/** Primary grouping identity — required on both the session and run rows. */

@@ -20,7 +20,6 @@ export interface KernelLoggerLike {
 	info(message: string, data?: Record<string, unknown>): void;
 }
 
-// TODO(port:S-STRUCT) LifecycleEmitterOptions stays a TypeScript type: it uses the imported type TraceEventIds.
 export interface LifecycleEmitterOptions {
 	/**
 	 * Envelope identity for every event this emitter submits. Built in one

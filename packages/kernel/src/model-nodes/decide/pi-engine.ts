@@ -42,7 +42,6 @@ import {
 	type PiDecisionModels,
 } from "../types";
 
-// TODO(port:S-STRUCT) PiEngineRequest stays a TypeScript type: it uses the imported type EngineRequest.
 /** EngineRequest plus the server retry-delay cap the kernel passes to Pi. */
 export interface PiEngineRequest extends EngineRequest {
 	/** Default: the engine's `maxRetryDelayMs` option (2_000). */
@@ -60,7 +59,6 @@ export interface PiDecisionEngineOptions {
 	maxRetryDelayMs?: number;
 }
 
-// TODO(port:S-STRUCT) DecisionRoute stays a TypeScript type: it uses the imported type DecisionEngineId.
 /** What a model ref resolves to, known before any request (for `call_start`). */
 export interface DecisionRoute {
 	engine: DecisionEngineId;

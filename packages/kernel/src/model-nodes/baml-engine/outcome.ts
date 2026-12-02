@@ -5,7 +5,6 @@
 import { collectSecrets, findShortCredential, mergeSecrets, redactDeep } from "../redact";
 import type { CallFailure, EngineAttempt, PiTransport, ResolvedRoute } from "../types";
 
-// TODO(port:S-STRUCT) EngineInvoke stays a TypeScript type: it uses the imported type ResolvedRoute.
 export interface EngineInvoke {
 	name: string;
 	args: readonly unknown[];
@@ -17,13 +16,11 @@ export interface EngineInvoke {
 	secrets: readonly string[];
 }
 
-// TODO(port:S-STRUCT) EngineOutcome stays a TypeScript type: it intersects `| { ok: true; value: unknown } | { ok: false; failure: CallFailure }`, which is not a struct of this file.
 export type EngineOutcome = { attempts: EngineAttempt[]; rawText: string | null } & (
 	| { ok: true; value: unknown }
 	| { ok: false; failure: CallFailure }
 );
 
-// TODO(port:S-STRUCT) EngineRun stays a TypeScript type: it uses EngineOutcome, which stays a TypeScript type.
 /** An outcome before redaction, with every secret it must be scrubbed of. */
 export interface EngineRun {
 	outcome: EngineOutcome;

@@ -13,14 +13,12 @@
 import type { NormalizedAgentManifest } from "./agent-definition";
 import type { ParsedAgent } from "./spawn-pipeline/types";
 
-// TODO(port:S-STRUCT) SpawnConfigSource stays a TypeScript type: it uses the imported type ParsedAgent.
 export interface SpawnConfigSource {
 	name: string;
 	parsed: ParsedAgent;
 	manifest: NormalizedAgentManifest;
 }
 
-// TODO(port:S-STRUCT) ResolvedSpawnAgent stays a TypeScript type: it uses the imported type ParsedAgent.
 export interface ResolvedSpawnAgent {
 	parsed: ParsedAgent;
 	/** Variant display label, when the selected variant declares one. */

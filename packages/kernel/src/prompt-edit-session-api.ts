@@ -63,7 +63,6 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// TODO(port:S-ALIAS) ReviewResult stays a TypeScript type: it uses the imported type AcceptPromptEditProposalResult.
 type ReviewResult =
 	| AcceptPromptEditProposalResult
 	| RejectPromptEditProposalResult

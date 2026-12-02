@@ -369,7 +369,6 @@ function sumUsage(usages: TurnUsage[]): TurnUsage | undefined {
 
 // ─── Worker session (kind "pi") ──────────────────────────────────────────────
 
-// TODO(port:S-STRUCT) PiMessageJson stays a TypeScript type: it intersects `Record<string, unknown>`, which is not a struct of this file.
 /** Sanitized pi-ai message JSON, as the request snapshot stores it. */
 type PiMessageJson = Record<string, unknown> & { role: string; content: Array<Record<string, unknown>> };
 
@@ -409,7 +408,6 @@ const TurnSpec = Schema.Struct({
 })
 type TurnSpec = typeof TurnSpec.Type
 
-// TODO(port:S-STRUCT) WorkerRunSpec stays a TypeScript type: it uses the imported type RunTrigger.
 interface WorkerRunSpec {
 	key: string;
 	runId: string;
@@ -779,7 +777,6 @@ function nestedCallEvents(
 
 // ─── Model nodes (kind "call" / "decision") ──────────────────────────────────
 
-// TODO(port:S-STRUCT) NodeScope stays a TypeScript type: it uses the imported type RunTrigger.
 interface NodeScope {
 	kind: "call" | "decision";
 	/** BAML function or decision name: session agent_name and call_start function_name. */
@@ -800,7 +797,6 @@ interface NodeScope {
 	abandons?: string[];
 }
 
-// TODO(port:S-STRUCT) ClaimedNode stays a TypeScript type: it uses NodeScope, which stays a TypeScript type.
 interface ClaimedNode {
 	scope: NodeScope;
 	sessionId: string;
@@ -808,7 +804,6 @@ interface ClaimedNode {
 	startEventId: string;
 }
 
-// TODO(port:S-ALIAS) NodeStartFields stays a TypeScript type: it uses the generic type `Pick< CallStartData, "engine" | "transport" | "model" | "provider" | "api" | "prompt_hash" | "input_blob_hash" >`.
 type NodeStartFields = Pick<
 	CallStartData,
 	"engine" | "transport" | "model" | "provider" | "api" | "prompt_hash" | "input_blob_hash"
@@ -910,7 +905,6 @@ async function completeNode(
 	});
 }
 
-// TODO(port:S-STRUCT) EngineAttemptSpec stays a TypeScript type: it uses the imported type TurnUsage.
 /**
  * One engine attempt: a turn start, a request snapshot 1 ms later and a turn
  * end (ordinal = attempt index), shaped like call/attempts-to-events.ts and
@@ -989,7 +983,6 @@ function attemptEvents(
 
 // ── kernel.call ──
 
-// TODO(port:S-STRUCT) CallNodeSpec stays a TypeScript type: it extends the generic type `Omit<NodeScope, "kind" | "deadlineMs">`.
 interface CallNodeSpec extends Omit<NodeScope, "kind" | "deadlineMs"> {
 	args: unknown[];
 	/** The BAML-rendered prompt: system text and the user message. */
@@ -1165,7 +1158,6 @@ type ChoiceQuestionSpec = typeof ChoiceQuestionSpec.Type
 const QuestionSpec = Schema.Union([BoolQuestionSpec, ChoiceQuestionSpec])
 type QuestionSpec = typeof QuestionSpec.Type
 
-// TODO(port:S-STRUCT) DecisionNodeSpec stays a TypeScript type: it extends the generic type `Omit<NodeScope, "kind" | "deadlineMs">`.
 interface DecisionNodeSpec extends Omit<NodeScope, "kind" | "deadlineMs"> {
 	state: Record<string, unknown>;
 	/** Pi questions (thresholds stripped); the effective thresholds live in each answer. */
@@ -1353,7 +1345,6 @@ const ENGINE_ERROR_ANSWER: Decision = {
 
 // ── kernel.step / kernel.gate ──
 
-// TODO(port:S-STRUCT) StepSpec stays a TypeScript type: it uses the generic type `Omit<StepEndData, "step_name" | "run_id" | "status" | "duration_ms" | "gate_span_id">`.
 interface StepSpec {
 	spanId: string;
 	name: string;

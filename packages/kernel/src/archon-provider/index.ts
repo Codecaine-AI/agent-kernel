@@ -40,15 +40,18 @@ import {
 import type * as contract from "./contract";
 import {
 	loadPackCallEngine,
+	decideNode,
+	decodeModelNode,
+	extractNode,
 	matchOutputFormat,
-	parseModelNode,
-	runDecide,
-	runExtract,
+	type ModelNodeError,
 	type ModelNodeConfig,
 	type ModelNodeScope,
 	type PackCalls,
 } from "./model-nodes";
-import { Schema } from "effect"
+import { Data, Effect, Queue, Schema, Stream } from "effect";
+
+import { ForeignFailure, fromPromise, runSync } from "../lib/run";
 
 export {
 	AGENT_KERNEL_CAPABILITIES,
@@ -84,12 +87,12 @@ export type AgentKernelSettings = typeof AgentKernelSettings.Type
 // Settings and kernels
 // ---------------------------------------------------------------------------
 
-class ProviderError extends Error {
-	constructor(
-		readonly failureClass: ProviderFailureClass,
-		message: string,
-	) {
-		super(message);
+class ProviderError extends Data.TaggedError("ProviderError")<{
+	readonly failureClass: ProviderFailureClass;
+	readonly message: string;
+}> {
+	constructor(failureClass: ProviderFailureClass, message: string) {
+		super({ failureClass, message });
 	}
 }
 
@@ -102,30 +105,40 @@ function isStringRecord(value: unknown): value is Record<string, string> {
 	);
 }
 
-/** Reads `assistants.agent-kernel`. Archon's strict schema already refused bad config at load. */
-export function parseAgentKernelSettings(raw: Record<string, unknown> | undefined): AgentKernelSettings {
+/** The node was cancelled: it has no result. */
+class NodeAborted extends Data.TaggedError("NodeAborted")<{ readonly message: string }> {
+	constructor() {
+		super({ message: "Query aborted" });
+	}
+}
+
+const agentKernelSettings = (raw: Record<string, unknown> | undefined): Effect.Effect<AgentKernelSettings, ProviderError> => {
 	const { catalogRoots, aliases, piAgentDir } = raw ?? {};
 	if (
 		!Array.isArray(catalogRoots) ||
 		catalogRoots.length === 0 ||
 		!catalogRoots.every((root) => typeof root === "string")
 	) {
-		throw new ProviderError(
-			"misconfigured",
-			"assistants.agent-kernel.catalogRoots must list at least one bundle folder",
+		return Effect.fail(
+			new ProviderError("misconfigured", "assistants.agent-kernel.catalogRoots must list at least one bundle folder"),
 		);
 	}
 	if (aliases !== undefined && !isStringRecord(aliases)) {
-		throw new ProviderError("misconfigured", "assistants.agent-kernel.aliases must map names to model refs");
+		return Effect.fail(new ProviderError("misconfigured", "assistants.agent-kernel.aliases must map names to model refs"));
 	}
 	if (piAgentDir !== undefined && typeof piAgentDir !== "string") {
-		throw new ProviderError("misconfigured", "assistants.agent-kernel.piAgentDir must be a path");
+		return Effect.fail(new ProviderError("misconfigured", "assistants.agent-kernel.piAgentDir must be a path"));
 	}
-	return {
+	return Effect.succeed({
 		catalogRoots,
 		aliases: aliases ?? {},
 		...(piAgentDir !== undefined && { piAgentDir }),
-	};
+	});
+};
+
+/** Reads `assistants.agent-kernel`. Archon's strict schema already refused bad config at load. Throws ProviderError. */
+export function parseAgentKernelSettings(raw: Record<string, unknown> | undefined): AgentKernelSettings {
+	return runSync(agentKernelSettings(raw));
 }
 
 export interface CreateArchonKernelOptions<TCalls = unknown> {
@@ -156,7 +169,6 @@ export function createArchonKernel<TCalls = unknown>(
 	});
 }
 
-// TODO(port:S-STRUCT) ArchonKernelEntry stays a TypeScript type: it uses the imported type KernelInstance.
 export interface ArchonKernelEntry {
 	kernel: KernelInstance;
 	db: KernelDatabase;
@@ -217,7 +229,15 @@ function cachedKernel(
 	packDir: string | null,
 	loadEngine: () => Promise<CallEngine<PackCalls> | undefined>,
 ): Promise<ArchonKernelEntry> {
-	const settings = parseAgentKernelSettings(assistantConfig);
+	return kernelEntry(root, parseAgentKernelSettings(assistantConfig), packDir, loadEngine);
+}
+
+function kernelEntry(
+	root: string,
+	settings: AgentKernelSettings,
+	packDir: string | null,
+	loadEngine: () => Promise<CallEngine<PackCalls> | undefined>,
+): Promise<ArchonKernelEntry> {
 	const aliases = Object.entries(settings.aliases).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 	const key = JSON.stringify([root, settings.catalogRoots, aliases, settings.piAgentDir ?? null, packDir]);
 	let entry = kernels.get(key);
@@ -280,231 +300,273 @@ Schema:
 ${JSON.stringify(schema, null, 2)}`;
 }
 
-/** A small push queue that an async generator drains. */
-function chunkQueue() {
-	const items: AgentKernelChunk[] = [];
-	let wake: (() => void) | null = null;
-	return {
-		push(chunk: AgentKernelChunk) {
-			items.push(chunk);
-			wake?.();
-		},
-		take(): AgentKernelChunk[] {
-			return items.splice(0);
-		},
-		wait(): Promise<void> {
-			return items.length > 0 ? Promise.resolve() : new Promise((resolve) => (wake = resolve));
-		},
-		clearWake() {
-			wake = null;
-		},
-	};
-}
+/** Why a node failed: its setup, a cancellation, or a kernel or Pi call. */
+type NodeFailure = ProviderError | NodeAborted | ModelNodeError | ForeignFailure;
 
-// TODO(port:A-FN): runNode: it is an async generator
-async function* runNode(
+/** One event of a running bundle: a chunk for the reader, or the end of the bundle and its children. */
+type BundleEvent = { readonly _tag: "Chunk"; readonly chunk: AgentKernelChunk } | { readonly _tag: "Settled" };
+
+/**
+ * One node attempt as a stream of chunks: the setup (settings, trace tags,
+ * model node, bundle), its `archon-run` and `archon-node` containers, then
+ * the model node or the bundle run. The stream fails with the node's failure.
+ */
+const nodeStream = (
 	root: string,
 	prompt: string,
 	cwd: string,
 	options: AgentKernelSendQueryOptions,
-): AsyncGenerator<AgentKernelChunk> {
-	const { kernel, db } = await archonKernel(root, options.assistantConfig);
+): Stream.Stream<AgentKernelChunk, NodeFailure> =>
+	Stream.unwrap(
+		Effect.gen(function* () {
+			const settings = yield* agentKernelSettings(options.assistantConfig);
+			const { kernel, db } = yield* fromPromise("archonKernel", () =>
+				kernelEntry(root, settings, null, async () => undefined),
+			);
 
-	const tags = traceTagsFromEnv(options.env ?? {});
-	const { run_id: runId, invocation_id: invocationId, attempt_id: attemptId } = tags;
-	if (!runId || !invocationId || !attemptId) {
-		throw new ProviderError(
-			"misconfigured",
-			"the node environment has no TRACE_RUN, TRACE_INVOCATION or TRACE_ATTEMPT",
-		);
-	}
-	let modelNode: ModelNodeConfig | undefined;
-	try {
-		modelNode = parseModelNode(options.nodeConfig?.model_node);
-	} catch (error) {
-		throw new ProviderError("misconfigured", error instanceof Error ? error.message : String(error));
-	}
-	const bundle = options.model ?? "";
-	if (modelNode === undefined) {
-		if (!bundle) throw new ProviderError("misconfigured", "the node names no bundle as its model");
-		if ((await kernel.registry()).tryGet(bundle) === null) {
-			throw new ProviderError("misconfigured", `no bundle named '${bundle}' in assistants.agent-kernel.catalogRoots`);
-		}
-	}
+			const tags = traceTagsFromEnv(options.env ?? {});
+			const { run_id: runId, invocation_id: invocationId, attempt_id: attemptId } = tags;
+			if (!runId || !invocationId || !attemptId) {
+				return yield* new ProviderError(
+					"misconfigured",
+					"the node environment has no TRACE_RUN, TRACE_INVOCATION or TRACE_ATTEMPT",
+				);
+			}
+			const modelNode = yield* decodeModelNode(options.nodeConfig?.model_node).pipe(
+				Effect.mapError((failure) => new ProviderError("misconfigured", failure.message)),
+			);
+			const bundle = options.model ?? "";
+			if (modelNode === undefined) {
+				if (!bundle) return yield* new ProviderError("misconfigured", "the node names no bundle as its model");
+				const registry = yield* fromPromise("kernel.registry", () => kernel.registry());
+				if (registry.tryGet(bundle) === null) {
+					return yield* new ProviderError(
+						"misconfigured",
+						`no bundle named '${bundle}' in assistants.agent-kernel.catalogRoots`,
+					);
+				}
+			}
 
-	const run = await kernel.container({
-		kind: ARCHON_RUN_KIND,
-		key: [runId],
-		traceTags: { ...(tags.engine !== undefined && { engine: tags.engine }), run_id: runId },
-	});
-	const node = await kernel.container({
-		kind: ARCHON_NODE_KIND,
-		key: [runId, invocationId, attemptId],
-		parent: run,
-		...(tags.node_path !== undefined && { label: tags.node_path }),
-		workingDir: cwd,
-		traceTags: tags,
-	});
+			const run = yield* fromPromise("kernel.container", () =>
+				kernel.container({
+					kind: ARCHON_RUN_KIND,
+					key: [runId],
+					traceTags: { ...(tags.engine !== undefined && { engine: tags.engine }), run_id: runId },
+				}),
+			);
+			const node = yield* fromPromise("kernel.container", () =>
+				kernel.container({
+					kind: ARCHON_NODE_KIND,
+					key: [runId, invocationId, attemptId],
+					parent: run,
+					...(tags.node_path !== undefined && { label: tags.node_path }),
+					workingDir: cwd,
+					traceTags: tags,
+				}),
+			);
 
-	if (modelNode !== undefined) {
-		yield* runModelNode(root, db, kernel, modelNode, { containerId: node.id, traceTags: tags, prompt }, options);
-		return;
-	}
+			if (modelNode !== undefined) {
+				return Stream.fromEffect(
+					modelNodeRun(root, db, kernel, modelNode, { containerId: node.id, traceTags: tags, prompt }, options),
+				);
+			}
+			return bundleStream(kernel, db, node.id, bundle, prompt, cwd, tags, options);
+		}),
+	);
 
-	// backgroundWork "none": the node ends only after the background agents its bundle started have ended.
+/**
+ * The bundle of an agent node, run in the node's container. The stream sends
+ * the reply as whole blocks, then the result. backgroundWork "none": the node
+ * ends only after the background agents its bundle started have ended.
+ */
+function bundleStream(
+	kernel: KernelInstance,
+	db: KernelDatabase,
+	nodeId: string,
+	bundle: string,
+	prompt: string,
+	cwd: string,
+	tags: TraceTags,
+	options: AgentKernelSendQueryOptions,
+): Stream.Stream<AgentKernelChunk, NodeFailure> {
 	// They run in the node's container, so parallel nodes on one kernel never wait for or stop each other's.
 	const children = kernel.agentManager;
 	// The node's own signal: it follows the caller's signal, and a reader that drops the stream also aborts it.
 	const nodeAbort = new AbortController();
 	const stopChildren = () => {
 		nodeAbort.abort();
-		children.abortContainer(node.id);
+		children.abortContainer(nodeId);
 	};
-	if (options.abortSignal?.aborted) nodeAbort.abort();
-	options.abortSignal?.addEventListener("abort", stopChildren, { once: true });
-
-	// Deltas coalesce into whole blocks, sent at a tool start, a turn end and the end.
-	const queue = chunkQueue();
-	let block = "";
-	const flush = () => {
-		if (block !== "") queue.push({ type: "agent_message_chunk", text: block });
-		block = "";
-	};
-	let status: ContainerStatus = "error";
-	let outcome: AgentKernelChunk | undefined;
-	let failed: unknown;
-	let completed = false;
 	// A cancelled node never starts, and a node cancelled while it ran has no result, as in Archon's Pi provider.
 	const cancelled = () => options.abortSignal?.aborted === true;
 	const input = options.outputFormat ? promptWithOutputFormat(prompt, options.outputFormat.schema) : prompt;
-	// TODO(port:A-CALLBACK): then callback: convertible: no await or throw in try, no runner in reach, no returned Promise
-	const spawn = (cancelled() ? Promise.resolve(null) : kernel.spawnAgent(bundle, input, null, {
-			workingDir: cwd,
-			// The Pi session's working directory. With it, the transcript lands in the kernel's piSessionsDir.
-			sessionDir: cwd,
-			containerId: node.id,
-			traceTags: tags,
-			phase: tags.node_path,
-			signal: nodeAbort.signal,
-			onTextDelta: (delta) => {
-				block += delta;
-			},
-			onToolActivity: (activity) => {
-				if (activity.type === "start") flush();
-			},
-			onTurnEnd: flush,
-		}).then(async (result) => {
-			await children.waitForContainer(node.id);
-			return result;
-		}))
-		.then(
-			(result) => {
-				flush();
-				if (result === null || result.aborted || nodeAbort.signal.aborted) {
-					status = "aborted";
-					failed = new Error("Query aborted");
-					return;
-				}
-				status = "done";
-				const chunk: AgentKernelChunk = { type: "result", text: result.responseText };
-				if (result.piSessionId !== undefined) chunk.sessionId = result.piSessionId;
-				if (options.outputFormat) {
-					const parsed = lastJsonObject(result.responseText);
-					const structured = parsed && matchOutputFormat(parsed, options.outputFormat.schema);
-					if (structured !== undefined) chunk.structuredOutput = structured;
-				}
-				outcome = chunk;
-			},
-			(error: unknown) => {
-				flush();
-				status = options.abortSignal?.aborted ? "aborted" : "error";
-				failed = error;
-			},
-		)
-		.finally(() => queue.push({ type: "settled" }));
 
-	try {
-		while (true) {
-			await queue.wait();
-			queue.clearWake();
-			for (const chunk of queue.take()) {
-				if (chunk.type === "settled") {
-					await spawn;
-					// The consumer can cancel between the end of the spawn and this read.
-					if (failed === undefined && cancelled()) {
-						status = "aborted";
-						failed = new Error("Query aborted");
-					}
-					if (failed !== undefined) throw failed;
-					completed = true;
-					if (outcome) yield outcome;
-					return;
-				}
-				yield chunk;
-			}
+	let status: ContainerStatus = "error";
+	let outcome: AgentKernelChunk | undefined;
+	let failed: NodeFailure | undefined;
+	let completed = false;
+	let spawn: Promise<void> = Promise.resolve();
+
+	const events = Stream.callback<BundleEvent>((queue) =>
+		Effect.sync(() => {
+			if (cancelled()) nodeAbort.abort();
+			options.abortSignal?.addEventListener("abort", stopChildren, { once: true });
+
+			// Deltas coalesce into whole blocks, sent at a tool start, a turn end and the end.
+			let block = "";
+			const flush = () => {
+				if (block !== "") Queue.offerUnsafe(queue, { _tag: "Chunk", chunk: { type: "agent_message_chunk", text: block } });
+				block = "";
+			};
+			spawn = (cancelled()
+				? Promise.resolve(null)
+				: kernel
+						.spawnAgent(bundle, input, null, {
+							workingDir: cwd,
+							// The Pi session's working directory. With it, the transcript lands in the kernel's piSessionsDir.
+							sessionDir: cwd,
+							containerId: nodeId,
+							traceTags: tags,
+							phase: tags.node_path,
+							signal: nodeAbort.signal,
+							onTextDelta: (delta) => {
+								block += delta;
+							},
+							onToolActivity: (activity) => {
+								if (activity.type === "start") flush();
+							},
+							onTurnEnd: flush,
+						})
+						.then(async (result) => {
+							await children.waitForContainer(nodeId);
+							return result;
+						})
+			)
+				.then(
+					(result) => {
+						flush();
+						if (result === null || result.aborted || nodeAbort.signal.aborted) {
+							status = "aborted";
+							failed = new NodeAborted();
+							return;
+						}
+						status = "done";
+						const chunk: AgentKernelChunk = { type: "result", text: result.responseText };
+						if (result.piSessionId !== undefined) chunk.sessionId = result.piSessionId;
+						if (options.outputFormat) {
+							const parsed = lastJsonObject(result.responseText);
+							const structured = parsed && matchOutputFormat(parsed, options.outputFormat.schema);
+							if (structured !== undefined) chunk.structuredOutput = structured;
+						}
+						outcome = chunk;
+					},
+					(error: unknown) => {
+						flush();
+						status = options.abortSignal?.aborted ? "aborted" : "error";
+						failed = new ForeignFailure({ source: "kernel.spawnAgent", cause: error });
+					},
+				)
+				.finally(() => {
+					Queue.offerUnsafe(queue, { _tag: "Settled" });
+					Queue.endUnsafe(queue);
+				});
+		}),
+	);
+
+	// The end of the bundle, read when the reader reaches it: the consumer can
+	// cancel between the end of the spawn and this read.
+	const settle = Effect.suspend((): Effect.Effect<ReadonlyArray<AgentKernelChunk>, NodeFailure> => {
+		if (failed === undefined && cancelled()) {
+			status = "aborted";
+			failed = new NodeAborted();
 		}
-	} finally {
-		// A failed, cancelled or abandoned node stops its bundle and the children it left, before it waits for them.
+		if (failed !== undefined) return Effect.fail(failed);
+		completed = true;
+		return Effect.succeed(outcome ? [outcome] : []);
+	});
+
+	// A failed, cancelled or abandoned node stops its bundle and the children it left, before it waits for them.
+	const finish = fromPromise("close the node", async () => {
 		if (!completed) stopChildren();
 		await spawn;
 		// A reader that left before the result was read did not get a finished node.
 		if (!completed && status === "done") status = "aborted";
-		await children.waitForContainer(node.id);
+		await children.waitForContainer(nodeId);
 		options.abortSignal?.removeEventListener("abort", stopChildren);
 		await kernel.traceWriter.flush();
-		await updateContainerStatus(db, node.id, status, { endedAt: new Date().toISOString() });
-	}
+		await updateContainerStatus(db, nodeId, status, { endedAt: new Date().toISOString() });
+	}).pipe(Effect.orDie);
+
+	return events.pipe(
+		Stream.flatMap((event) =>
+			event._tag === "Chunk" ? Stream.make(event.chunk) : Stream.fromIterableEffect(settle),
+		),
+		Stream.onExit(() => finish),
+	);
 }
 
-// TODO(port:A-FN): runModelNode: it is an async generator
 /**
- * Runs an extract or decide node in its `archon-node` container and yields
+ * Runs an extract or decide node in its `archon-node` container and gives
  * its result, with the typed object as the structured output. Flushes the
  * trace writer of the kernel that ran the node and closes the container.
  */
-async function* runModelNode(
+function modelNodeRun(
 	root: string,
 	db: KernelDatabase,
 	base: KernelInstance,
 	modelNode: ModelNodeConfig,
 	scope: ModelNodeScope,
 	options: AgentKernelSendQueryOptions,
-): AsyncGenerator<AgentKernelChunk> {
+): Effect.Effect<AgentKernelChunk, NodeFailure> {
 	const cancelled = () => options.abortSignal?.aborted === true;
 	const signal = options.abortSignal;
 	let ran = base;
 	let status: ContainerStatus = "error";
-	try {
-		if (cancelled()) throw new Error("Query aborted");
+	return Effect.gen(function* () {
+		if (cancelled()) return yield* new NodeAborted();
 		let structured: Record<string, unknown>;
 		if (modelNode.kind === "extract") {
 			const packDir = options.env?.PACK_DIR;
 			if (!packDir) {
-				throw new ProviderError(
+				return yield* new ProviderError(
 					"misconfigured",
 					"the extract node has an empty PACK_DIR: put the workflow in a pack whose root holds baml_src and the generated baml_client",
 				);
 			}
-			if (!options.outputFormat) throw new ProviderError("misconfigured", "the extract node has no output_format");
-			ran = (await archonPackKernel(root, options.assistantConfig, packDir)).kernel;
-			structured = await runExtract(ran, modelNode, options.outputFormat.schema, { ...scope, ...(signal && { signal }) });
+			const outputFormat = options.outputFormat;
+			if (!outputFormat) return yield* new ProviderError("misconfigured", "the extract node has no output_format");
+			ran = (yield* fromPromise("archonPackKernel", () => archonPackKernel(root, options.assistantConfig, packDir))).kernel;
+			const packKernel = ran;
+			structured = yield* extractNode(packKernel, modelNode, outputFormat.schema, { ...scope, ...(signal && { signal }) });
 		} else {
-			structured = { ...(await runDecide(base, modelNode, { ...scope, ...(signal && { signal }) })) };
+			structured = { ...(yield* decideNode(base, modelNode, { ...scope, ...(signal && { signal }) })) };
 		}
-		if (cancelled()) throw new Error("Query aborted");
+		if (cancelled()) return yield* new NodeAborted();
 		status = "done";
-		yield { type: "result", text: JSON.stringify(structured), structuredOutput: structured };
-	} catch (error) {
-		if (cancelled()) status = "aborted";
-		throw error;
-	} finally {
-		await ran.traceWriter.flush();
-		await updateContainerStatus(db, scope.containerId, status, { endedAt: new Date().toISOString() });
-	}
+		const chunk: AgentKernelChunk = { type: "result", text: JSON.stringify(structured), structuredOutput: structured };
+		return chunk;
+	}).pipe(
+		Effect.tapError(() =>
+			Effect.sync(() => {
+				if (cancelled()) status = "aborted";
+			}),
+		),
+		Effect.onExit(() =>
+			fromPromise("close the node", async () => {
+				await ran.traceWriter.flush();
+				await updateContainerStatus(db, scope.containerId, status, { endedAt: new Date().toISOString() });
+			}).pipe(Effect.orDie),
+		),
+	);
 }
 
-function failureResult(error: unknown): AgentKernelChunk {
-	const message = (error instanceof Error ? error.message : String(error)) || "agent-kernel node failed";
+const messageOf = (error: unknown): string => {
+	const cause = error instanceof ForeignFailure ? error.cause : error;
+	return cause instanceof Error ? cause.message : String(cause);
+};
+
+function failureResult(error: NodeFailure): AgentKernelChunk {
+	const message = messageOf(error) || "agent-kernel node failed";
 	return {
 		type: "result",
 		isError: true,
@@ -515,6 +577,29 @@ function failureResult(error: unknown): AgentKernelChunk {
 		},
 	};
 }
+
+/**
+ * The stream of one sendQuery: the node's chunks, a failure as a failure
+ * result, then settled. Cancellation fails the stream, as Archon's providers
+ * do: a cancelled turn never settles. A foreign failure fails with the
+ * original error.
+ */
+const queryStream = (
+	root: string,
+	prompt: string,
+	cwd: string,
+	options: AgentKernelSendQueryOptions,
+): Stream.Stream<AgentKernelChunk, ProviderError | NodeAborted | ModelNodeError> =>
+	nodeStream(root, prompt, cwd, options).pipe(
+		Stream.catch((error) =>
+			options.abortSignal?.aborted
+				? error instanceof ForeignFailure
+					? Stream.die(error.cause)
+					: Stream.fail(error)
+				: Stream.make(failureResult(error)),
+		),
+		Stream.concat(Stream.make<[AgentKernelChunk]>({ type: "settled" })),
+	);
 
 /**
  * The Archon provider over the kernel of `root`. Archon's factory passes its
@@ -528,15 +613,9 @@ export function createAgentKernelProvider({ root }: { root: string }): AgentKern
 			// Each bundle's model credentials live in its Pi agent dir, not in Archon.
 			return { state: "not_checked", source: "native" };
 		},
+		// The edge of the provider: the stream runs here, and its failure is the throw Archon expects.
 		async *sendQuery(prompt, cwd, _resumeSessionId, options = {}) {
-			try {
-				yield* runNode(root, prompt, cwd, options);
-			} catch (error) {
-				// Cancellation throws, as Archon's providers do: a cancelled turn never settles.
-				if (options.abortSignal?.aborted) throw error;
-				yield failureResult(error);
-			}
-			yield { type: "settled" };
+			yield* Stream.toAsyncIterable(queryStream(root, prompt, cwd, options));
 		},
 		getType: () => "agent-kernel",
 		getCapabilities: () => AGENT_KERNEL_CAPABILITIES,

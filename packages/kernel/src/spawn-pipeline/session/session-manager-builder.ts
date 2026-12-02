@@ -5,7 +5,6 @@ import { SessionManager } from "@earendil-works/pi-coding-agent";
 import type { ResumeToolResultInput } from "../types";
 import { appendResumeToolResult } from "./branch-based-resume";
 
-// TODO(port:S-STRUCT) BuildSessionManagerOptions stays a TypeScript type: it uses the imported type SessionManager.
 export interface BuildSessionManagerOptions {
 	sessionManager?: SessionManager | undefined;
 	/** Primary grouping identity — namespaces the Pi session storage path. */

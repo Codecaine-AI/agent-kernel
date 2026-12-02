@@ -13,7 +13,6 @@ export const RecoveryConfig = Schema.Struct({
 })
 export type RecoveryConfig = typeof RecoveryConfig.Type
 
-// TODO(port:S-ALIAS) RecoveryConfigInput stays a TypeScript type: it uses the generic type `Partial<RecoveryConfig>`.
 export type RecoveryConfigInput = Partial<RecoveryConfig>;
 
 const DEFAULT_RECOVERY_CONFIG_VALUES = Object.freeze({

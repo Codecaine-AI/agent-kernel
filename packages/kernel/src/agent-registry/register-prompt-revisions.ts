@@ -13,7 +13,6 @@ import { readLatestPromptChange } from "@codecaine-ai/prompt-kit-server";
 import { flushPromptRevisions } from "../pending-prompt-revisions";
 import type { AgentDefinition, AgentRegistry } from "./registry/types";
 
-// TODO(port:S-STRUCT) DiskRevisionHistory stays a TypeScript type: it uses the generic type `Map<string, Promise<PromptRevision>>`.
 type DiskRevisionHistory = {
 	pending: Map<string, Promise<PromptRevision>>;
 	lastEditTime: number;

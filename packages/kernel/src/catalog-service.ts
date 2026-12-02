@@ -144,7 +144,6 @@ export const KernelCatalogToolPreview = Schema.Struct({
 })
 export type KernelCatalogToolPreview = typeof KernelCatalogToolPreview.Type
 
-// TODO(port:S-STRUCT) KernelCatalogAgentDetail stays a TypeScript type: it uses the imported type PromptDocument.
 /** Response body of `GET .../catalog/agents/:name`. */
 export interface KernelCatalogAgentDetail {
 	contextFixtures?: Array<{ id: string; label: string; context: KernelCatalogContextPreview | null; tools?: KernelCatalogToolPreview[] | null }>;
@@ -182,7 +181,6 @@ export const KernelCatalogRevisionSummary = Schema.Struct({
 })
 export type KernelCatalogRevisionSummary = typeof KernelCatalogRevisionSummary.Type
 
-// TODO(port:S-STRUCT) KernelCatalogRevisionDocument stays a TypeScript type: it uses the imported type PromptDocument.
 /** Response body of `GET .../revisions/:hash/document`. */
 export interface KernelCatalogRevisionDocument {
 	hash: string;

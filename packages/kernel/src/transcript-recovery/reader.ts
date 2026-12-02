@@ -7,7 +7,6 @@
  */
 import type { PiEvent } from "./types";
 
-// TODO(port:S-STRUCT) JsonlReadResult stays a TypeScript type: it uses the imported type PiEvent.
 export interface JsonlReadResult {
   events: PiEvent[];
   /** Lines that failed to parse as JSON (skipped). */

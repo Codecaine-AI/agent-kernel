@@ -10,7 +10,6 @@ import type { TraceWriterSink } from "../../subagents/types";
 
 export type { LifecycleEmitter, KernelLoggerLike };
 
-// TODO(port:S-STRUCT) ResolveLifecycleEmitterOptions stays a TypeScript type: it uses the imported type TraceWriterSink.
 export interface ResolveLifecycleEmitterOptions {
 	traceWriter?: TraceWriterSink | undefined;
 	/**

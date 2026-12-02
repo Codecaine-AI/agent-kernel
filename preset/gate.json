@@ -17,7 +17,10 @@
     "examples/simple-research-kernel/src/workspace-paths.ts",
     "examples/simple-research-kernel/vite.config.ts",
     "packages/db/src/lib/invariant.ts",
-    "packages/kernel/src/lib/invariant.ts"
+    "packages/kernel/src/lib/invariant.ts",
+    "packages/kernel/src/model-nodes/baml-engine/__fixtures__/fake-baml.ts",
+    "packages/kernel/src/archon-provider/provider.test.ts",
+    "packages/kernel/src/model-nodes/baml-engine/engine.test.ts"
   ],
   "reason": {
     "packages/tui": "The terminal UI package is not a unit of batch 1.8. batches.json lists only the root, packages/db, packages/kernel and examples/simple-research-kernel for this repo.",
@@ -36,6 +39,9 @@
     "examples/simple-research-kernel/src/workspace-paths.ts": "React UI of the simple-research-kernel example. It stays on React through the kernel's Promise facades until its UI batch (4.3).",
     "examples/simple-research-kernel/vite.config.ts": "React UI of the simple-research-kernel example. It stays on React through the kernel's Promise facades until its UI batch (4.3).",
     "packages/db/src/lib/invariant.ts": "The copy of @codecaine/invariant, the one module that may throw (plan question Q3).",
-    "packages/kernel/src/lib/invariant.ts": "The copy of @codecaine/invariant, the one module that may throw (plan question Q3)."
+    "packages/kernel/src/lib/invariant.ts": "The copy of @codecaine/invariant, the one module that may throw (plan question Q3).",
+    "packages/kernel/src/model-nodes/baml-engine/__fixtures__/fake-baml.ts": "A test fake of the BAML client. It mirrors the client's own Error classes and throws them as the generated client does, so the engine's mapping of BAML errors is tested offline.",
+    "packages/kernel/src/archon-provider/provider.test.ts": "The test sets and restores PI_CODING_AGENT_DIR, which Pi reads from the process environment, so a stray session lands in the temp root. Config reads configuration; it cannot set a library's environment.",
+    "packages/kernel/src/model-nodes/baml-engine/engine.test.ts": "The test sets and restores BAML_LOG, which the BAML runtime reads from the process environment, to test the engine's log-level guard. Config reads configuration; it cannot set a library's environment."
   }
 }

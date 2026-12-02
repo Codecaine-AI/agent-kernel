@@ -87,11 +87,9 @@ const PendingInput = Schema.Struct({
 })
 type PendingInput = typeof PendingInput.Type
 
-// TODO(port:S-ALIAS) CallOutcome stays a TypeScript type: it uses the imported type KernelCallError.
 /** What one call node resolves to; KernelCallError is thrown after the completion committed. */
 type CallOutcome = { ok: true; value: unknown } | { ok: false; error: KernelCallError };
 
-// TODO(port:S-ALIAS) CallRoute stays a TypeScript type: it uses `Extract<CallRouteResult, { ok: true }> & { registry: ModelRegistry }`, which has no exact Schema.
 type CallRoute = (Extract<CallRouteResult, { ok: true }> & { registry: ModelRegistry }) | Extract<CallRouteResult, { ok: false }>;
 
 /** Called once per kernel from createKernel; throws on an invalid `ctx.calls`. */

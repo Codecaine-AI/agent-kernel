@@ -10,7 +10,7 @@ import type { AgentContextResolver } from "../../context";
 import type { StateModule } from "../../state/types";
 import type { AgentBundleLayout } from "./bundle-layout";
 import type { HarvestedToolDefinition } from "./harvest-private-tool-names";
-import { Schema } from "effect"
+import { Data, Schema } from "effect"
 
 /**
  * Object form for a catalog root. `listed: false` keeps the root's agents
@@ -27,7 +27,6 @@ export type CatalogRoot = typeof CatalogRoot.Type
 export const CatalogRootSpec = Schema.Union([Schema.String, CatalogRoot])
 export type CatalogRootSpec = typeof CatalogRootSpec.Type
 
-// TODO(port:S-STRUCT) AgentDefinition stays a TypeScript type: it uses the imported type ParsedAgent.
 export interface AgentDefinition {
 	name: string;
 	/** Whether this agent appears in browse-oriented catalog listings. */
@@ -125,16 +124,34 @@ export interface AgentRegistry {
 	reloadAgentManifest(name: string): AgentDefinition;
 }
 
-export class RegistryError extends Error {
+/** The registry has no agent of this name. */
+export class AgentNotFoundError extends Data.TaggedError("AgentNotFoundError")<{
+	readonly name: string;
+	readonly message: string;
+}> {}
+
+/** buildRegistry got no catalog root, or a root that does not exist. */
+export class CatalogRootError extends Data.TaggedError("CatalogRootError")<{
+	readonly root: string | null;
+	readonly message: string;
+}> {}
+
+/** Registry boot failed: `errors` holds one RegistryError per failing agent. */
+export class AgentRegistryValidationError extends Data.TaggedError("AgentRegistryValidationError")<{
+	readonly errors: RegistryError[];
+	readonly message: string;
+}> {}
+
+export class RegistryError extends Data.TaggedError("RegistryError")<{
 	readonly agentFile: string;
 	readonly violations: string[];
-
+	readonly message: string;
+}> {
 	constructor(agentFile: string, violations: string[]) {
-		super(
-			`Agent validation failed: ${agentFile}\n  - ${violations.join("\n  - ")}`,
-		);
-		this.name = "RegistryError";
-		this.agentFile = agentFile;
-		this.violations = violations;
+		super({
+			agentFile,
+			violations,
+			message: `Agent validation failed: ${agentFile}\n  - ${violations.join("\n  - ")}`,
+		});
 	}
 }

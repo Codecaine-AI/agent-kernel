@@ -20,7 +20,6 @@ import { Schema } from "effect"
 
 export const AGENT_CONTEXT_MARKER = "agent-context";
 
-// TODO(port:S-STRUCT) AgentContextEntryData stays a TypeScript type: it uses the imported type InputsSummaryEntry.
 export interface AgentContextEntryData {
 	agentName: string;
 	inputs: InputsSummaryEntry[];

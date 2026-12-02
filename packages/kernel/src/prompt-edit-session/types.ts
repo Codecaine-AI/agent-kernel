@@ -125,7 +125,6 @@ export type {
 	PromptEditOpErrorCode,
 } from "@codecaine-ai/prompt-kit/authoring";
 
-// TODO(port:S-ALIAS) PromptEditCompileResult stays a TypeScript type: it uses the imported type PromptStep.
 export type PromptEditCompileResult =
 	| {
 			ok: true;
@@ -139,7 +138,6 @@ export type PromptEditCompileResult =
 // Proposals
 // ---------------------------------------------------------------------------
 
-// TODO(port:S-STRUCT) PromptEditProposal stays a TypeScript type: it uses the imported type PromptStep.
 /** One staged, validated proposal: held on the session, never applied. */
 export interface PromptEditProposal {
 	/** patchId of the annotation contract — equals transaction.id. */
@@ -158,7 +156,6 @@ export interface PromptEditProposal {
 	transaction: PromptTransaction;
 }
 
-// TODO(port:S-ALIAS) PromptEditProposeFailure stays a TypeScript type: it uses the imported type PromptEditOpError.
 /** Why a propose_transaction call was rejected. Nothing is staged on failure. */
 export type PromptEditProposeFailure =
 	| { kind: "unknown_request"; alias: string }
@@ -187,7 +184,6 @@ export type PromptEditProposeFailure =
 	  }
 	| { kind: "invalid_params"; message: string };
 
-// TODO(port:S-ALIAS) PromptEditProposeResult stays a TypeScript type: it uses PromptEditProposal, which stays a TypeScript type.
 export type PromptEditProposeResult =
 	| { ok: true; proposal: PromptEditProposal }
 	| { ok: false; failure: PromptEditProposeFailure };
@@ -200,7 +196,6 @@ export type PromptEditProposeResult =
 export const PromptEditSessionStatus = Schema.Literals(["running", "completed"])
 export type PromptEditSessionStatus = typeof PromptEditSessionStatus.Type
 
-// TODO(port:S-ALIAS) PromptEditSessionEvent stays a TypeScript type: it uses PromptEditProposal, which stays a TypeScript type.
 export type PromptEditSessionEvent =
 	| {
 			type: "request-updated";

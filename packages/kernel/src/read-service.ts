@@ -171,7 +171,6 @@ export const KernelSessionContainerList = Schema.Struct({
 })
 export type KernelSessionContainerList = typeof KernelSessionContainerList.Type
 
-// TODO(port:S-STRUCT) KernelRunTurnContext stays a TypeScript type: it uses `PiRequestSnapshotData["message_refs"]`, which has no exact Schema.
 /**
  * Resolved per-turn request snapshot: the exact context sent to the model for
  * one turn of one run, with blob references resolved into their payloads.

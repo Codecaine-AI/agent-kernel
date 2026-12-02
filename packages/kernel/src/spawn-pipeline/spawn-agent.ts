@@ -154,7 +154,6 @@ export interface KernelSpawnOptions {
 	stateSink?: StateSink | null;
 }
 
-// TODO(port:S-STRUCT) KernelSpawnAgentResult stays a TypeScript type: it uses the imported type AgentSession.
 export interface KernelSpawnAgentResult {
 	responseText: string;
 	session: AgentSession;

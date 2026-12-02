@@ -49,7 +49,6 @@ export const SpawnerDispatchOptions = Schema.Struct({
 })
 export type SpawnerDispatchOptions = typeof SpawnerDispatchOptions.Type
 
-// TODO(port:S-STRUCT) SpawnerBackgroundHandle stays a TypeScript type: it uses `AgentRecord["status"]`, which has no exact Schema.
 /**
  * Handle returned by a background dispatch. The record behind a queued
  * background spawn has no promise until it starts, so the handle carries a

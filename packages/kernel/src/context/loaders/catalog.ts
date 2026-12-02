@@ -7,15 +7,16 @@
 
 import { createHash } from "node:crypto";
 
+import { Data } from "effect";
+
 import type { Loader } from "./types";
 
-export class UnknownLoaderKindError extends Error {
+export class UnknownLoaderKindError extends Data.TaggedError("UnknownLoaderKindError")<{
 	readonly kind: string;
-
+	readonly message: string;
+}> {
 	constructor(kind: string) {
-		super(`Unknown loader kind: ${kind}`);
-		this.name = "UnknownLoaderKindError";
-		this.kind = kind;
+		super({ kind, message: `Unknown loader kind: ${kind}` });
 	}
 }
 

@@ -135,7 +135,6 @@ export function validateDecideRequest(
 
 // ── per-kernel decider ─────────────────────────────────────────────────────────
 
-// TODO(port:S-STRUCT) ResolvedDecideConfig stays a TypeScript type: it uses the imported type DecisionEngine.
 interface ResolvedDecideConfig {
 	engine: DecisionEngine;
 	timeoutMs: number;
@@ -453,7 +452,6 @@ async function invokeEngine(engine: DecisionEngine, request: PiEngineRequest): P
 
 // ── outcome and events ─────────────────────────────────────────────────────────
 
-// TODO(port:S-STRUCT) BuildExecutionInput stays a TypeScript type: it uses the imported type NodeRunHandle.
 interface BuildExecutionInput {
 	handle: NodeRunHandle;
 	name: string;

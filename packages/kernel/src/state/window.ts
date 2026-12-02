@@ -67,7 +67,6 @@ export function resolveWindowPolicy(
 
 // ─── Message shape helpers (AgentMessage is an open union) ─────────────────
 
-// TODO(port:S-STRUCT) BlockLike stays a TypeScript type: it mixes an index signature with named keys.
 interface BlockLike {
 	type?: string;
 	text?: string;
@@ -80,7 +79,6 @@ interface BlockLike {
 	[key: string]: unknown;
 }
 
-// TODO(port:S-STRUCT) MessageLike stays a TypeScript type: it mixes an index signature with named keys.
 interface MessageLike {
 	role?: string;
 	content?: unknown;
@@ -307,7 +305,6 @@ export function stubOldImages(
 
 // ─── The window ────────────────────────────────────────────────────────────
 
-// TODO(port:S-STRUCT) WindowResult stays a TypeScript type: it uses the imported type AgentMessage.
 export interface WindowResult {
 	/** The kept messages, image-stubbed, in transcript order. */
 	messages: AgentMessage[];

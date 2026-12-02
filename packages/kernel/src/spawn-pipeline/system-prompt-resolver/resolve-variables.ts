@@ -1,7 +1,6 @@
 import type { VariableDeclaration } from "../types";
-import { Schema } from "effect"
+import { Data, Schema } from "effect"
 
-// TODO(port:S-ALIAS) VariableSchema stays a TypeScript type: it uses the imported type VariableDeclaration.
 export type VariableSchema = Record<string, VariableDeclaration>;
 export const ResolvedVariables = Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))
 export type ResolvedVariables = typeof ResolvedVariables.Type
@@ -9,12 +8,13 @@ export type ResolvedVariables = typeof ResolvedVariables.Type
 export const AgentVariableErrorCode = Schema.Literals(["UNKNOWN_VARIABLES", "UNRESOLVED_PLACEHOLDER", "MISSING_REQUIRED_VARIABLES"])
 export type AgentVariableErrorCode = typeof AgentVariableErrorCode.Type
 
-export class AgentVariableError extends Error {
+export class AgentVariableError extends Data.TaggedError("AgentVariableError")<{
+	readonly message: string;
 	readonly code: AgentVariableErrorCode;
 	readonly unknown?: string[] | undefined;
 	readonly placeholders?: string[] | undefined;
 	readonly missing?: string[] | undefined;
-
+}> {
 	constructor(
 		message: string,
 		opts: {
@@ -24,12 +24,13 @@ export class AgentVariableError extends Error {
 			missing?: string[];
 		},
 	) {
-		super(message);
-		this.name = "AgentVariableError";
-		this.code = opts.code;
-		this.unknown = opts.unknown;
-		this.placeholders = opts.placeholders;
-		this.missing = opts.missing;
+		super({
+			message,
+			code: opts.code,
+			unknown: opts.unknown,
+			placeholders: opts.placeholders,
+			missing: opts.missing,
+		});
 	}
 }
 

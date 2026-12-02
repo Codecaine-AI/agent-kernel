@@ -24,7 +24,6 @@ export interface RunStateManagerLike {
 	transitionToPhase(phase: string): Promise<unknown>;
 }
 
-// TODO(port:S-STRUCT) RunContext stays a TypeScript type: it uses the imported type RunTrigger.
 export type RunContext = {
 	/** Primary grouping identity — required on every event this run emits. */
 	containerId: string;

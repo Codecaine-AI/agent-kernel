@@ -79,7 +79,6 @@ export const ResolvedKernelConcurrencyConfig = Schema.Struct({
 })
 export type ResolvedKernelConcurrencyConfig = typeof ResolvedKernelConcurrencyConfig.Type
 
-// TODO(port:S-STRUCT) KernelModelsConfig stays a TypeScript type: it uses the imported type ModelPriceTable.
 export interface KernelModelsConfig {
 	/**
 	 * Model aliases resolved at spawn: manifest (or variant) model strings are
@@ -100,7 +99,6 @@ export interface KernelLogger {
 	error(message: string, data?: Record<string, unknown>): void;
 }
 
-// TODO(port:S-STRUCT) KernelAppContext stays a TypeScript type: it uses the imported type RunStateManagerLike.
 /** Per-spawn app-shaped context returned by the `appContext` injection. */
 export interface KernelAppContext {
 	/** Becomes RunContext.stateManager for the spawned run. */
@@ -109,7 +107,6 @@ export interface KernelAppContext {
 	sessionData?: AppSessionData | null;
 }
 
-// TODO(port:S-STRUCT) KernelAppContextInput stays a TypeScript type: it uses the imported type KernelSpawnOptions.
 export interface KernelAppContextInput {
 	agentName: string;
 	/** Effective working directory for the spawn, when resolvable. */

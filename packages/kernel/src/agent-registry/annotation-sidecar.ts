@@ -42,7 +42,9 @@ import {
 	type PromptAnnotationStatus,
 	type PromptAnnotationTarget,
 } from "@codecaine-ai/prompt-kit/annotations";
-import { Schema } from "effect"
+import { Effect, Schema } from "effect";
+
+import { fromPromise, runPromise } from "../lib/run";
 
 export const ANNOTATIONS_SIDECAR_FILENAME = "annotations.json";
 
@@ -83,29 +85,26 @@ function contentHash(content: string): string {
 	return createHash("sha256").update(content).digest("hex");
 }
 
-// TODO(port:A-FN): atomicWriteFile: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /** Write temp + rename (same directory, hence atomic on POSIX). */
-async function atomicWriteFile(absPath: string, content: string): Promise<void> {
-	await mkdir(dirname(absPath), { recursive: true });
+function atomicWriteFile(absPath: string, content: string): Promise<void> {
 	const tempPath = `${absPath}.tmp-${randomUUID()}`;
-	try {
-		await writeFile(tempPath, content, "utf8");
-		await rename(tempPath, absPath);
-	} catch (error) {
-		try {
-			await unlink(tempPath);
-		} catch {
-			// best-effort cleanup
-		}
-		throw error;
-	}
+	return runPromise(
+		fromPromise("mkdir", () => mkdir(dirname(absPath), { recursive: true })).pipe(
+			Effect.andThen(
+				fromPromise("writeFile", () => writeFile(tempPath, content, "utf8")).pipe(
+					Effect.andThen(fromPromise("rename", () => rename(tempPath, absPath))),
+					// best-effort cleanup; the write or rename error stays the failure
+					Effect.tapError(() => fromPromise("unlink", () => unlink(tempPath)).pipe(Effect.ignore)),
+				),
+			),
+		),
+	);
 }
 
 // ---------------------------------------------------------------------------
 // Read / write
 // ---------------------------------------------------------------------------
 
-// TODO(port:S-ALIAS) AnnotationSidecarReadResult stays a TypeScript type: it uses the imported type PromptAnnotationsDocument.
 export type AnnotationSidecarReadResult =
 	| { ok: true; annotations: PromptAnnotationsDocument; hash: string | null }
 	| { ok: false; reason: "invalid"; errors: string[] };
@@ -163,7 +162,6 @@ async function writeSidecar(
 export const AnnotationSidecarFailure = Schema.Union([Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), reason: Schema.mutableKey(Schema.Literal("conflict")), currentHash: Schema.mutableKey(Schema.NullOr(Schema.String)) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), reason: Schema.mutableKey(Schema.Literal("invalid")), errors: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), reason: Schema.mutableKey(Schema.Literal("annotation-not-found")), annotationId: Schema.mutableKey(Schema.String) })])
 export type AnnotationSidecarFailure = typeof AnnotationSidecarFailure.Type
 
-// TODO(port:S-ALIAS) AnnotationSidecarListResult stays a TypeScript type: it uses the imported type PromptAnnotationsDocument.
 export type AnnotationSidecarListResult =
 	| {
 			ok: true;
@@ -174,7 +172,6 @@ export type AnnotationSidecarListResult =
 	  }
 	| { ok: false; reason: "invalid"; errors: string[] };
 
-// TODO(port:S-ALIAS) AnnotationSidecarMutationResult stays a TypeScript type: it uses the imported type PromptAnnotation.
 export type AnnotationSidecarMutationResult =
 	| {
 			ok: true;
@@ -185,12 +182,10 @@ export type AnnotationSidecarMutationResult =
 	  }
 	| AnnotationSidecarFailure;
 
-// TODO(port:S-ALIAS) AnnotationSidecarRemoveResult stays a TypeScript type: it uses the imported type PromptAnnotationsDocument.
 export type AnnotationSidecarRemoveResult =
 	| { ok: true; annotations: PromptAnnotationsDocument; hash: string }
 	| AnnotationSidecarFailure;
 
-// TODO(port:S-ALIAS) AnnotationSidecarPruneResult stays a TypeScript type: it uses the imported type PromptAnnotationsDocument.
 export type AnnotationSidecarPruneResult =
 	| {
 			ok: true;
@@ -252,7 +247,6 @@ export async function listAnnotations(
 	};
 }
 
-// TODO(port:S-STRUCT) AddAnnotationInput stays a TypeScript type: it uses the imported type PromptAnnotationIntent.
 export interface AddAnnotationInput {
 	/** Validated against the prompt annotation schema's target adapters. */
 	target: unknown;
@@ -339,7 +333,6 @@ export async function addAnnotationReply(
 	});
 }
 
-// TODO(port:S-STRUCT) SetAnnotationStatusInput stays a TypeScript type: it uses the imported type PromptAnnotationStatus.
 export interface SetAnnotationStatusInput {
 	status: PromptAnnotationStatus;
 	/** Optional resolution note persisted when resolving with a response. */

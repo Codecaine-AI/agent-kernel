@@ -35,7 +35,6 @@ import { redactDeep, redactHeaders } from "../redact";
 import type { EngineAttempt } from "../types";
 import { Schema } from "effect"
 
-// TODO(port:S-STRUCT) AttemptEventsInput stays a TypeScript type: it uses the imported type EngineAttempt.
 export interface AttemptEventsInput {
 	/** The engine's attempts, in any order. */
 	attempts: readonly EngineAttempt[];
@@ -50,7 +49,6 @@ export interface AttemptEventsInput {
 	selectedStopReason: string;
 }
 
-// TODO(port:S-STRUCT) AttemptEvents stays a TypeScript type: it uses the imported type TraceEvent.
 export interface AttemptEvents {
 	/** Turn start, snapshot, turn end per attempt, in attempt order. */
 	events: TraceEvent[];

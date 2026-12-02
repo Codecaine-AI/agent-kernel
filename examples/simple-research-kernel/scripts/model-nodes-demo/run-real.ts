@@ -222,7 +222,6 @@ export interface DemoCalls {
 	ExtractConfirmedCheckpointKnowledge(input: ConfirmedCheckpointInput, options?: object): Promise<ConfirmedCheckpointKnowledge>;
 	JudgeAdvisoryWithRationale(advisory: AdvisoryCase, options?: object): Promise<AdvisoryJudgement>;
 }
-// TODO(port:S-ALIAS) DemoFn stays a TypeScript type: it uses the generic type `FnName<DemoCalls>`.
 type DemoFn = FnName<DemoCalls>;
 const DEMO_FUNCTIONS: readonly DemoFn[] = [
 	"ContractProbe",
@@ -636,7 +635,6 @@ function modelsJsonKeys(path: string): string[] {
 
 const toolText = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
 
-// TODO(port:S-STRUCT) FauxWorker stays a TypeScript type: it uses the imported type FauxProviderHandle.
 interface FauxWorker {
 	faux: FauxProviderHandle;
 	factory: ExtensionFactory;
@@ -848,7 +846,6 @@ export const NodeRunReport = Schema.Struct({
 })
 export type NodeRunReport = typeof NodeRunReport.Type
 
-// TODO(port:S-STRUCT) RunRealResult stays a TypeScript type: it uses the imported type DoctorReport.
 export interface RunRealResult {
 	kernelId: string;
 	containerId: string;

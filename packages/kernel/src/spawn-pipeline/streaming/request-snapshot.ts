@@ -131,7 +131,6 @@ export interface RequestSnapshotLoggerLike {
 	error(message: string, data?: Record<string, unknown>): void;
 }
 
-// TODO(port:S-STRUCT) RequestSnapshotRecorderOptions stays a TypeScript type: it uses the imported type KernelDatabase.
 export interface RequestSnapshotRecorderOptions {
 	db: KernelDatabase;
 	traceWriter: TraceWriterSink;
@@ -182,7 +181,6 @@ export interface RequestSnapshotRecorder {
 	flush(): Promise<void>;
 }
 
-// TODO(port:S-STRUCT) MessageLike stays a TypeScript type: it mixes an index signature with named keys.
 interface MessageLike {
 	role?: string;
 	content?: unknown;
@@ -209,7 +207,6 @@ function isSentToModel(message: MessageLike): boolean {
 	}
 }
 
-// TODO(port:S-STRUCT) BlockLike stays a TypeScript type: it mixes an index signature with named keys.
 interface BlockLike {
 	type?: string;
 	text?: string;
@@ -219,7 +216,6 @@ interface BlockLike {
 	[key: string]: unknown;
 }
 
-// TODO(port:S-STRUCT) TurnCapture stays a TypeScript type: it uses MessageLike, which stays a TypeScript type.
 interface TurnCapture {
 	turnNumber: number;
 	systemPrompt: string | null;

@@ -97,7 +97,6 @@ export interface KernelAgentSessionLike {
 	abort(): void;
 }
 
-// TODO(port:S-ALIAS) KernelAgentSessionEventLike stays a TypeScript type: it mixes an index signature with named keys.
 export type KernelAgentSessionEventLike =
 	| { type: "turn_end" }
 	| { type: "message_start" }
@@ -123,5 +122,4 @@ export interface KernelSessionManagerLike {
 	appendMessage(message: any): unknown;
 }
 
-// TODO(port:S-ALIAS) KernelRuntimeState stays a TypeScript type: it uses the imported type RuntimeState.
 export type KernelRuntimeState = RuntimeState;

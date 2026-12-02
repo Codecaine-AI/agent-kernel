@@ -38,7 +38,6 @@ import {
 	type AnnotationSidecarMutationResult,
 } from "./agent-registry/annotation-sidecar";
 
-// TODO(port:S-ALIAS) KernelCatalogAnnotationsListResult stays a TypeScript type: it uses the imported type PromptAnnotationsDocument.
 /** 200 body of `GET .../catalog/agents/:name/annotations`. */
 export type KernelCatalogAnnotationsListResult =
 	| {
@@ -51,7 +50,6 @@ export type KernelCatalogAnnotationsListResult =
 	  }
 	| { ok: false; errors: string[] };
 
-// TODO(port:S-ALIAS) KernelCatalogAnnotationWriteResult stays a TypeScript type: it uses the imported type PromptAnnotation.
 export type KernelCatalogAnnotationWriteResult =
 	| {
 			ok: true;
@@ -63,14 +61,12 @@ export type KernelCatalogAnnotationWriteResult =
 	| { ok: false; errors: string[] }
 	| { ok: false; annotationNotFound: string };
 
-// TODO(port:S-ALIAS) KernelCatalogAnnotationRemoveResult stays a TypeScript type: it uses the imported type PromptAnnotationsDocument.
 export type KernelCatalogAnnotationRemoveResult =
 	| { ok: true; annotations: PromptAnnotationsDocument; hash: string }
 	| { ok: false; currentHash: string | null }
 	| { ok: false; errors: string[] }
 	| { ok: false; annotationNotFound: string };
 
-// TODO(port:S-ALIAS) KernelCatalogAnnotationPruneResult stays a TypeScript type: it uses the imported type PromptAnnotationsDocument.
 export type KernelCatalogAnnotationPruneResult =
 	| {
 			ok: true;

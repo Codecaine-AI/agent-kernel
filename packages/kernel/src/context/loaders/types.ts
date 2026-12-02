@@ -55,13 +55,11 @@ export type TextLoaderDeclaration = typeof TextLoaderDeclaration.Type
 export const KernelLoaderDeclaration = Schema.Union([FileLoaderDeclaration, DirectoryLoaderDeclaration, SkillLoaderDeclaration, CommandLoaderDeclaration, TextLoaderDeclaration])
 export type KernelLoaderDeclaration = typeof KernelLoaderDeclaration.Type
 
-// TODO(port:S-STRUCT) CustomLoaderDeclaration stays a TypeScript type: it mixes an index signature with named keys.
 export interface CustomLoaderDeclaration {
 	kind: string;
 	[key: string]: unknown;
 }
 
-// TODO(port:S-ALIAS) LoaderDeclaration stays a TypeScript type: it uses CustomLoaderDeclaration, which stays a TypeScript type.
 export type LoaderDeclaration =
 	| KernelLoaderDeclaration
 	| CustomLoaderDeclaration;
@@ -71,7 +69,6 @@ export type LoaderOfKind<K extends LoaderDeclaration["kind"]> = Extract<
 	{ kind: K }
 >;
 
-// TODO(port:S-STRUCT) LoaderResolveContext stays a TypeScript type: it uses `Record<string, any> & { _syntheticState?: Record<string, unknown> }`, which has no exact Schema.
 export interface LoaderResolveContext {
 	cwd: string;
 	activeSessionDir?: string;

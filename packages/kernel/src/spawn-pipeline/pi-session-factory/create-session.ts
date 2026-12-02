@@ -41,7 +41,6 @@ export const SessionBindingInput = Schema.Struct({
 })
 export type SessionBindingInput = typeof SessionBindingInput.Type
 
-// TODO(port:S-STRUCT) CreatePiSessionInput stays a TypeScript type: it uses the imported type ResolvedAgent.
 export interface CreatePiSessionInput {
 	resolved: ResolvedAgent;
 	ctx?: ExtensionContext | null | undefined;
@@ -65,7 +64,6 @@ export interface CreatePiSessionInput {
 	logger?: PiSessionFactoryLoggerLike;
 }
 
-// TODO(port:S-STRUCT) CreatePiSessionResult stays a TypeScript type: it uses the imported type AgentSession.
 export interface CreatePiSessionResult {
 	session: AgentSession;
 	model: Model<any> | undefined;

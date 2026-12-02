@@ -1,7 +1,6 @@
 import type { RunContext, RunStateManagerLike, RunTrigger } from "../../run-context";
 import type { TraceWriterSink } from "../../subagents/types";
 
-// TODO(port:S-STRUCT) BuildRunContextOptions stays a TypeScript type: it uses the imported type RunTrigger.
 export interface BuildRunContextOptions {
 	containerId: string;
 	trigger: RunTrigger;

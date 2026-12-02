@@ -56,7 +56,6 @@ import {
 import { PROMPT_EDITOR_AGENT_NAME } from "./types";
 import type { PromptEditRequestInput } from "./types";
 
-// TODO(port:S-STRUCT) LaunchPromptEditSessionOptions stays a TypeScript type: it uses the generic type `Pick<AgentRegistry, "tryGet">`.
 export interface LaunchPromptEditSessionOptions {
 	/** The kernel's agent registry (`await kernel.registry()` / buildRegistry). */
 	registry: Pick<AgentRegistry, "tryGet">;
@@ -118,7 +117,6 @@ export interface LaunchedPromptEditSession {
 	};
 }
 
-// TODO(port:S-ALIAS) LaunchPromptEditSessionFailure stays a TypeScript type: it uses the imported type SkippedAnnotation.
 export type LaunchPromptEditSessionFailure =
 	| { ok: false; reason: "unknown-agent"; targetAgent: string }
 	| { ok: false; reason: "annotations-invalid"; errors: string[] }
@@ -133,7 +131,6 @@ export type LaunchPromptEditSessionFailure =
 			skipped: SkippedAnnotation[];
 	  };
 
-// TODO(port:S-ALIAS) LaunchPromptEditSessionResult stays a TypeScript type: it uses LaunchedPromptEditSession, which stays a TypeScript type.
 export type LaunchPromptEditSessionResult =
 	| LaunchedPromptEditSession
 	| LaunchPromptEditSessionFailure;

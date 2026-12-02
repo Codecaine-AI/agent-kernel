@@ -37,7 +37,6 @@ export const STEP_SUMMARY_MAX_BYTES = 4096;
 /** step_end.events cap; later addEvent calls are dropped. */
 export const STEP_MAX_EVENTS = 20;
 
-// TODO(port:S-ALIAS) Attributes stays a TypeScript type: it uses the imported type StepAttributeValue.
 type Attributes = Record<string, StepAttributeValue>;
 
 /** Where a span hangs: its container and, when known, its parent run. */

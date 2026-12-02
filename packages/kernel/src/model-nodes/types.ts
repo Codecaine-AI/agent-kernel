@@ -19,15 +19,13 @@ import type {
 	TraceTags,
 	TurnUsage,
 } from "@codecaine-ai/agent-kernel-protocol";
-import { Schema } from "effect"
+import { Data, Schema } from "effect"
 
 export type { AbstainReason, ConfidenceSource, Decision, ThresholdApplied };
 
 export const JsonPrimitive = Schema.NullOr(Schema.Union([Schema.String, Schema.Number, Schema.Boolean]))
 export type JsonPrimitive = typeof JsonPrimitive.Type
-// TODO(port:S-ALIAS) JsonValue stays a TypeScript type: it refers to itself, and a recursive Schema needs Schema.suspend.
 export type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
-// TODO(port:S-STRUCT) JsonObject stays a TypeScript type: it uses JsonValue, which stays a TypeScript type.
 export type JsonObject = { [key: string]: JsonValue };
 
 // ── scope shared by every node ────────────────────────────────────────────────
@@ -64,7 +62,6 @@ export interface NodeScopeOptions {
 export const KernelNodeErrorCode = Schema.Literals(["no-db", "no-container", "unknown-parent-run", "no-engine", "unknown-function", "invalid-request", "row-write-failed", "in-flight-elsewhere"])
 export type KernelNodeErrorCode = typeof KernelNodeErrorCode.Type
 
-// TODO(port:S-STRUCT) KernelNodeErrorOptions stays a TypeScript type: it uses GateResult, which stays a TypeScript type.
 export interface KernelNodeErrorOptions {
 	cause?: unknown;
 	/** A computed call value whose completion write failed (§4.6). */
@@ -75,19 +72,23 @@ export interface KernelNodeErrorOptions {
 	executionError?: unknown;
 }
 
-export class KernelNodeError extends Error {
+export class KernelNodeError extends Data.TaggedError("KernelNodeError")<{
 	readonly code: KernelNodeErrorCode;
+	readonly message: string;
+	readonly cause?: unknown;
 	readonly value?: unknown;
 	readonly gateResult?: GateResult;
 	readonly executionError?: unknown;
-
+}> {
 	constructor(code: KernelNodeErrorCode, message?: string, options: KernelNodeErrorOptions = {}) {
-		super(message ?? code, options.cause !== undefined ? { cause: options.cause } : undefined);
-		this.name = "KernelNodeError";
-		this.code = code;
-		if ("value" in options) this.value = options.value;
-		if (options.gateResult !== undefined) this.gateResult = options.gateResult;
-		if ("executionError" in options) this.executionError = options.executionError;
+		super({
+			code,
+			message: message ?? code,
+			...(options.cause !== undefined && { cause: options.cause }),
+			...("value" in options && { value: options.value }),
+			...(options.gateResult !== undefined && { gateResult: options.gateResult }),
+			...("executionError" in options && { executionError: options.executionError }),
+		});
 	}
 }
 
@@ -106,7 +107,6 @@ export type CallArgs<C, K extends FnName<C>> =
 	Required<Parameters<FnOf<C, K>>> extends [...infer A, unknown] ? A : never;
 export type CallResult<C, K extends FnName<C>> = Awaited<ReturnType<FnOf<C, K>>>;
 
-// TODO(port:S-STRUCT) KernelCallOptions stays a TypeScript type: it uses NodeScopeOptions, which stays a TypeScript type.
 export interface KernelCallOptions extends NodeScopeOptions {
 	/** Default: "parent-tool" when parentToolUseId is passed; else "post-run" with a parent run; else "system" (§4.6). */
 	trigger?: Exclude<NodeTrigger, "operator">;
@@ -143,7 +143,6 @@ export const ResolvedRoute = Schema.Struct({
 })
 export type ResolvedRoute = typeof ResolvedRoute.Type
 
-// TODO(port:S-STRUCT) EngineAttempt stays a TypeScript type: it uses the generic type `Omit<TurnUsage, "costEstimate">`.
 export interface EngineAttempt {
 	transport: "baml-http" | "pi";
 	clientName: string;
@@ -164,7 +163,6 @@ export interface EngineAttempt {
 export const CallFailure = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("parse")), message: Schema.mutableKey(Schema.String), rawOutput: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("http")), status: Schema.mutableKey(Schema.Number), rawResponse: Schema.mutableKey(Schema.optional(Schema.String)) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("timeout")) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("aborted")) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("finish_reason")), finishReason: Schema.mutableKey(Schema.optional(Schema.String)), rawOutput: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("route")), message: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("other")), message: Schema.mutableKey(Schema.String) })])
 export type CallFailure = typeof CallFailure.Type
 
-// TODO(port:S-STRUCT) PiTransportRequest stays a TypeScript type: it uses the type AbortSignal, which has no Schema here.
 export interface PiTransportRequest {
 	systemPrompt?: string;
 	messages: Array<{ role: "user" | "assistant"; text: string }>;
@@ -219,16 +217,14 @@ export interface CallEngine<C> {
 	invoke<K extends FnName<C>>(req: CallEngineInvokeRequest<C, K>): Promise<CallEngineOutcome<C, K>>;
 }
 
-export class KernelCallError extends Error {
+export class KernelCallError extends Data.TaggedError("KernelCallError")<{
 	readonly runId: string;
 	/** Its message never contains prompts or raw output. */
 	readonly failure: CallFailure;
-
+	readonly message: string;
+}> {
 	constructor(functionName: string, runId: string, failure: CallFailure) {
-		super(`${functionName} failed: ${failure.kind}`);
-		this.name = "KernelCallError";
-		this.runId = runId;
-		this.failure = failure;
+		super({ runId, failure, message: `${functionName} failed: ${failure.kind}` });
 	}
 }
 
@@ -259,7 +255,6 @@ export const ScoreQuestion = Schema.Struct({
 export type ScoreQuestion = typeof ScoreQuestion.Type
 export const DecisionQuestion = Schema.Union([BoolQuestion, ChoiceQuestion, ScoreQuestion])
 export type DecisionQuestion = typeof DecisionQuestion.Type
-// TODO(port:S-ALIAS) DecisionState stays a TypeScript type: it uses JsonObject, which stays a TypeScript type.
 export type DecisionState = JsonObject | string;
 
 export const DecisionEngineId = Schema.Literals(["jev", "openai-decisions", "pi-ai", "baml"])
@@ -333,7 +328,6 @@ export function toPiQuestions(q: Record<string, DecisionQuestion>): Record<strin
 	return out;
 }
 
-// TODO(port:S-STRUCT) EngineRequest stays a TypeScript type: it uses the imported type PiJsonObject.
 /** Engine seam (implemented by decide/pi-engine; tests inject fakes). */
 export interface EngineRequest {
 	/** "provider/id" */
@@ -381,13 +375,12 @@ export interface DecisionEngine {
 	classify(request: EngineRequest): Promise<EngineResult>;
 }
 
-export class KernelDecideValidationError extends Error {
+export class KernelDecideValidationError extends Data.TaggedError("KernelDecideValidationError")<{
 	readonly issues: string[];
-
+	readonly message: string;
+}> {
 	constructor(issues: string[]) {
-		super(`invalid decision request: ${issues.length} issue${issues.length === 1 ? "" : "s"}`);
-		this.name = "KernelDecideValidationError";
-		this.issues = issues;
+		super({ issues, message: `invalid decision request: ${issues.length} issue${issues.length === 1 ? "" : "s"}` });
 	}
 }
 
@@ -436,7 +429,6 @@ export type GateCheckSpec =
 			timeoutMs?: number;
 	  };
 
-// TODO(port:S-STRUCT) KernelGateOptions stays a TypeScript type: it uses the type AbortSignal, which has no Schema here.
 export interface KernelGateOptions {
 	containerId?: string;
 	parentRunId?: string | undefined;
@@ -449,7 +441,6 @@ export interface KernelGateOptions {
 export const CheckResult = Schema.Literals(["pass", "fail", "abstain", "skipped"])
 export type CheckResult = typeof CheckResult.Type
 
-// TODO(port:S-STRUCT) GateCheckResult stays a TypeScript type: it uses the generic type `Exclude<CheckResult, "skipped">`.
 export interface GateCheckResult {
 	name: string;
 	kind: "step" | "decide";
@@ -468,7 +459,6 @@ export interface GateCheckResult {
 	}>;
 }
 
-// TODO(port:S-STRUCT) GateResult stays a TypeScript type: it uses GateCheckResult, which stays a TypeScript type.
 export interface GateResult {
 	gateName: string;
 	spanId: string;
@@ -480,16 +470,14 @@ export interface GateResult {
 	durationMs: number;
 }
 
-export class KernelGateError extends Error {
+export class KernelGateError extends Data.TaggedError("KernelGateError")<{
 	readonly gateResult: GateResult;
-	override readonly cause: unknown;
-
+	readonly cause: unknown;
+	readonly message: string;
+}> {
 	constructor(gateResult: GateResult, cause: unknown) {
 		const code = cause instanceof KernelNodeError ? cause.code : "error";
-		super(`gate ${gateResult.gateName} failed: ${code}`);
-		this.name = "KernelGateError";
-		this.gateResult = gateResult;
-		this.cause = cause;
+		super({ gateResult, cause, message: `gate ${gateResult.gateName} failed: ${code}` });
 	}
 }
 
@@ -503,11 +491,9 @@ export interface KernelCallsConfig<C> {
 	reasoning?: "low" | "medium" | "high";
 }
 
-// TODO(port:S-ALIAS) PiDecisionModels stays a TypeScript type: it uses the generic type `Pick<PiModels, "classify" | "getModelOfType" | "getModelsOfType">`.
 /** The Pi models surface decisions need; a ModelRuntime or ModelRegistry satisfies it. */
 export type PiDecisionModels = Pick<PiModels, "classify" | "getModelOfType" | "getModelsOfType">;
 
-// TODO(port:S-STRUCT) KernelDecideConfig stays a TypeScript type: it uses DecisionEngine, which stays a TypeScript type.
 export interface KernelDecideConfig {
 	/** Default createPiDecisionEngine({ models: piModels() }). */
 	engine?: DecisionEngine;
@@ -530,7 +516,6 @@ export interface KernelDecideConfig {
 	wirePrecision?: Record<string, number>;
 }
 
-// TODO(port:S-STRUCT) KernelNodesConfig stays a TypeScript type: it uses `import("./context").PiModelsSource`, which has no exact Schema.
 export interface KernelNodesConfig {
 	/** Freshness window for a "running" node run written without deadline_at (default 10 min). */
 	staleAfterMs?: number;

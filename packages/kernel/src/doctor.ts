@@ -525,7 +525,6 @@ function spanKey(type: string, spanId: string): string {
  * for review: doctor is where a shim that outlived its migration surfaces.
  * ------------------------------------------------------------------------ */
 
-// TODO(port:S-STRUCT) BundleLayoutWarning stays a TypeScript type: it uses the imported type BundleSection.
 /** One bundle section that exists in both the file and the folder form. */
 export interface BundleLayoutWarning {
 	/** Absolute path of the bundle directory. */
@@ -538,14 +537,12 @@ export interface BundleLayoutWarning {
 	message: string;
 }
 
-// TODO(port:S-STRUCT) CatalogBundleSummary stays a TypeScript type: it uses the imported type BundleSection.
 export interface CatalogBundleSummary {
 	agentDir: string;
 	/** Resolved form per section; null where the section is absent. */
 	forms: Record<BundleSection, BundleEntryForm | null>;
 }
 
-// TODO(port:S-STRUCT) CatalogDoctorReport stays a TypeScript type: it uses CatalogBundleSummary, which stays a TypeScript type.
 export interface CatalogDoctorReport {
 	checkedAt: string;
 	roots: string[];

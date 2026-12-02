@@ -49,7 +49,6 @@ import { Schema } from "effect"
 export const ModelNodeKind = Schema.Literals(["call", "decision"])
 export type ModelNodeKind = typeof ModelNodeKind.Type
 
-// TODO(port:S-ALIAS) NodeStartFields stays a TypeScript type: it uses the generic type `Omit< CallStartData, | "run_id" | "node_kind" | "function_name" | "trigger" | "parent_run_id" | "parent_tool_use_id" | "request_id" | "attempt" | "deadline_at" | "display_label" >`.
 /** call_start fields the kind supplies; the lifecycle fills identity, scope, request and deadline. */
 export type NodeStartFields = Omit<
 	CallStartData,
@@ -65,7 +64,6 @@ export type NodeStartFields = Omit<
 	| "display_label"
 >;
 
-// TODO(port:S-ALIAS) NodeEndFields stays a TypeScript type: it uses the generic type `Omit<CallEndData, "run_id" | "node_kind" | "function_name" | "duration_ms" | "gate_span_id">`.
 /** call_end fields the kind supplies; the lifecycle fills identity, duration and gate span. */
 export type NodeEndFields = Omit<CallEndData, "run_id" | "node_kind" | "function_name" | "duration_ms" | "gate_span_id">;
 
@@ -113,7 +111,6 @@ export interface NodeExecution<TOutcome> {
 	secrets?: readonly string[];
 }
 
-// TODO(port:S-STRUCT) NodeReplayInput stays a TypeScript type: it uses the imported type KernelDatabase.
 export interface NodeReplayInput {
 	db: KernelDatabase;
 	ids: NodeIds;

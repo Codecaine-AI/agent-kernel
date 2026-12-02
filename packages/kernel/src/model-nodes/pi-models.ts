@@ -122,7 +122,6 @@ export function splitModelRef(ref: string): { provider: string; modelId: string 
 	return { provider: ref.slice(0, slash), modelId: ref.slice(slash + 1) };
 }
 
-// TODO(port:S-ALIAS) CallRouteResult stays a TypeScript type: it uses the imported type ResolvedRoute.
 export type CallRouteResult =
 	| { ok: true; route: ResolvedRoute; model: Model<Api>; secrets: string[] }
 	| { ok: false; failure: { kind: "route"; message: string } };
@@ -173,7 +172,6 @@ function routeFailure(reason: RouteFailureReason): { ok: false; failure: { kind:
 
 // ── Pi transport ──────────────────────────────────────────────────────────────
 
-// TODO(port:S-STRUCT) PiTransportOptions stays a TypeScript type: it uses `typeof fetch`, which has no exact Schema.
 export interface PiTransportOptions {
 	reasoning: PiReasoning;
 	/** The preflight secret set from `resolveCallRoute`. */
@@ -339,7 +337,6 @@ function toUsage(message: AssistantMessage): EngineAttempt["usage"] {
 
 // ── the wrapping fetch ────────────────────────────────────────────────────────
 
-// TODO(port:S-STRUCT) CapturedExchange stays a TypeScript type: it uses the generic type `NonNullable<EngineAttempt["request"]>`.
 interface CapturedExchange {
 	startedAtMs: number;
 	status: number | null;

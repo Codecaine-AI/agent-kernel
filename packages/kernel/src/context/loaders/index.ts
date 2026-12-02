@@ -29,7 +29,6 @@ import { fileLoader } from "./file";
 import { createSkillLoader, type SkillRegistryLike } from "./skill";
 import { textLoader } from "./text";
 
-// TODO(port:S-STRUCT) CreateDefaultCatalogOptions stays a TypeScript type: it uses the imported type SkillRegistryLike.
 export interface CreateDefaultCatalogOptions {
 	skillRegistry?: SkillRegistryLike;
 }

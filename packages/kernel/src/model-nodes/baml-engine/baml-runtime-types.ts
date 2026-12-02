@@ -30,7 +30,6 @@ export interface BamlHttpBodyLike {
 	json(): any;
 }
 
-// TODO(port:S-STRUCT) BamlHttpRequestLike stays a TypeScript type: it uses `object`, which has no exact Schema.
 export interface BamlHttpRequestLike {
 	readonly method: string;
 	readonly url: string;
@@ -39,7 +38,6 @@ export interface BamlHttpRequestLike {
 	readonly body: BamlHttpBodyLike;
 }
 
-// TODO(port:S-STRUCT) BamlHttpResponseLike stays a TypeScript type: it uses `object`, which has no exact Schema.
 export interface BamlHttpResponseLike {
 	readonly status: number;
 	readonly headers: object;
@@ -63,13 +61,11 @@ export interface BamlLlmCallLike {
 	sseResponses?(): BamlSseLike[] | null;
 }
 
-// TODO(port:S-STRUCT) BamlFunctionLogLike stays a TypeScript type: it uses BamlLlmCallLike, which stays a TypeScript type.
 export interface BamlFunctionLogLike {
 	readonly calls: BamlLlmCallLike[];
 	readonly rawLlmResponse: string | null;
 }
 
-// TODO(port:S-STRUCT) BamlCollectorLike stays a TypeScript type: it uses BamlFunctionLogLike, which stays a TypeScript type.
 export interface BamlCollectorLike {
 	readonly last: BamlFunctionLogLike | null;
 }

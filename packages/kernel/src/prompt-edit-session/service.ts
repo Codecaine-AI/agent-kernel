@@ -122,7 +122,6 @@ import { Schema } from "effect"
 export const PromptEditReviewStatus = Schema.Literals(["pending", "applied", "rejected", "undone"])
 export type PromptEditReviewStatus = typeof PromptEditReviewStatus.Type
 
-// TODO(port:S-STRUCT) PromptEditSessionRequestState stays a TypeScript type: it uses the imported type PromptEditTarget.
 /** One request entry as served to the review UI: session entry + review overlay. */
 export interface PromptEditSessionRequestState {
 	alias: string;
@@ -138,7 +137,6 @@ export interface PromptEditSessionRequestState {
 	review: PromptEditReviewStatus;
 }
 
-// TODO(port:S-STRUCT) PromptEditSessionProposalState stays a TypeScript type: it uses the imported type PromptStep.
 /** One staged proposal as served to the review UI (diff-ready renders). */
 export interface PromptEditSessionProposalState {
 	transactionId: string;
@@ -168,7 +166,6 @@ export const PromptEditSessionAgentState = Schema.Struct({
 })
 export type PromptEditSessionAgentState = typeof PromptEditSessionAgentState.Type
 
-// TODO(port:S-STRUCT) PromptEditSessionState stays a TypeScript type: it uses the imported type PromptEditSessionStatus.
 /** Full session state snapshot (GET session / SSE hello event). */
 export interface PromptEditSessionState {
 	sessionId: string;
@@ -193,7 +190,6 @@ export interface PromptEditSessionState {
 	agent: PromptEditSessionAgentState;
 }
 
-// TODO(port:S-STRUCT) PromptEditSessionSummary stays a TypeScript type: it uses the imported type PromptEditSessionStatus.
 /** One row of the session listing. */
 export interface PromptEditSessionSummary {
 	sessionId: string;
@@ -208,7 +204,6 @@ export interface PromptEditSessionSummary {
 	scope: string[] | null;
 }
 
-// TODO(port:S-ALIAS) PromptEditSessionStreamEvent stays a TypeScript type: it uses the imported type PromptEditSessionEvent.
 /** Everything the SSE stream carries: session events, service review events,
  * the hello snapshot, and the terminal dispose marker. */
 export type PromptEditSessionStreamEvent =
@@ -272,7 +267,6 @@ export const RejectPromptEditProposalFailure = Schema.Union([Schema.Struct({ kin
 }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("discard_failed")), message: Schema.mutableKey(Schema.String) })])
 export type RejectPromptEditProposalFailure = typeof RejectPromptEditProposalFailure.Type
 
-// TODO(port:S-ALIAS) RejectPromptEditProposalResult stays a TypeScript type: it uses the imported type PromptEditRequestEntry.
 export type RejectPromptEditProposalResult =
 	| {
 			ok: true;
@@ -295,7 +289,6 @@ export type UndoAcceptedProposalFailure = typeof UndoAcceptedProposalFailure.Typ
 export const UndoAcceptedProposalResult = Schema.Union([Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(true)), alias: Schema.mutableKey(Schema.String), transactionId: Schema.mutableKey(Schema.String), hash: Schema.mutableKey(Schema.String) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), failure: Schema.mutableKey(UndoAcceptedProposalFailure) })])
 export type UndoAcceptedProposalResult = typeof UndoAcceptedProposalResult.Type
 
-// TODO(port:S-ALIAS) CreatePromptEditSessionFailure stays a TypeScript type: it uses the imported type LaunchPromptEditSessionFailure.
 /**
  * Everything that can stop a session from being created: the launch failures
  * plus the service-level concurrency refusal (see the header — one live
@@ -311,12 +304,10 @@ export type CreatePromptEditSessionFailure =
 			sessionId: string;
 	  };
 
-// TODO(port:S-ALIAS) CreatePromptEditSessionResult stays a TypeScript type: it uses PromptEditSessionState, which stays a TypeScript type.
 export type CreatePromptEditSessionResult =
 	| { ok: true; state: PromptEditSessionState }
 	| CreatePromptEditSessionFailure;
 
-// TODO(port:S-ALIAS) PromptEditSimpleResult stays a TypeScript type: it uses the imported type PromptEditRequestEntry.
 export type PromptEditSimpleResult =
 	| { ok: true; request: PromptEditRequestEntry }
 	| { ok: false; message: string };
@@ -325,7 +316,6 @@ export type PromptEditSimpleResult =
 // Service
 // ---------------------------------------------------------------------------
 
-// TODO(port:S-STRUCT) CreatePromptEditSessionInput stays a TypeScript type: it uses the imported type PromptEditRequestInput.
 export interface CreatePromptEditSessionInput {
 	instruction?: string | undefined;
 	/**
@@ -428,7 +418,6 @@ export interface CreatePromptEditSessionServiceOptions {
 	now?: () => string;
 }
 
-// TODO(port:S-STRUCT) AppliedProposalRecord stays a TypeScript type: it uses the imported type PromptStep.
 interface AppliedProposalRecord {
 	alias: string;
 	transactionId: string;

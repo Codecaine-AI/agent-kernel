@@ -149,7 +149,6 @@ function criteriaIssues(type: DecisionQuestion["type"], criteria: unknown, label
 	return issues;
 }
 
-// TODO(port:S-ALIAS) StateCheck stays a TypeScript type: it uses the imported type PiJsonObject.
 export type StateCheck = { ok: true; state: PiJsonObject; json: string } | { ok: false; issues: string[] };
 
 /** A plain JSON object, or a string wrapped as `{ text }`; serialized size ≤ 2 MB. */
