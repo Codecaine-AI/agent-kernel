@@ -4,8 +4,12 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "workspaces": ["packages/*", "examples/*"],
+  "workspaces": [
+    "packages/*",
+    "examples/*"
+  ],
   "scripts": {
+    "mirror": "gh release download effect-ui-9a74c82 -R Codecaine-AI/stack-port -D .mirror --skip-existing && shasum -a 256 -c mirror.sha256",
     "core-harness": "bun packages/core-harness/src/server.ts",
     "init:core-manifest": "bun packages/core-harness/src/init-manifest.ts",
     "dev:simple-research": "bun run --cwd examples/simple-research-kernel dev",
@@ -30,5 +34,8 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "typescript": "^5"
+  },
+  "overrides": {
+    "@effect/ui": "file:.mirror/effect-ui-0.0.0-9a74c82.tgz"
   }
 }

@@ -5,17 +5,15 @@ import {
 	loadStyleRailWidth as loadWidthShared,
 	saveStyleRailCollapsed as saveShared,
 	saveStyleRailWidth as saveWidthShared,
-	STYLE_RAIL_MAX_WIDTH,
-	STYLE_RAIL_MIN_WIDTH
-} from "@codecaine-ai/agent-kernel-viewer-shell";
+} from "@codecaine-ai/agent-kernel-viewer-shell/effect";
 
 import { RESEARCH_STYLE_CONFIG } from "@/shared/style-settings";
 
-export { clampStyleRailWidth, STYLE_RAIL_MAX_WIDTH, STYLE_RAIL_MIN_WIDTH };
+export { clampStyleRailWidth };
 
 export const loadStyleRailCollapsed = () => loadShared(RESEARCH_STYLE_CONFIG);
 export const saveStyleRailCollapsed = (collapsed: boolean) => saveShared(RESEARCH_STYLE_CONFIG, collapsed);
-export const loadStyleRailWidth = () => loadWidthShared(RESEARCH_STYLE_CONFIG);
+const loadStyleRailWidth = () => loadWidthShared(RESEARCH_STYLE_CONFIG);
 export const saveStyleRailWidth = (width: number) => saveWidthShared(RESEARCH_STYLE_CONFIG, width);
 
 /**

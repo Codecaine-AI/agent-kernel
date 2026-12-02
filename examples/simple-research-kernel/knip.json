@@ -1,0 +1,15 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": [
+    "src/main.ts",
+    "src/server.ts",
+    "src/agent-catalog/*/tools/index.ts",
+    "src/agent-catalog/*/context/index.ts",
+    "scripts/**/*.ts",
+    "browser/main.ts",
+    "browser/vite.config.ts",
+    "src/**/*.browser.fixture.ts",
+    "src/**/*.test.ts"
+  ],
+  "ignoreDependencies": ["@effect/language-service"]
+}

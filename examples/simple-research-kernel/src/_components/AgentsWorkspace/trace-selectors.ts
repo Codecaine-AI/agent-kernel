@@ -6,7 +6,6 @@ import type {
 
 import type {
 	AgentContextPreviewSummary,
-	AgentRuntimeSummary,
 	RenderedPromptSummary
 } from "@/shared/types";
 
@@ -98,36 +97,4 @@ export function collectLatestContextPreviews(
 	}
 
 	return byAgent;
-}
-
-export function summarizeAgentRuntime(
-	detail: KernelTraceSessionDetail | null,
-	agentName: string
-): AgentRuntimeSummary {
-	if (!detail) {
-		return {
-			sessionCount: 0,
-			runCount: 0,
-			completedRuns: 0,
-			runningRuns: 0,
-			eventCount: 0,
-			latestActivityAt: null
-		};
-	}
-
-	const sessionIds = new Set(
-		detail.pi_sessions.filter((session) => session.agentName === agentName).map((session) => session.id)
-	);
-	const runs = detail.agent_runs.filter((run) => run.agentName === agentName);
-	const events = detail.events.filter((event) => event.piSessionId && sessionIds.has(event.piSessionId));
-	const latestEvent = events.at(-1);
-
-	return {
-		sessionCount: sessionIds.size,
-		runCount: runs.length,
-		completedRuns: runs.filter((run) => run.status === "done").length,
-		runningRuns: runs.filter((run) => run.status === "running").length,
-		eventCount: events.length,
-		latestActivityAt: latestEvent?.timestamp ?? runs.at(-1)?.endedAt ?? runs.at(-1)?.startedAt ?? null
-	};
 }

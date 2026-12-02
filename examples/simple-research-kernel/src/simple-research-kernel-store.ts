@@ -29,13 +29,13 @@ import { attempt, runSync } from "./lib/run";
 // Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
 
 /** A requested path outside the research session. */
-export class SessionPathError extends Data.TaggedError("SessionPathError")<{ readonly message: string }> {}
+class SessionPathError extends Data.TaggedError("SessionPathError")<{ readonly message: string }> {}
 
 /** A research run whose required artifacts are missing or invalid at completion. */
-export class RunArtifactError extends Data.TaggedError("RunArtifactError")<{ readonly message: string }> {}
+class RunArtifactError extends Data.TaggedError("RunArtifactError")<{ readonly message: string }> {}
 
 export const KERNEL_ID = "simple-research-kernel";
-export const PHASE = "research";
+const PHASE = "research";
 export const EXAMPLE_ROOT = resolve(import.meta.dir, "..");
 const AGENT_CATALOG_DIR = join(import.meta.dir, "agent-catalog");
 export const WORKING_MEMORY_DIR = join(EXAMPLE_ROOT, "research-memory");

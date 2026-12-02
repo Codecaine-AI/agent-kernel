@@ -1,11 +1,16 @@
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import react from "@vitejs/plugin-react";
+import { Config, Effect } from "effect";
 import { defineConfig } from "vite";
 
-const port = Number(process.env.FRONTEND_PORT ?? 5174);
-const apiTarget = process.env.API_TARGET ?? "http://127.0.0.1:8788";
+/** The environment, read once when Vite loads the config: the dev port and the API server it proxies to. */
+const { port, apiTarget } = Effect.runSync(
+	Config.all({
+		port: Config.Port("FRONTEND_PORT").pipe(Config.withDefault(5174)),
+		apiTarget: Config.String("API_TARGET").pipe(Config.withDefault("http://127.0.0.1:8788"))
+	})
+);
 
 /**
  * @codecaine-ai/prompt-kit and @codecaine-ai/annotations are sibling checkouts
@@ -13,10 +18,8 @@ const apiTarget = process.env.API_TARGET ?? "http://127.0.0.1:8788";
  * `../../../prompt-kit/packages/prompt-kit/src` / `../../../annotations`. The
  * prompt-kit repo-root grant stays broad enough for that nested source. These
  * directories need fs.allow (they sit outside this repo, so the workspace root does
- * not cover them), a react/react-dom dedupe — both carry their own copy for
- * standalone typechecking and two Reacts crash hooks — and optimizeDeps
- * exclusion: a prebundled linked dep is served from a stale cache and never
- * hot-reloads.
+ * not cover them) and optimizeDeps exclusion: a prebundled linked dep is
+ * served from a stale cache and never hot-reloads.
  */
 const APP_DIR = dirname(fileURLToPath(import.meta.url));
 const PROMPT_KIT_DIR = resolve(APP_DIR, "../../../prompt-kit");
@@ -36,12 +39,10 @@ const DESIGN_SYSTEM_DIR = dirname(
 );
 
 export default defineConfig({
-	plugins: [react()],
 	resolve: {
 		// `@/` is this app's src (design-system guide/code-structure.md); scoped packages such
 		// as `@codecaine-ai/agent-kernel-viewer-shell` do not match the `@` key.
-		alias: { "@": resolve(APP_DIR, "src") },
-		dedupe: ["react", "react-dom"]
+		alias: { "@": resolve(APP_DIR, "src") }
 	},
 	optimizeDeps: {
 		exclude: ["@codecaine-ai/prompt-kit", "@codecaine-ai/annotations"]

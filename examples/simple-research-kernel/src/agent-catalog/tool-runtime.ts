@@ -23,11 +23,11 @@ export const ToolResponse = Schema.Struct({
 })
 export type ToolResponse = typeof ToolResponse.Type
 
-export const ContextSnapshot = Schema.Struct({
+const ContextSnapshot = Schema.Struct({
   text: Schema.mutableKey(Schema.String),
   files: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Struct({ path: Schema.mutableKey(Schema.String), bytes: Schema.mutableKey(Schema.Number), truncated: Schema.mutableKey(Schema.Boolean) }))))
 })
-export type ContextSnapshot = typeof ContextSnapshot.Type
+type ContextSnapshot = typeof ContextSnapshot.Type
 
 export interface SimpleResearchToolRuntime {
 	readContextSnapshot(paths?: string[]): ContextSnapshot;
@@ -36,7 +36,7 @@ export interface SimpleResearchToolRuntime {
 	writeFinalReport(title: string | undefined, content: string): ToolResponse;
 }
 
-export type SimpleResearchAgentRegisterFn = (
+type SimpleResearchAgentRegisterFn = (
 	pi: ExtensionAPI,
 	runtime?: SimpleResearchToolRuntime
 ) => void | Promise<void>;

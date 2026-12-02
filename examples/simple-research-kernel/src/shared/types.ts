@@ -1,8 +1,10 @@
 import type { PromptDocument } from "@codecaine-ai/prompt-kit";
+import { Schema } from "effect";
 
-export type WorkspaceId = "research" | "trace" | "agents";
+export const WorkspaceIdSchema = Schema.Literals(["research", "trace", "agents"]);
+export type WorkspaceId = typeof WorkspaceIdSchema.Type;
 
-export type ResearchArtifactSummary = {
+type ResearchArtifactSummary = {
 	path: string;
 	bytes: number;
 	updatedAt: string;
@@ -89,11 +91,3 @@ export type AgentContextPreviewSummary = {
 	renderedContext: string;
 };
 
-export type AgentRuntimeSummary = {
-	sessionCount: number;
-	runCount: number;
-	completedRuns: number;
-	runningRuns: number;
-	eventCount: number;
-	latestActivityAt: string | null;
-};
