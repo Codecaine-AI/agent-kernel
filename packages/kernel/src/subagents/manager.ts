@@ -14,6 +14,7 @@ import type {
 	SubagentType,
 	TraceWriterSink,
 } from "./types";
+import { invariant } from "../lib/invariant";
 
 const DEFAULT_MAX_CONCURRENT = 4;
 const DEFAULT_SUBAGENT_LINK_CUSTOM_TYPE = "agent-kernel:subagent-link";
@@ -116,9 +117,7 @@ export class AgentManager {
 		onStart?: OnAgentStart,
 		deps?: AgentManagerDeps,
 	) {
-		if (!deps?.spawnAgent) {
-			throw new Error("AgentManager requires a spawnAgent adapter");
-		}
+		invariant(deps?.spawnAgent, "AgentManager requires a spawnAgent adapter");
 		this.onComplete = onComplete;
 		this.onStart = onStart;
 		this.maxConcurrent = maxConcurrent;

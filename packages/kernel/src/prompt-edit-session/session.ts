@@ -60,6 +60,7 @@ import type {
 	PromptEditSessionStatus,
 	PromptEditThreadReply,
 } from "./types";
+import { invariant } from "../lib/invariant";
 
 export interface CreatePromptEditSessionOptions {
 	/** Name of the agent whose prompt is being edited (registry name). */
@@ -236,7 +237,7 @@ export function createPromptEditSession(
 			updated = { ...entry, ...patch };
 			return updated;
 		});
-		if (!updated) throw new Error(`prompt-edit-session: no entry ${alias}`);
+		invariant(updated, `prompt-edit-session: no entry ${alias}`);
 		return updated;
 	}
 

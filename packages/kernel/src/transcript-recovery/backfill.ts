@@ -21,7 +21,9 @@ import type { TraceEvent } from "@codecaine-ai/agent-kernel-protocol";
 import { createRecoveryConfig } from "./config";
 import { EventMapper, type EventMapperOptions } from "./mapper";
 import { readJsonlFile } from "./reader";
-import { Schema } from "effect"
+import { Data, Effect, Schema } from "effect";
+
+import { attempt, fromPromise, runPromise } from "../lib/run";
 
 export interface RunBackfillOptions {
   /** Directory scanned recursively for `.jsonl` files. */
@@ -73,30 +75,47 @@ function scanJsonlRecursive(dir: string): string[] {
   return results.sort();
 }
 
-// TODO(port:A-FN): runBackfill: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
-export async function runBackfill(options: RunBackfillOptions): Promise<BackfillSummary> {
-  const config = createRecoveryConfig(
-    options.batchSize !== undefined ? { batchSize: options.batchSize } : {},
-  );
+/** runBackfill was called without its inputs: no `files` or `jsonlDir`, no `db` or `dbPath`. */
+export class RecoveryOptionsError extends Data.TaggedError("RecoveryOptionsError")<{ readonly message: string }> {}
 
+interface BackfillTarget {
+  files: string[];
+  db: KernelDatabase;
+  close: (() => void) | null;
+}
+
+/** The files and the database of a backfill; a database opened here is closed when the backfill ends. */
+const backfillTarget = Effect.fnUntraced(function* (options: RunBackfillOptions) {
   const files =
     options.files ?? (options.jsonlDir ? scanJsonlRecursive(options.jsonlDir) : null);
   if (files === null) {
-    throw new Error("runBackfill requires either `files` or `jsonlDir`.");
+    return yield* new RecoveryOptionsError({ message: "runBackfill requires either `files` or `jsonlDir`." });
   }
+  if (options.db) return { files, db: options.db, close: null } satisfies BackfillTarget;
+  const dbPath = options.dbPath;
+  if (!dbPath) {
+    return yield* new RecoveryOptionsError({ message: "runBackfill requires either `db` or `dbPath`." });
+  }
+  const handle = yield* attempt("openKernelDatabase", () => openKernelDatabase({ path: dbPath }));
+  yield* fromPromise("ensureKernelObservabilitySchema", () => ensureKernelObservabilitySchema(handle.db));
+  return { files, db: handle.db, close: handle.close } satisfies BackfillTarget;
+});
 
-  let db: KernelDatabase;
-  let close: (() => void) | null = null;
-  if (options.db) {
-    db = options.db;
-  } else if (options.dbPath) {
-    const handle = openKernelDatabase({ path: options.dbPath });
-    db = handle.db;
-    close = handle.close;
-    await ensureKernelObservabilitySchema(db);
-  } else {
-    throw new Error("runBackfill requires either `db` or `dbPath`.");
-  }
+export function runBackfill(options: RunBackfillOptions): Promise<BackfillSummary> {
+  return runPromise(
+    backfillTarget(options).pipe(
+      Effect.flatMap((target) => fromPromise("backfill", () => backfillFiles(options, target))),
+    ),
+  );
+}
+
+async function backfillFiles(
+  options: RunBackfillOptions,
+  { files, db, close }: BackfillTarget,
+): Promise<BackfillSummary> {
+  const config = createRecoveryConfig(
+    options.batchSize !== undefined ? { batchSize: options.batchSize } : {},
+  );
 
   const summary: BackfillSummary = {
     filesProcessed: 0,

@@ -7,7 +7,10 @@
 
 import { createHash } from "node:crypto";
 
-import { Data } from "effect";
+import { Data, Effect } from "effect";
+
+import { invariant } from "../../lib/invariant";
+import { runSync } from "../../lib/run";
 
 import type { Loader } from "./types";
 
@@ -33,17 +36,13 @@ export function createLoaderCatalog(): LoaderCatalog {
 
 	return {
 		register(loader) {
-			if (loaders.has(loader.kind)) {
-				throw new Error(
-					`Loader for kind "${loader.kind}" is already registered`,
-				);
-			}
+			// Loaders register once, at kernel boot: a repeat is a host programming error.
+			invariant(!loaders.has(loader.kind), `Loader for kind "${loader.kind}" is already registered`);
 			loaders.set(loader.kind, loader);
 		},
 		get(kind) {
 			const loader = loaders.get(kind);
-			if (!loader) throw new UnknownLoaderKindError(kind);
-			return loader;
+			return runSync(loader ? Effect.succeed(loader) : Effect.fail(new UnknownLoaderKindError(kind)));
 		},
 		tryGet(kind) {
 			return loaders.get(kind) ?? null;

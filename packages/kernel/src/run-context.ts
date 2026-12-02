@@ -14,6 +14,7 @@ import type { RunTrigger } from "@codecaine-ai/agent-kernel-db";
 import type { TraceEventIds, TraceTags } from "@codecaine-ai/agent-kernel-protocol";
 
 import type { TraceWriterSink } from "./subagents/types";
+import { invariant } from "./lib/invariant";
 
 export type { RunTrigger };
 
@@ -58,7 +59,7 @@ export function runWithContext<T>(
 
 export function getRunContext(): RunContext {
 	const ctx = runContextStore.getStore();
-	if (!ctx) throw new Error("no run context - call inside spawnAgent");
+	invariant(ctx, "no run context - call inside spawnAgent");
 	return ctx;
 }
 

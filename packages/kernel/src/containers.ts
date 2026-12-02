@@ -14,6 +14,11 @@ import { createHash } from "node:crypto";
 
 import { upsertContainer, type Container, type KernelDatabase } from "@codecaine-ai/agent-kernel-db";
 import type { TraceTags } from "@codecaine-ai/agent-kernel-protocol";
+import { Effect } from "effect";
+
+import { KernelConfigError } from "./errors";
+import { invariant } from "./lib/invariant";
+import { fromPromise, runPromise } from "./lib/run";
 
 /**
  * Root namespace for all agent-kernel UUIDv5 derivation. Fixed forever —
@@ -24,9 +29,8 @@ export const AGENT_KERNEL_ROOT_NAMESPACE =
 
 function uuidToBytes(uuid: string): Uint8Array {
 	const hex = uuid.replace(/-/g, "");
-	if (hex.length !== 32 || /[^0-9a-fA-F]/.test(hex)) {
-		throw new Error(`invalid UUID: ${uuid}`);
-	}
+	// The namespaces are UUID constants of the kernel or of its host's code.
+	invariant(hex.length === 32 && !/[^0-9a-fA-F]/.test(hex), `invalid UUID: ${uuid}`);
 	const bytes = new Uint8Array(16);
 	for (let i = 0; i < 16; i++) {
 		bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
@@ -107,33 +111,37 @@ export function createContainerApi(deps: {
 	kernelId: string;
 	db: KernelDatabase | undefined;
 }): KernelContainerApi {
-	// TODO(port:A-CALLBACK): callback: it returns `upsertContainer(deps.db, { id, kernelId: deps...`, which may be a Promise
-	return async function container(spec: KernelContainerSpec): Promise<Container> {
-		if (!deps.db) {
-			throw new Error(
-				"kernel.container() requires a database — pass `db` to createKernel " +
+	const db = deps.db;
+	const container = Effect.fnUntraced(function* (spec: KernelContainerSpec) {
+		if (!db) {
+			return yield* new KernelConfigError({
+				message:
+					"kernel.container() requires a database — pass `db` to createKernel " +
 					"(e.g. openKernelDatabase({ path: kernelDatabasePath(rootDir) }).db)",
-			);
+			});
 		}
-		if (!spec.kind) throw new Error("kernel.container() requires spec.kind");
+		if (!spec.kind) return yield* new KernelConfigError({ message: "kernel.container() requires spec.kind" });
 		if (!Array.isArray(spec.key) || spec.key.length === 0) {
-			throw new Error("kernel.container() requires a non-empty spec.key array");
+			return yield* new KernelConfigError({ message: "kernel.container() requires a non-empty spec.key array" });
 		}
 		const id = deriveContainerId(deps.kernelId, spec.kind, spec.key);
 		const parentContainerId =
 			typeof spec.parent === "string" ? spec.parent : spec.parent?.id;
-		return upsertContainer(deps.db, {
-			id,
-			kernelId: deps.kernelId,
-			kind: spec.kind,
-			appKey: spec.key,
-			label: spec.label,
-			parentContainerId,
-			phase: spec.phase,
-			phaseVocabulary: spec.phaseVocabulary,
-			workingDir: spec.workingDir,
-			metadata: spec.metadata,
-			traceTags: spec.traceTags,
-		});
-	};
+		return yield* fromPromise("upsertContainer", () =>
+			upsertContainer(db, {
+				id,
+				kernelId: deps.kernelId,
+				kind: spec.kind,
+				appKey: spec.key,
+				label: spec.label,
+				parentContainerId,
+				phase: spec.phase,
+				phaseVocabulary: spec.phaseVocabulary,
+				workingDir: spec.workingDir,
+				metadata: spec.metadata,
+				traceTags: spec.traceTags,
+			}),
+		);
+	});
+	return (spec) => runPromise(container(spec));
 }

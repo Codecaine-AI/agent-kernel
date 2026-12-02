@@ -12,6 +12,9 @@
  */
 import type { NormalizedAgentManifest } from "./agent-definition";
 import type { ParsedAgent } from "./spawn-pipeline/types";
+import { Data, Effect } from "effect";
+
+import { runSync } from "./lib/run";
 
 export interface SpawnConfigSource {
 	name: string;
@@ -25,11 +28,27 @@ export interface ResolvedSpawnAgent {
 	displayLabel?: string;
 }
 
+/** A spawn named a variant its agent does not declare. */
+export class UnknownVariantError extends Data.TaggedError("UnknownVariantError")<{
+	readonly agent: string;
+	readonly variant: string;
+	readonly message: string;
+}> {}
+
+/** Throws UnknownVariantError for a variant the agent does not declare. */
 export function resolveSpawnConfig(
 	def: SpawnConfigSource,
 	variantName: string | undefined,
 	aliases: Record<string, string> | undefined,
 ): ResolvedSpawnAgent {
+	return runSync(spawnConfig(def, variantName, aliases));
+}
+
+const spawnConfig = Effect.fnUntraced(function* (
+	def: SpawnConfigSource,
+	variantName: string | undefined,
+	aliases: Record<string, string> | undefined,
+): Effect.fn.Return<ResolvedSpawnAgent, UnknownVariantError> {
 	const config = { ...def.parsed.config };
 	let displayLabel: string | undefined;
 
@@ -37,11 +56,13 @@ export function resolveSpawnConfig(
 		const variant = def.manifest.variants[variantName];
 		if (!variant) {
 			const declared = Object.keys(def.manifest.variants).sort();
-			throw new Error(
-				`Unknown variant "${variantName}" for agent "${def.name}" — declared variants: ${
+			return yield* new UnknownVariantError({
+				agent: def.name,
+				variant: variantName,
+				message: `Unknown variant "${variantName}" for agent "${def.name}" — declared variants: ${
 					declared.length ? declared.join(", ") : "(none)"
 				}`,
-			);
+			});
 		}
 		if (variant.model !== undefined) config.model = variant.model;
 		if (variant.thinking !== undefined) config.thinking = variant.thinking;
@@ -58,4 +79,4 @@ export function resolveSpawnConfig(
 		parsed: { ...def.parsed, config },
 		...(displayLabel !== undefined && { displayLabel }),
 	};
-}
+});

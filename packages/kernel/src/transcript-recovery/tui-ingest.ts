@@ -47,10 +47,12 @@ import {
   upsertPiAgentSession,
   type KernelDatabase,
 } from "@codecaine-ai/agent-kernel-db";
-import { runBackfill } from "./backfill";
+import { RecoveryOptionsError, runBackfill } from "./backfill";
 import { readJsonlFile } from "./reader";
 import type { PiCustomEvent, PiEvent } from "./types";
-import { Schema } from "effect"
+import { Effect, Schema } from "effect";
+
+import { ForeignFailure, fromPromise, runPromise } from "../lib/run";
 
 export const SESSION_BINDING_CUSTOM_TYPE = "agent-kernel:session-binding";
 export const TUI_SESSION_META_CUSTOM_TYPE = "agent-kernel:tui-session-meta";
@@ -260,17 +262,19 @@ function resolveTarget(
   return { dbPath, kernelId };
 }
 
-// TODO(port:A-FN): runTuiIngest: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
-export async function runTuiIngest(
-  options: TuiIngestOptions = {},
-): Promise<TuiIngestSummary> {
-  const log = options.log ?? (() => {});
+export function runTuiIngest(options: TuiIngestOptions = {}): Promise<TuiIngestSummary> {
   const files =
     options.files ??
     (options.sessionsDir ? scanJsonlRecursive(options.sessionsDir) : null);
-  if (files === null) {
-    throw new Error("runTuiIngest requires either `files` or `sessionsDir`.");
-  }
+  return runPromise<TuiIngestSummary, RecoveryOptionsError | ForeignFailure>(
+    files === null
+      ? Effect.fail(new RecoveryOptionsError({ message: "runTuiIngest requires either `files` or `sessionsDir`." }))
+      : fromPromise("tui ingest", () => ingestFiles(options, files)),
+  );
+}
+
+async function ingestFiles(options: TuiIngestOptions, files: string[]): Promise<TuiIngestSummary> {
+  const log = options.log ?? (() => {});
 
   const summary: TuiIngestSummary = {
     filesScanned: 0,

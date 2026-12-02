@@ -43,7 +43,7 @@ import {
 import { createPromptStore } from "@codecaine-ai/prompt-kit-server";
 
 import {
-	buildAgentPromptState,
+	agentPromptState,
 	discoverStateFixtures,
 	RegistryError,
 	syncAgentPromptFromDisk,
@@ -77,7 +77,15 @@ import {
 	resolveWindowPolicy,
 	type RenderContext,
 } from "./state";
-import { Schema } from "effect"
+import { Data, Effect, Schema } from "effect";
+
+import { attempt, fromPromise, runPromise, runSync } from "./lib/run";
+
+/** A stored prompt revision row whose document is not a valid PromptDocument. */
+export class PromptRevisionError extends Data.TaggedError("PromptRevisionError")<{
+	readonly hash: string;
+	readonly message: string;
+}> {}
 
 /** One row of `GET .../catalog/agents`. */
 export const KernelCatalogAgentSummary = Schema.Struct({
@@ -590,30 +598,29 @@ export function createKernelCatalogService(
 					document,
 					expectedHash: saveBase,
 					source: source ?? PROMPT_REVISION_SOURCE.LAB_SAVE,
-					validate: ({ document: candidate }) => {
-						try {
-							// Reload manifest variables while the prompt lock is held.
-							// This preserves Kernel's raw {{var}} and declaration validation.
-							const live = registry.get(name);
-							const rawManifest = JSON.parse(readFileSync(live.manifestFile, "utf8"));
-							const manifestShape = validateAgentManifestShape(rawManifest);
-							if (!manifestShape.valid) {
-								return { ok: false, errors: manifestShape.errors };
-							}
-							const freshManifest = normalizeAgentManifest(rawManifest as AgentManifest);
-							const state = buildAgentPromptState(
-								freshManifest,
-								candidate,
-								live.manifestFile,
-							);
-							return { ok: true, rendered: state.body };
-						} catch (err) {
-							if (err instanceof RegistryError) {
-								return { ok: false, errors: err.violations };
-							}
-							throw err;
-						}
-					},
+					// The prompt store's sync validate hook: a RegistryError is an answer, any other failure throws.
+					validate: ({ document: candidate }) =>
+						runSync(
+							Effect.gen(function* () {
+								// Reload manifest variables while the prompt lock is held.
+								// This preserves Kernel's raw {{var}} and declaration validation.
+								const live = yield* attempt("registry.get", () => registry.get(name));
+								const rawManifest: unknown = yield* attempt("read agent.json", () =>
+									JSON.parse(readFileSync(live.manifestFile, "utf8")),
+								);
+								const manifestShape = validateAgentManifestShape(rawManifest);
+								if (!manifestShape.valid) {
+									return { ok: false as const, errors: manifestShape.errors };
+								}
+								const freshManifest = normalizeAgentManifest(rawManifest as AgentManifest);
+								const state = yield* agentPromptState(freshManifest, candidate, live.manifestFile);
+								return { ok: true as const, rendered: state.body };
+							}).pipe(
+								Effect.catchTag("RegistryError", (err) =>
+									Effect.succeed({ ok: false as const, errors: err.violations }),
+								),
+							),
+						),
 				},
 			);
 			if (!saved.ok) {
@@ -718,15 +725,20 @@ export function createKernelCatalogService(
 			// reverting on reload failure.
 			const previous = readFileSync(def.manifestFile, "utf8");
 			writeFileSync(def.manifestFile, `${JSON.stringify(merged, null, "\t")}\n`, "utf8");
-			try {
-				registry.reloadAgentManifest(name);
-			} catch (err) {
-				writeFileSync(def.manifestFile, previous, "utf8");
-				if (err instanceof RegistryError) return { ok: false, errors: err.violations };
-				throw err;
-			}
-
-			return { ok: true, manifest: merged };
+			return runPromise(
+				attempt("reloadAgentManifest", () => registry.reloadAgentManifest(name)).pipe(
+					Effect.tapError(() => Effect.sync(() => writeFileSync(def.manifestFile, previous, "utf8"))),
+					Effect.as<KernelCatalogManifestSaveResult>({ ok: true, manifest: merged }),
+					Effect.catchIf(
+						(failure) => failure.cause instanceof RegistryError,
+						(failure) =>
+							Effect.succeed<KernelCatalogManifestSaveResult>({
+								ok: false,
+								errors: (failure.cause as RegistryError).violations,
+							}),
+					),
+				),
+			);
 		},
 
 		async listRevisions(name) {
@@ -746,26 +758,30 @@ export function createKernelCatalogService(
 				.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 		},
 
-		async getRevisionDocument(name, hash) {
-			const registry = await opts.registry();
-			if (!registry.tryGet(name)) return null;
-			await syncAgentPromptFromDisk(tryDb(), registry, name);
-			const row = await getPromptRevision(opts.db(), hash);
-			if (!row || row.agentName !== name) return null;
+		getRevisionDocument: (name, hash) =>
+			runPromise(
+				Effect.gen(function* () {
+					const registry = yield* fromPromise("registry", () => opts.registry());
+					if (!registry.tryGet(name)) return null;
+					yield* fromPromise("syncAgentPromptFromDisk", () => syncAgentPromptFromDisk(tryDb(), registry, name));
+					const row = yield* fromPromise("getPromptRevision", () => getPromptRevision(opts.db(), hash));
+					if (!row || row.agentName !== name) return null;
 
-			const document: unknown = JSON.parse(row.document);
-			const shape = validatePromptDocumentShape(document);
-			if (!shape.valid) {
-				throw new Error(
-					`Stored prompt revision ${hash} is not a valid PromptDocument: ${shape.errors.join("; ")}`,
-				);
-			}
-			return {
-				hash: row.hash,
-				createdAt: row.createdAt,
-				document: document as PromptDocument,
-			};
-		},
+					const document: unknown = yield* attempt("parse the revision", () => JSON.parse(row.document));
+					const shape = validatePromptDocumentShape(document);
+					if (!shape.valid) {
+						return yield* new PromptRevisionError({
+							hash,
+							message: `Stored prompt revision ${hash} is not a valid PromptDocument: ${shape.errors.join("; ")}`,
+						});
+					}
+					return {
+						hash: row.hash,
+						createdAt: row.createdAt,
+						document: document as PromptDocument,
+					};
+				}),
+			),
 
 		async getRevisionStats(name, hash) {
 			const registry = await opts.registry();

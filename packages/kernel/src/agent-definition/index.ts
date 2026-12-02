@@ -4,6 +4,10 @@ import type { AgentContextResolver } from "../context";
 import type { StateModule, WindowPolicy } from "../state/types";
 import { validateAgentManifestShape } from "./agent-manifest-schema";
 import { Schema } from "effect"
+import { Effect } from "effect";
+
+import { runSync } from "../lib/run";
+import { AgentDefinitionError } from "./spawner-tool";
 
 export {
 	AGENT_MANIFEST_SCHEMA_ID,
@@ -139,12 +143,15 @@ export function normalizeAgentManifest(
  */
 export function defineAgent(manifest: AgentManifest): NormalizedAgentManifest {
 	const shape = validateAgentManifestShape(manifest);
-	if (!shape.valid) {
-		throw new Error(
-			`defineAgent: invalid agent manifest\n  - ${shape.errors.join("\n  - ")}`,
-		);
-	}
-	return normalizeAgentManifest(manifest);
+	return runSync(
+		shape.valid
+			? Effect.sync(() => normalizeAgentManifest(manifest))
+			: Effect.fail(
+					new AgentDefinitionError({
+						message: `defineAgent: invalid agent manifest\n  - ${shape.errors.join("\n  - ")}`,
+					}),
+				),
+	);
 }
 
 export function defineContext<TResolver extends AgentContextResolver>(

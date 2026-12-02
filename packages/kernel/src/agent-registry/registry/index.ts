@@ -1,4 +1,4 @@
-export { buildAgentPromptState, buildRegistry, catalogDirExists } from "./registry";
+export { agentPromptState, buildAgentPromptState, buildRegistry, catalogDirExists } from "./registry";
 export type { AgentPromptState, BuildRegistryOptions } from "./registry";
 export {
 	AgentNotFoundError,

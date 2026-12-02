@@ -225,7 +225,8 @@ export const AgentPromptState = Schema.Struct({
 })
 export type AgentPromptState = typeof AgentPromptState.Type
 
-const agentPromptState = Effect.fnUntraced(function* (
+/** buildAgentPromptState as an Effect: fails with RegistryError. */
+export const agentPromptState = Effect.fnUntraced(function* (
 	manifest: NormalizedAgentManifest,
 	document: PromptDocument,
 	manifestFile: string,
