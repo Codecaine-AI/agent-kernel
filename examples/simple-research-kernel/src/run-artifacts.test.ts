@@ -1,5 +1,5 @@
 // A bun test: the store opens its database with bun:sqlite, which vitest cannot load.
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -25,7 +25,10 @@ function session(root: string, id: string, updatedAt: string): KernelTraceSessio
 	};
 }
 
-test("the active run keeps its scout report count when another session updates", async () => {
+type Store = InstanceType<typeof import("./simple-research-kernel-store").SimpleResearchKernelStore>;
+
+/** Runs `body` with a store whose module sits in a fresh temp root, then removes the root. */
+async function withStore(body: (store: Store, root: string) => Promise<void>): Promise<void> {
 	const root = mkdtempSync(join(tmpdir(), "research-artifacts-"));
 	const database = openKernelDatabase({ path: ":memory:" });
 	try {
@@ -42,39 +45,7 @@ test("the active run keeps its scout report count when another session updates",
 		await ensureKernelObservabilitySchema(database.db);
 		const store = new SimpleResearchKernelStore({ db: database.db });
 		try {
-			const a = session(root, "A", "2026-01-01T00:00:00Z");
-			const b = session(root, "B", "2026-01-02T00:00:00Z");
-			const scouts = join(root, "A", "research-memory", "scout-reports");
-			mkdirSync(scouts, { recursive: true });
-			for (const file of ["alpha.md", "beta.md"]) writeFileSync(join(scouts, file), file);
-
-			const activeRun: ResearchRunSummary = {
-				id: "run-A", containerId: a.containerId, sessionSlug: "A", prompt: "Research A",
-				status: "running", startedAt: "2026-01-01T00:00:00Z", completedAt: null, error: null,
-			};
-			for (const traces of [[a, b], [b, a]]) {
-				const info = await store.getResearchInfo(traces);
-				const html = await viewMarkup((h) =>
-					RunDetails(h, { info, selectedTrace: a, activeRun, activeRunError: null, canOpenTrace: false, onOpenTrace: "ClickedOpenTrace" })
-				);
-				const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-				expect(text).toContain("2 scout reports");
-			}
-
-			const { scoutReportCounts: _counts, ...legacyInfo } = await store.getResearchInfo([a, b]);
-			const legacyPanel = await viewMarkup((h) =>
-				RunDetails(h, { info: legacyInfo, selectedTrace: b, activeRun: null, activeRunError: null, canOpenTrace: false, onOpenTrace: "ClickedOpenTrace" })
-			);
-			expect(legacyPanel.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).toContain("Unavailable scout reports");
-
-			const historicalMemory = join(root, "B", "research-memory");
-			mkdirSync(historicalMemory, { recursive: true });
-			writeFileSync(join(historicalMemory, "scout-reports"), "not a directory");
-
-			const info = await store.getResearchInfo([a, b]);
-			expect(info.artifacts.scoutReports).toHaveLength(2);
-			expect(info.scoutReportCounts).toEqual([{ containerId: "A", count: 2 }]);
-			await expect(store.getResearchInfo([b, a])).rejects.toMatchObject({ code: "ENOTDIR" });
+			await body(store, root);
 		} finally {
 			store.kernel.dispose();
 		}
@@ -82,4 +53,67 @@ test("the active run keeps its scout report count when another session updates",
 		database.close();
 		rmSync(root, { recursive: true, force: true });
 	}
-});
+}
+
+function writeScoutReports(root: string, id: string, files: string[]): void {
+	const scouts = join(root, id, "research-memory", "scout-reports");
+	mkdirSync(scouts, { recursive: true });
+	for (const file of files) writeFileSync(join(scouts, file), file);
+}
+
+test("the active run keeps its scout report count when another session updates", () =>
+	withStore(async (store, root) => {
+		const a = session(root, "A", "2026-01-01T00:00:00Z");
+		const b = session(root, "B", "2026-01-02T00:00:00Z");
+		writeScoutReports(root, "A", ["alpha.md", "beta.md"]);
+
+		const activeRun: ResearchRunSummary = {
+			id: "run-A", containerId: a.containerId, sessionSlug: "A", prompt: "Research A",
+			status: "running", startedAt: "2026-01-01T00:00:00Z", completedAt: null, error: null,
+		};
+		for (const traces of [[a, b], [b, a]]) {
+			const info = await store.getResearchInfo(traces);
+			const html = await viewMarkup((h) =>
+				RunDetails(h, { info, selectedTrace: a, activeRun, activeRunError: null, canOpenTrace: false, onOpenTrace: "ClickedOpenTrace" })
+			);
+			const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+			expect(text).toContain("2 scout reports");
+		}
+
+		const { scoutReportCounts: _counts, ...legacyInfo } = await store.getResearchInfo([a, b]);
+		const legacyPanel = await viewMarkup((h) =>
+			RunDetails(h, { info: legacyInfo, selectedTrace: b, activeRun: null, activeRunError: null, canOpenTrace: false, onOpenTrace: "ClickedOpenTrace" })
+		);
+		expect(legacyPanel.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).toContain("Unavailable scout reports");
+
+		const historicalMemory = join(root, "B", "research-memory");
+		mkdirSync(historicalMemory, { recursive: true });
+		writeFileSync(join(historicalMemory, "scout-reports"), "not a directory");
+
+		const info = await store.getResearchInfo([a, b]);
+		expect(info.artifacts.scoutReports).toHaveLength(2);
+		expect(info.scoutReportCounts).toEqual([{ containerId: "A", count: 2 }]);
+		await expect(store.getResearchInfo([b, a])).rejects.toMatchObject({ code: "ENOTDIR" });
+	}));
+
+test("scout report counts keep the trace order and skip only an unreadable historical folder", () =>
+	withStore(async (store, root) => {
+		const traces = ["A", "B", "C", "D"].map((id, i) => session(root, id, `2026-01-0${i + 1}T00:00:00Z`));
+		writeScoutReports(root, "A", ["alpha.md", "beta.md"]);
+		writeScoutReports(root, "C", ["gamma.md", "README.md", "notes.txt"]);
+		mkdirSync(join(root, "B", "research-memory"), { recursive: true });
+		writeFileSync(join(root, "B", "research-memory", "scout-reports"), "not a directory");
+		const warn = spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			const info = await store.getResearchInfo(traces);
+			expect(info.scoutReportCounts).toEqual([
+				{ containerId: "A", count: 2 },
+				{ containerId: "C", count: 1 },
+				{ containerId: "D", count: 0 },
+			]);
+			expect(warn).toHaveBeenCalledTimes(1);
+			expect(String(warn.mock.calls[0]?.[0])).toMatch(/^Could not count scout reports for research session B: ENOTDIR/);
+		} finally {
+			warn.mockRestore();
+		}
+	}));

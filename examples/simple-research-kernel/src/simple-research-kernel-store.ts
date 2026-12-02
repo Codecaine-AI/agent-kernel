@@ -279,13 +279,13 @@ export class SimpleResearchKernelStore {
 				scoutReports,
 				reports: artifactSessionDir ? this.summarizeArtifacts(this.listReportFiles(artifactSessionDir)) : []
 			},
-			scoutReportCounts: traces.flatMap((session) => {
-				const { containerId } = session;
-				if (session === firstTrace) return [{ containerId, count: scoutReports.length }];
-				const sessionDir = this.sessionDirForTrace(session);
-				// A historical count is optional: an unreadable folder is skipped. The main artifact read above stays strict.
-				return runSync(
-					attempt("count scout reports", () => [
+			scoutReportCounts: runSync(
+				Effect.forEach(traces, (session) => {
+					const { containerId } = session;
+					if (session === firstTrace) return Effect.succeed([{ containerId, count: scoutReports.length }]);
+					const sessionDir = this.sessionDirForTrace(session);
+					// A historical count is optional: an unreadable folder is skipped. The main artifact read above stays strict.
+					return attempt("count scout reports", () => [
 						{ containerId, count: sessionDir ? this.listScoutReportFiles(sessionDir).length : 0 }
 					]).pipe(
 						Effect.catchIf(
@@ -298,9 +298,9 @@ export class SimpleResearchKernelStore {
 									`Could not count scout reports for research session ${containerId}: ${(failure.cause as Error).message}`
 								).pipe(Effect.as([]))
 						)
-					)
-				);
-			}),
+					);
+				}).pipe(Effect.map((counts) => counts.flat()))
+			),
 			latestReport: this.latestReportText
 		};
 	}
