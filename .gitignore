@@ -23,3 +23,6 @@ docs/.index/
 
 # Docs tool recovery journals
 docs/.changesets/
+
+# The pinned @effect/ui tarball: `bun run mirror` downloads it.
+.mirror/
