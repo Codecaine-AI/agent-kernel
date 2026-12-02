@@ -41,11 +41,11 @@ import {
 } from "../state";
 import type { TraceWriterSink } from "../subagents/types";
 import { normalizeMaxTurns } from "./config/turn-limits";
-import { createPiSession, type SessionBindingInput } from "./pi-session-factory";
+import { piSession, type SessionBindingInput } from "./pi-session-factory";
 import { resolveLifecycleEmitter } from "./runtime/lifecycle-emitter";
 import { buildRunContext } from "./runtime/run-context-builder";
 import { makeRuntimeState } from "./runtime/runtime-state";
-import { buildSessionManager } from "./session/session-manager-builder";
+import { sessionManagerFor } from "./session/session-manager-builder";
 import { setupPiSessionAndRun } from "./session/pi-session-db-init";
 import { triggerRun } from "./session/turn-trigger";
 import {
@@ -61,7 +61,11 @@ import { safeEmitAgentRunEnd, safeEmitAgentRunStart } from "./trace/agent-run-tr
 import { createRunUsageRecorder, type RunUsageRecorder } from "./trace/usage-rollup";
 import { getLastAssistantError } from "./trace/assistant-message-inspection";
 import type { DomainRule, ParsedAgent, PiToolResultBlock } from "./types";
-import { resolveSystemPrompt } from "./system-prompt-resolver";
+import { systemPrompt, type AgentVariableError } from "./system-prompt-resolver";
+import { SpawnAgentError } from "./errors";
+import { Cause, Effect } from "effect";
+
+import { attempt, ForeignFailure, fromPromise, runPromise } from "../lib/run";
 import type { KernelLoggerLike } from "../events";
 
 export type { PiToolResultBlock };
@@ -225,6 +229,12 @@ export type KernelSpawnAgent = (
 	opts?: KernelSpawnOptions,
 ) => Promise<KernelSpawnAgentResult>;
 
+/** The error a failed spawn rejects with: a foreign failure's own error, else the tagged error or defect. */
+const rejectionOf = (cause: Cause.Cause<unknown>): unknown => {
+	const error = Cause.squash(cause);
+	return error instanceof ForeignFailure ? error.cause : error;
+};
+
 const noopLogger: SpawnAgentLoggerLike = {
 	info() {},
 	warn() {},
@@ -236,22 +246,21 @@ export function createSpawnAgent(
 ): KernelSpawnAgent {
 	const log = adapters.logger ?? noopLogger;
 
-	// TODO(port:A-CALLBACK): callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
-	return async function spawnAgent(
+	const spawn = Effect.fnUntraced(function* (
 		name: string,
 		prompt: string,
-		ctx?: ExtensionContext | null,
-		opts: KernelSpawnOptions = {},
-	): Promise<KernelSpawnAgentResult> {
+		ctx: ExtensionContext | null | undefined,
+		opts: KernelSpawnOptions,
+	): Effect.fn.Return<KernelSpawnAgentResult, SpawnAgentError | AgentVariableError | ForeignFailure> {
 		const cwd = opts.workingDir ?? ctx?.cwd;
-		if (!cwd) throw new Error("spawnAgent requires opts.workingDir or ctx.cwd");
+		if (!cwd) return yield* new SpawnAgentError({ message: "spawnAgent requires opts.workingDir or ctx.cwd" });
 		const parentCtx = runContextStore.getStore();
 		const containerId = opts.containerId ?? parentCtx?.containerId;
 		const traceTags = opts.traceTags ?? parentCtx?.traceTags;
 		if (!containerId) {
-			throw new Error(
-				"spawnAgent requires opts.containerId — derive one with kernel.container({ kind, key })",
-			);
+			return yield* new SpawnAgentError({
+				message: "spawnAgent requires opts.containerId — derive one with kernel.container({ kind, key })",
+			});
 		}
 		const trigger: RunTrigger =
 			opts.trigger ?? (opts.parentToolUseId ? "parent-tool" : "operator");
@@ -260,13 +269,14 @@ export function createSpawnAgent(
 		log.info(`spawning "${name}"`, { cwd, hasParentCtx: Boolean(ctx) });
 		const runtime = makeRuntimeState(cwd, containerId, opts.sessionDir);
 
-		const resolved = resolveSystemPrompt({
-			parsed: adapters.loadAgent(name, opts),
+		const parsed = yield* attempt("loadAgent", () => adapters.loadAgent(name, opts));
+		const resolved = yield* systemPrompt({
+			parsed,
 			callerVariables: opts.variables,
 			runtime,
 		});
 
-		const resolver = await adapters.loadAgentResolver(name);
+		const resolver = yield* fromPromise("loadAgentResolver", () => adapters.loadAgentResolver(name));
 		// One SpawnContext for both consumers: the context loaders (section ②)
 		// and `state.ts`'s seed() — the contract says they see the same thing.
 		const spawnCtx = createSpawnContext({
@@ -280,8 +290,9 @@ export function createSpawnAgent(
 		// The state extension exists ONLY for bundles that asked for it. No
 		// state.ts and no window config means nothing is registered and the
 		// session behaves exactly as it did before.
-		const agentState = adapters.loadAgentState
-			? await adapters.loadAgentState(name)
+		const loadAgentState = adapters.loadAgentState;
+		const agentState = loadAgentState
+			? yield* fromPromise("loadAgentState", () => loadAgentState(name))
 			: null;
 		const stateModule = agentState?.module ?? null;
 		const stateWindow = opts.window ?? agentState?.window ?? null;
@@ -309,7 +320,7 @@ export function createSpawnAgent(
 				})
 			: null;
 
-		const sessionManager = await buildSessionManager(name, {
+		const sessionManager = yield* sessionManagerFor(name, {
 			sessionManager: opts.sessionManager,
 			containerId,
 			sessionDir: opts.sessionDir,
@@ -317,7 +328,9 @@ export function createSpawnAgent(
 			reuseExistingSession: opts.reuseExistingSession,
 			resumeFromToolResult: opts.resumeFromToolResult,
 		});
-		const privateFactory = await adapters.buildPrivateRegisterFactory(name);
+		const privateFactory = yield* fromPromise("buildPrivateRegisterFactory", () =>
+			adapters.buildPrivateRegisterFactory(name),
+		);
 		const toolFactories = [
 			...adapters.buildToolFactories(resolved.config),
 			...(privateFactory ? [privateFactory] : []),
@@ -330,7 +343,7 @@ export function createSpawnAgent(
 					data: { ...(bindingBase.data ?? {}), containerId, runId },
 				}
 			: undefined;
-		const { session, model } = await createPiSession({
+		const { session, model } = yield* piSession({
 			resolved,
 			ctx,
 			cwd,
@@ -358,8 +371,8 @@ export function createSpawnAgent(
 			...(opts.userId !== undefined && { userId: opts.userId }),
 		};
 
-		const db = adapters.getDb();
-		await setupPiSessionAndRun(db, {
+		const db = yield* attempt("getDb", () => adapters.getDb());
+		yield* fromPromise("setupPiSessionAndRun", () => setupPiSessionAndRun(db, {
 			piSessionUuid: session.sessionId,
 			containerId,
 			runId,
@@ -372,7 +385,7 @@ export function createSpawnAgent(
 			phase: opts.phase,
 			displayLabel: opts.displayLabel,
 			parentToolUseId: opts.parentToolUseId,
-		});
+		}));
 
 		// In-process emitter (Phase 2): owns user/assistant message, tool call
 		// and pi lifecycle emission for this run. The inbound user_message is
@@ -472,14 +485,49 @@ export function createSpawnAgent(
 		}
 
 		let sub: SessionSubscription<AgentSession> | undefined;
-		try {
-			if (resolver && !hasAgentContext(session, name)) {
-				const result = await v2BuildContext({
-					resolver,
-					spawnContext: spawnCtx,
-					catalog: adapters.createContextCatalog(),
-					emitter,
+		// The run's failure bookkeeping (trace, usage, statuses), then the failure goes on to the caller.
+		const recordFailure = (err: unknown) =>
+			fromPromise("record the failed run", async () => {
+				log.error(`spawn failed for "${name}"`, {
+					error: err instanceof Error ? err.message : String(err),
 				});
+				await kernelEmitter?.settle().catch(() => {});
+				await snapshotRecorder?.flush().catch(() => {});
+				await stateExtension?.flush().catch(() => {});
+				if (traceWriter) {
+					safeEmitAgentRunEnd(
+						traceWriter,
+						ids,
+						name,
+						"error",
+						log,
+						(err as Error)?.message ?? String(err),
+						kernelEmitter?.runUsage(),
+					);
+				}
+				const status: RunStatus = opts.signal?.aborted ? "aborted" : "error";
+				const endedAt = new Date().toISOString();
+				// Usage observed before the failure still counts toward rollups.
+				await usageRecorder?.finalize().catch(() => {});
+				await Promise.all([
+					updateAgentRunStatus(db, runId, status, { endedAt }).catch((e) =>
+						log.warn("updateAgentRunStatus failed", { error: (e as Error).message })
+					),
+					updatePiAgentSessionStatus(db, session.sessionId, "error", endedAt).catch((e) =>
+						log.warn("updatePiAgentSessionStatus failed", { error: (e as Error).message })
+					)
+				]);
+			}).pipe(Effect.ignore);
+		return yield* Effect.gen(function* () {
+			if (resolver && !hasAgentContext(session, name)) {
+				const result = yield* fromPromise("build the agent context", () =>
+					v2BuildContext({
+						resolver,
+						spawnContext: spawnCtx,
+						catalog: adapters.createContextCatalog(),
+						emitter,
+					}),
+				);
 				if (stateExtension) {
 					// Section ② is REBUILT each request from the L2 set, never pinned
 					// to history — so the built context becomes an entry rather than a
@@ -490,20 +538,21 @@ export function createSpawnAgent(
 						...(result.contextImages ? { images: result.contextImages } : {}),
 					});
 				} else {
-					await injectAgentContext(session, name, result);
+					yield* fromPromise("injectAgentContext", () => injectAgentContext(session, name, result));
 				}
 			}
 
 			const maxTurns = normalizeMaxTurns(
 				opts.maxTurns ?? resolved.config.maxTurns,
 			);
-			sub = subscribeToSession(
+			const subscription = subscribeToSession(
 				session,
 				opts,
 				maxTurns,
 				kernelEmitter,
 				snapshotRecorder,
 			);
+			sub = subscription;
 
 			const stateManager = opts.stateManager ?? null;
 			const runCtx = buildRunContext(
@@ -527,29 +576,31 @@ export function createSpawnAgent(
 
 			if (!opts.signal?.aborted) {
 				const run = () => triggerRun(session, prompt, opts);
-				await (runCtx ? runWithContext(runCtx, run) : run());
-				const turnErr = sub.cancelledBeforeAgentStart() ? null : getLastAssistantError(session);
+				yield* fromPromise("run the agent", () => (runCtx ? runWithContext(runCtx, run) : run()));
+				const turnErr = subscription.cancelledBeforeAgentStart() ? null : getLastAssistantError(session);
 				if (turnErr) {
 					log.warn("spawn finished with assistant stopReason=error", {
 						agent: name,
 						errorMessage: turnErr.errorMessage,
 					});
-					throw new Error(turnErr.errorMessage);
+					return yield* new SpawnAgentError({ message: turnErr.errorMessage });
 				}
 			}
 			// The final assistant response closes the run; the emitter owns
 			// assistant_message emission, so the outbound event id is sourced
 			// from the emitter's deterministic id.
-			await kernelEmitter?.settle();
-			await snapshotRecorder?.flush();
-			await stateExtension?.flush();
+			yield* fromPromise("settle the run's trace", async () => {
+				await kernelEmitter?.settle();
+				await snapshotRecorder?.flush();
+				await stateExtension?.flush();
+			});
 			const runUsage = kernelEmitter?.runUsage();
 			const outboundEventId = kernelEmitter?.outboundEventId();
-			const result = sub.readResult();
+			const result = subscription.readResult();
 			if (traceWriter) {
 				safeEmitAgentRunEnd(traceWriter, ids, name, "ok", log, undefined, runUsage);
 			}
-			const status: RunStatus = sub.turnLimitReached()
+			const status: RunStatus = subscription.turnLimitReached()
 				? "turn-limit"
 				: result.aborted
 					? "aborted"
@@ -557,15 +608,15 @@ export function createSpawnAgent(
 			const endedAt = new Date().toISOString();
 			// Fold run usage totals into the session and container rollups
 			// before the status writes settle the run.
-			await usageRecorder?.finalize();
-			await Promise.all([
+			yield* fromPromise("finalize the run's usage", async () => usageRecorder?.finalize());
+			yield* fromPromise("close the run", () => Promise.all([
 				updateAgentRunStatus(db, runId, status, { endedAt, outboundEventId }).catch((e) =>
 					log.warn("updateAgentRunStatus failed", { error: (e as Error).message })
 				),
 				updatePiAgentSessionStatus(db, session.sessionId, "ended", endedAt).catch((e) =>
 					log.warn("updatePiAgentSessionStatus failed", { error: (e as Error).message })
 				)
-			]);
+			]));
 			log.info(`spawn complete for "${name}"`, { aborted: result.aborted });
 			return {
 				...result,
@@ -573,40 +624,23 @@ export function createSpawnAgent(
 				containerId,
 				piSessionId: session.sessionId,
 			};
-		} catch (err) {
-			log.error(`spawn failed for "${name}"`, {
-				error: err instanceof Error ? err.message : String(err),
-			});
-			await kernelEmitter?.settle().catch(() => {});
-			await snapshotRecorder?.flush().catch(() => {});
-			await stateExtension?.flush().catch(() => {});
-			if (traceWriter) {
-				safeEmitAgentRunEnd(
-					traceWriter,
-					ids,
-					name,
-					"error",
-					log,
-					(err as Error)?.message ?? String(err),
-					kernelEmitter?.runUsage(),
-				);
-			}
-			const status: RunStatus = opts.signal?.aborted ? "aborted" : "error";
-			const endedAt = new Date().toISOString();
-			// Usage observed before the failure still counts toward rollups.
-			await usageRecorder?.finalize().catch(() => {});
-			await Promise.all([
-				updateAgentRunStatus(db, runId, status, { endedAt }).catch((e) =>
-					log.warn("updateAgentRunStatus failed", { error: (e as Error).message })
-				),
-				updatePiAgentSessionStatus(db, session.sessionId, "error", endedAt).catch((e) =>
-					log.warn("updatePiAgentSessionStatus failed", { error: (e as Error).message })
-				)
-			]);
-			throw err;
-		} finally {
-			sub?.unsub();
-			sub?.cleanupAbort();
-		}
+		}).pipe(
+			Effect.onError((cause) => recordFailure(rejectionOf(cause))),
+			Effect.ensuring(
+				Effect.sync(() => {
+					sub?.unsub();
+					sub?.cleanupAbort();
+				}),
+			),
+		);
+	});
+
+	return function spawnAgent(
+		name: string,
+		prompt: string,
+		ctx?: ExtensionContext | null,
+		opts: KernelSpawnOptions = {},
+	): Promise<KernelSpawnAgentResult> {
+		return runPromise(spawn(name, prompt, ctx, opts));
 	};
 }

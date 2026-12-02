@@ -1,5 +1,7 @@
 import type { VariableDeclaration } from "../types";
-import { Data, Schema } from "effect"
+import { Data, Effect, Schema } from "effect";
+
+import { runSync } from "../../lib/run";
 
 export type VariableSchema = Record<string, VariableDeclaration>;
 export const ResolvedVariables = Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))
@@ -37,14 +39,14 @@ export class AgentVariableError extends Data.TaggedError("AgentVariableError")<{
 /**
  * Resolve declared variables against caller values: a caller value wins, then
  * the declared `default`. A variable declared `required: true` that resolves
- * to undefined or null throws MISSING_REQUIRED_VARIABLES (a `default`
+ * to undefined or null fails with MISSING_REQUIRED_VARIABLES (a `default`
  * satisfies it). Every other variable may resolve to undefined, which renders
  * as the empty string; `optional` is a documentation flag for that default.
  */
-export function resolveVariables(
+export const variablesFor = (
 	schema: VariableSchema,
 	callerVars?: Record<string, unknown>,
-): ResolvedVariables {
+): Effect.Effect<ResolvedVariables, AgentVariableError> => {
 	const resolved: ResolvedVariables = {};
 
 	for (const [key, decl] of Object.entries(schema ?? {})) {
@@ -60,9 +62,11 @@ export function resolveVariables(
 		.map(([key]) => key)
 		.sort();
 	if (missing.length > 0) {
-		throw new AgentVariableError(
-			`Missing required variables: ${missing.join(", ")}`,
-			{ code: "MISSING_REQUIRED_VARIABLES", missing },
+		return Effect.fail(
+			new AgentVariableError(`Missing required variables: ${missing.join(", ")}`, {
+				code: "MISSING_REQUIRED_VARIABLES",
+				missing,
+			}),
 		);
 	}
 
@@ -74,5 +78,13 @@ export function resolveVariables(
 		}
 	}
 
-	return resolved;
+	return Effect.succeed(resolved);
+};
+
+/** variablesFor as a sync API: throws AgentVariableError MISSING_REQUIRED_VARIABLES. */
+export function resolveVariables(
+	schema: VariableSchema,
+	callerVars?: Record<string, unknown>,
+): ResolvedVariables {
+	return runSync(variablesFor(schema, callerVars));
 }

@@ -23,7 +23,10 @@ import type { ResolvedAgent } from "../system-prompt-resolver";
 import { resolveModel as fuzzyResolveModel } from "./model-resolver";
 import { attachPiLifecycleLogger } from "./pi-lifecycle-logger";
 import { applyToolScoping } from "./tool-scoping";
-import { Schema } from "effect"
+import { Effect, Schema } from "effect";
+
+import { ForeignFailure, fromPromise, runPromise } from "../../lib/run";
+import { SpawnAgentError } from "../errors";
 
 export interface PiSessionFactoryLoggerLike {
 	info(message: string, data?: Record<string, unknown>): void;
@@ -102,10 +105,20 @@ const noopLogger: PiSessionFactoryLoggerLike = {
 	warn() {},
 };
 
-// TODO(port:A-FN): createPiSession: convertible: no await or throw in try, no runner in reach, no returned Promise
-export async function createPiSession(
-	input: CreatePiSessionInput,
-): Promise<CreatePiSessionResult> {
+/** The Pi session of a spawn; fails with SpawnAgentError when input.piAgentDir is missing. */
+export const piSession = (input: CreatePiSessionInput): Effect.Effect<CreatePiSessionResult, SpawnAgentError | ForeignFailure> => {
+	const piAgentDir = input.piAgentDir;
+	return piAgentDir
+		? fromPromise("createPiSession", () => openPiSession(input, piAgentDir))
+		: Effect.fail(new SpawnAgentError({ message: "createPiSession requires input.piAgentDir" }));
+};
+
+/** The Promise API of piSession. */
+export function createPiSession(input: CreatePiSessionInput): Promise<CreatePiSessionResult> {
+	return runPromise(piSession(input));
+}
+
+async function openPiSession(input: CreatePiSessionInput, piAgentDir: string): Promise<CreatePiSessionResult> {
 	const { resolved, ctx, cwd, domain, thinkingLevel } = input;
 	const log = input.logger ?? noopLogger;
 	const agentName = resolved.config.name;
@@ -130,10 +143,6 @@ export async function createPiSession(
 				]
 			: []),
 	];
-	if (!input.piAgentDir) {
-		throw new Error("createPiSession requires input.piAgentDir");
-	}
-	const piAgentDir = input.piAgentDir;
 
 	mkdirSync(piAgentDir, { recursive: true });
 	const settingsManager = SettingsManager.inMemory({
