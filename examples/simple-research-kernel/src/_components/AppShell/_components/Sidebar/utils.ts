@@ -1,7 +1,7 @@
 import type { NavItemConfig, NavSection } from './types';
 
 /** The one item that matches the page, with the items above it. */
-type Match = { chain: NavItemConfig[]; exact: boolean; href: string };
+type Match = { chain: ReadonlyArray<NavItemConfig>; exact: boolean; href: string };
 
 /**
  * Marks the nav for `pathname`. One item matches the page: the deepest item
@@ -12,7 +12,7 @@ type Match = { chain: NavItemConfig[]; exact: boolean; href: string };
  * active, not current. Query, hash and a trailing slash are ignored. Returns a
  * new tree; `sections` is unchanged.
  */
-export function resolveNav(sections: NavSection[], pathname: string): NavSection[] {
+export function resolveNav(sections: ReadonlyArray<NavSection>, pathname: string): NavSection[] {
   const match = findMatch(sections, normalizePath(pathname));
   return sections.map((section) => ({
     ...section,
@@ -20,9 +20,9 @@ export function resolveNav(sections: NavSection[], pathname: string): NavSection
   }));
 }
 
-function findMatch(sections: NavSection[], path: string): Match | null {
+function findMatch(sections: ReadonlyArray<NavSection>, path: string): Match | null {
   let best: Match | null = null;
-  const visit = (items: NavItemConfig[], above: NavItemConfig[]) => {
+  const visit = (items: ReadonlyArray<NavItemConfig>, above: ReadonlyArray<NavItemConfig>) => {
     for (const item of items) {
       const chain = [...above, item];
       const href = normalizePath(item.href);

@@ -1,12 +1,16 @@
+/**
+ * The research app's reads and writes against its API server (/api) and the kernel trace read
+ * API (/kernel), as Effects. Each fails with a ResearchApiError whose message is the text the
+ * app shows in its error banner: the status line of a failed response, or the network error.
+ */
 import {
 	KERNEL_TRACE_READ_PATHS,
 	type KernelTraceSessionDetail,
 	type KernelTraceSessionSummary
 } from "@codecaine-ai/agent-kernel-viewer-core";
+import { Data, Effect } from "effect";
 
 import type { ResearchHarnessInfo, ResearchRunSummary } from "./types";
-
-export const RESEARCH_KERNEL_ID = "simple-research-kernel";
 
 /**
  * Base URL handed to KernelTraceViewer so the detail-panel renderers can fetch
@@ -19,6 +23,9 @@ export const RESEARCH_KERNEL_ID = "simple-research-kernel";
  * same-origin is right in both — and it needs no `window` at import time.
  */
 export const KERNEL_TRACE_API_BASE = "";
+
+/** A read or write of the research API failed. `message` is the banner text. */
+class ResearchApiError extends Data.TaggedError("ResearchApiError")<{ readonly message: string }> {}
 
 export type ResearchKernelState = {
 	detail: KernelTraceSessionDetail | null;
@@ -50,99 +57,88 @@ export type FetchResearchKernelStateOptions = {
 	selectFallbackTrace?: boolean;
 };
 
-function fallbackTraceId(sessions: KernelTraceSessionSummary[]): string | null {
+const messageOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
+
+/** One request. A network failure fails with its own message. */
+const request = (url: string, init?: RequestInit) =>
+	Effect.tryPromise({
+		try: (signal) => fetch(url, { ...init, signal }),
+		catch: (cause) => new ResearchApiError({ message: messageOf(cause) })
+	});
+
+/** A response's JSON body, as the API's type (the API is this app's own server). */
+const bodyOf = <A>(response: Response) =>
+	Effect.tryPromise({
+		try: () => response.json() as Promise<A>,
+		catch: (cause) => new ResearchApiError({ message: messageOf(cause) })
+	});
+
+/** The body of an ok response; any other status fails with `<what> failed: <status>`. */
+const okBody = <A>(response: Response, what: string) =>
+	response.ok ? bodyOf<A>(response) : Effect.fail(new ResearchApiError({ message: `${what} failed: ${response.status}` }));
+
+function fallbackTraceId(sessions: ReadonlyArray<KernelTraceSessionSummary>): string | null {
 	const trace = sessions[0] ?? null;
 	return trace?.id ?? trace?.containerId ?? null;
 }
 
-export async function fetchTraceSessions(): Promise<KernelTraceSessionSummary[]> {
-	const response = await fetch(KERNEL_TRACE_READ_PATHS.listTraceSessions);
-	if (!response.ok) throw new Error(`Trace list failed: ${response.status}`);
-	const list = (await response.json()) as { trace_sessions: KernelTraceSessionSummary[] };
-	return list.trace_sessions;
-}
+const fetchTraceSessionDetail = (traceSessionId: string) =>
+	request(KERNEL_TRACE_READ_PATHS.traceSessionDetail(traceSessionId)).pipe(
+		Effect.flatMap((response) => okBody<KernelTraceSessionDetail>(response, "Trace read"))
+	);
 
-export async function fetchTraceSessionDetail(
-	traceSessionId: string
-): Promise<KernelTraceSessionDetail> {
-	const response = await fetch(KERNEL_TRACE_READ_PATHS.traceSessionDetail(traceSessionId));
-	if (!response.ok) throw new Error(`Trace read failed: ${response.status}`);
-	return (await response.json()) as KernelTraceSessionDetail;
-}
-
-export async function fetchResearchInfo(): Promise<ResearchHarnessInfo> {
-	const response = await fetch("/api/research");
-	if (!response.ok) throw new Error(`Research read failed: ${response.status}`);
-	return (await response.json()) as ResearchHarnessInfo;
-}
-
-export async function startResearchRun(prompt: string): Promise<StartResearchRunResponse> {
-	const response = await fetch("/api/run", {
+export const startResearchRun = (prompt: string) =>
+	request("/api/run", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({ prompt })
-	});
-	if (!response.ok) throw new Error(`Research run failed: ${response.status}`);
-	return (await response.json()) as StartResearchRunResponse;
-}
+	}).pipe(Effect.flatMap((response) => okBody<StartResearchRunResponse>(response, "Research run")));
 
-export async function deleteTraceSession(
-	traceSessionId: string
-): Promise<DeleteTraceSessionResponse> {
-	const response = await fetch(`/api/traces/${encodeURIComponent(traceSessionId)}`, {
-		method: "DELETE"
-	});
-	if (!response.ok) {
-		let message = `Trace delete failed: ${response.status}`;
-		try {
-			const payload = (await response.json()) as { error?: unknown };
-			if (typeof payload.error === "string") message = `${message}: ${payload.error}`;
-		} catch {
+export const deleteTraceSession = (traceSessionId: string) =>
+	request(`/api/traces/${encodeURIComponent(traceSessionId)}`, { method: "DELETE" }).pipe(
+		Effect.flatMap((response) => {
+			if (response.ok) return bodyOf<DeleteTraceSessionResponse>(response);
+			const message = `Trace delete failed: ${response.status}`;
 			// Keep the status-only error if the response is not JSON.
-		}
-		throw new Error(message);
-	}
-	return (await response.json()) as DeleteTraceSessionResponse;
-}
+			return bodyOf<{ error?: unknown }>(response).pipe(
+				Effect.map((payload) => (typeof payload.error === "string" ? `${message}: ${payload.error}` : message)),
+				Effect.orElseSucceed(() => message),
+				Effect.flatMap((text) => Effect.fail(new ResearchApiError({ message: text })))
+			);
+		})
+	);
 
-export async function fetchResearchKernelState(
-	traceSessionId: string | null = null,
-	options: FetchResearchKernelStateOptions = {}
-): Promise<ResearchKernelState> {
-	const [traceSessions, info] = await Promise.all([
-		fetch(KERNEL_TRACE_READ_PATHS.listTraceSessions),
-		fetch("/api/research")
-	]);
-
-	if (!traceSessions.ok) throw new Error(`Trace list failed: ${traceSessions.status}`);
-	if (!info.ok) throw new Error(`Research read failed: ${info.status}`);
-
-	const list = (await traceSessions.json()) as { trace_sessions: KernelTraceSessionSummary[] };
-	const sessions = list.trace_sessions;
-	const researchInfo = (await info.json()) as ResearchHarnessInfo;
-	const activeRunTraceId = researchInfo.activeRuns[0]?.containerId ?? null;
-	const selectedTraceSessionId =
-		traceSessionId ??
-		(options.selectActiveRunTrace ? activeRunTraceId : null) ??
-		(options.selectFallbackTrace ? fallbackTraceId(sessions) : null);
-	let detail: KernelTraceSessionDetail | null = null;
-
-	if (selectedTraceSessionId) {
-		try {
-			detail = await fetchTraceSessionDetail(selectedTraceSessionId);
-		} catch (error) {
-			const fallbackId = fallbackTraceId(sessions);
-			if (!traceSessionId || !fallbackId || fallbackId === selectedTraceSessionId) {
-				throw error;
-			}
-			detail = await fetchTraceSessionDetail(fallbackId);
-		}
-	}
-
-	return {
-		detail,
-		info: researchInfo,
-		selectedTraceSessionId: detail?.session.id ?? selectedTraceSessionId ?? null,
-		traceSessions: sessions
-	};
-}
+/**
+ * The trace list, the harness info and the selected trace's detail. The selection is the
+ * given trace, else (by option) the first active run's, else (by option) the first trace. A
+ * given trace that fails to read falls back to the first trace.
+ */
+export const fetchResearchKernelState = (traceSessionId: string | null = null, options: FetchResearchKernelStateOptions = {}) =>
+	Effect.gen(function* () {
+		const [traceSessions, info] = yield* Effect.all([request(KERNEL_TRACE_READ_PATHS.listTraceSessions), request("/api/research")], {
+			concurrency: 2
+		});
+		const list = yield* okBody<{ trace_sessions: KernelTraceSessionSummary[] }>(traceSessions, "Trace list");
+		const researchInfo = yield* okBody<ResearchHarnessInfo>(info, "Research read");
+		const sessions = list.trace_sessions;
+		const activeRunTraceId = researchInfo.activeRuns[0]?.containerId ?? null;
+		const selectedTraceSessionId =
+			traceSessionId ??
+			(options.selectActiveRunTrace ? activeRunTraceId : null) ??
+			(options.selectFallbackTrace ? fallbackTraceId(sessions) : null);
+		const fallbackId = fallbackTraceId(sessions);
+		const detail: KernelTraceSessionDetail | null =
+			selectedTraceSessionId === null
+				? null
+				: yield* fetchTraceSessionDetail(selectedTraceSessionId).pipe(
+						Effect.catch((error) =>
+							!traceSessionId || !fallbackId || fallbackId === selectedTraceSessionId ? Effect.fail(error) : fetchTraceSessionDetail(fallbackId)
+						)
+					);
+		return {
+			detail,
+			info: researchInfo,
+			selectedTraceSessionId: detail?.session.id ?? selectedTraceSessionId ?? null,
+			traceSessions: sessions
+		} satisfies ResearchKernelState;
+	});
