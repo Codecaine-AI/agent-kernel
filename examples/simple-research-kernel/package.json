@@ -22,6 +22,8 @@
     "@earendil-works/pi-ai": "^1.5.0",
     "@earendil-works/pi-coding-agent": "^1.5.0",
     "@effect/ui": "file:../../.mirror/effect-ui-0.0.0-9a74c82.tgz",
+    "@effect/ui-devtools": "file:../../.mirror/effect-ui-devtools-0.0.0-9a74c82.tgz",
+    "@effect/ui-kit": "file:../../.mirror/effect-ui-kit-0.0.0-9a74c82.tgz",
     "drizzle-orm": "^0.45.0",
     "effect": "4.1.6",
     "elysia": "^1.2.0",
