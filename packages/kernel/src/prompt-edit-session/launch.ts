@@ -56,6 +56,8 @@ import {
 import { PROMPT_EDITOR_AGENT_NAME } from "./types";
 import type { PromptEditRequestInput } from "./types";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 export interface LaunchPromptEditSessionOptions {
 	/** The kernel's agent registry (`await kernel.registry()` / buildRegistry). */
 	registry: Pick<AgentRegistry, "tryGet">;
@@ -139,7 +141,6 @@ export const DEFAULT_PROMPT_EDIT_KICKOFF =
 	"Work the request queue on the target prompt: read the annotated prompt, " +
 	"propose one transaction per request, and resolve every request.";
 
-// TODO(port:A-FN): launchPromptEditSession: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function launchPromptEditSession(
 	options: LaunchPromptEditSessionOptions,
 ): Promise<LaunchPromptEditSessionResult> {

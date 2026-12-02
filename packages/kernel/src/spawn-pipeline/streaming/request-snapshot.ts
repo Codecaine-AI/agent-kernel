@@ -64,6 +64,8 @@ import {
 import type { TraceWriterSink } from "../../subagents/types";
 import type { KernelAgentSessionEventLike } from "../types";
 
+// Port note: flush and settle chain fire-and-forget writes on a Promise tail that logs its own failures. The Promise is the API; nothing here fails on its own.
+
 /**
  * The slice of a live Pi AgentSession the recorder reads. The tool-roster
  * methods are optional: the real AgentSession has both, test fakes and older
@@ -318,7 +320,6 @@ export function createRequestSnapshotRecorder(
 		return { sanitized, textChars, imageCount, toolCallCount };
 	}
 
-	// TODO(port:A-CALLBACK): writeSnapshot: convertible: no await or throw in try, no runner in reach, no returned Promise
 	async function writeSnapshot(capture: TurnCapture): Promise<void> {
 		const now = new Date().toISOString();
 		const newBlobs: NewTraceBlob[] = [];
@@ -454,7 +455,6 @@ export function createRequestSnapshotRecorder(
 			.catch((error) => logError("write", error));
 	}
 
-	// TODO(port:A-CALLBACK): flush: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {
 		handleEvent(event, session): void {
 			try {

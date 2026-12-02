@@ -27,6 +27,8 @@ import {
 	type PromptEditToolResult,
 } from "./tools";
 
+// Port note: these callbacks keep the Promise contract of Pi or Archon (tool execute, model runtime, fetch, provider). They await foreign calls and have no failure of their own.
+
 /** Registry-backed live-hash lookup for the session's stale-base guard. */
 export function registryPromptHashLookup(
 	registry: Pick<AgentRegistry, "tryGet">,
@@ -85,7 +87,6 @@ export function registerPromptEditSessionTools(
 	pi: ExtensionAPI,
 	session: PromptEditSession,
 ): void {
-	// TODO(port:A-CALLBACK): execute: convertible: no await or throw in try, no runner in reach, no returned Promise
 	pi.registerTool({
 		name: "read_prompt",
 		label: "Read the target prompt",
@@ -98,7 +99,6 @@ export function registerPromptEditSessionTools(
 		execute: async () => toPiResult(toolReadPrompt(session)),
 	});
 
-	// TODO(port:A-CALLBACK): execute: convertible: no await or throw in try, no runner in reach, no returned Promise
 	pi.registerTool({
 		name: "propose_transaction",
 		label: "Propose a prompt edit",
@@ -119,7 +119,6 @@ export function registerPromptEditSessionTools(
 			toPiResult(await toolProposeTransaction(session, params)),
 	});
 
-	// TODO(port:A-CALLBACK): execute: convertible: no await or throw in try, no runner in reach, no returned Promise
 	pi.registerTool({
 		name: "resolve_request",
 		label: "Resolve a request",
@@ -138,7 +137,6 @@ export function registerPromptEditSessionTools(
 			toPiResult(toolResolveRequest(session, params)),
 	});
 
-	// TODO(port:A-CALLBACK): execute: convertible: no await or throw in try, no runner in reach, no returned Promise
 	pi.registerTool({
 		name: "reply_request",
 		label: "Reply in a request thread",
@@ -156,7 +154,6 @@ export function registerPromptEditSessionTools(
 			toPiResult(toolReplyRequest(session, params)),
 	});
 
-	// TODO(port:A-CALLBACK): execute: convertible: no await or throw in try, no runner in reach, no returned Promise
 	pi.registerTool({
 		name: "add_note",
 		label: "Place a note on a node",
@@ -184,7 +181,6 @@ export function promptEditSessionTools(
 	return (pi) => registerPromptEditSessionTools(pi, session);
 }
 
-// TODO(port:A-FN): promptEditToolPreviews: it uses `registerPromptEditSessionTools` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 /**
  * Static preview of the session tool surface — declarations only, no
  * session. Only the execute closures touch the session, and the harvest

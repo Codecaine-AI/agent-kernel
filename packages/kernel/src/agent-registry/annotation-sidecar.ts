@@ -46,6 +46,8 @@ import { Effect, Schema } from "effect";
 
 import { fromPromise, runPromise } from "../lib/run";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 export const ANNOTATIONS_SIDECAR_FILENAME = "annotations.json";
 
 /** The sidecar path for a bundle directory (the agent.json's parent). */
@@ -109,7 +111,6 @@ export type AnnotationSidecarReadResult =
 	| { ok: true; annotations: PromptAnnotationsDocument; hash: string | null }
 	| { ok: false; reason: "invalid"; errors: string[] };
 
-// TODO(port:A-FN): readAnnotationsSidecar: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
  * Reads + validates a bundle's sidecar. Absence is a valid empty state
  * (hash null, so the first optimistic write can assert "still absent").
@@ -145,7 +146,6 @@ export async function readAnnotationsSidecar(
 	return { ok: true, annotations: validated.document, hash: contentHash(raw) };
 }
 
-// TODO(port:A-FN): writeSidecar: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function writeSidecar(
 	bundleDir: string,
 	document: PromptAnnotationsDocument,
@@ -225,7 +225,6 @@ function validateNext(
 // Operations
 // ---------------------------------------------------------------------------
 
-// TODO(port:A-FN): listAnnotations: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Lists the sidecar plus an advisory dangling report against the current
  * prompt (pass null when the prompt is unavailable to skip the check).
@@ -256,7 +255,6 @@ export interface AddAnnotationInput {
 	expectedHash?: string | undefined;
 }
 
-// TODO(port:A-FN): addAnnotation: it returns `withPathLock(annotationsSidecarPath(bundleDir...`, which may be a Promise
 /**
  * Appends an open annotation. The target must validate structurally AND
  * resolve against the CURRENT PromptDocument — an unknown nodeId, a docId
@@ -267,7 +265,6 @@ export async function addAnnotation(
 	currentPrompt: PromptDocument,
 	input: AddAnnotationInput,
 ): Promise<AnnotationSidecarMutationResult> {
-	// TODO(port:A-CALLBACK): withPathLock callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return withPathLock(annotationsSidecarPath(bundleDir), async () => {
 		const existing = await readAnnotationsSidecar(bundleDir);
 		if (!existing.ok) return existing;
@@ -315,7 +312,6 @@ export const AddAnnotationReplyInput = Schema.Struct({
 })
 export type AddAnnotationReplyInput = typeof AddAnnotationReplyInput.Type
 
-// TODO(port:A-FN): addAnnotationReply: it returns `mutateAnnotation(bundleDir, annotationId, inp...`, which may be a Promise
 /** Appends a reply to an annotation's thread. */
 export async function addAnnotationReply(
 	bundleDir: string,
@@ -340,7 +336,6 @@ export interface SetAnnotationStatusInput {
 	expectedHash?: string | undefined;
 }
 
-// TODO(port:A-FN): setAnnotationStatus: it returns `mutateAnnotation(bundleDir, annotationId, inp...`, which may be a Promise
 /**
  * Flips an annotation's status (resolve, or re-open). Resolving may carry a
  * resolution note; re-opening clears any prior one.
@@ -371,7 +366,6 @@ export const AttachAgentRunInput = Schema.Struct({
 })
 export type AttachAgentRunInput = typeof AttachAgentRunInput.Type
 
-// TODO(port:A-FN): attachAgentRunToAnnotation: it returns `mutateAnnotation(bundleDir, annotationId, inp...`, which may be a Promise
 /**
  * Records a completed agent run on its originating annotation and flips it
  * to resolved. No hash precondition by default (mirrors docs-server): the
@@ -395,14 +389,12 @@ export async function attachAgentRunToAnnotation(
 	});
 }
 
-// TODO(port:A-FN): removeAnnotation: it returns `withPathLock(annotationsSidecarPath(bundleDir...`, which may be a Promise
 /** Deletes one annotation outright (a discarded note, not a resolution). */
 export async function removeAnnotation(
 	bundleDir: string,
 	annotationId: string,
 	expectedHash?: string,
 ): Promise<AnnotationSidecarRemoveResult> {
-	// TODO(port:A-CALLBACK): withPathLock callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return withPathLock(annotationsSidecarPath(bundleDir), async () => {
 		const existing = await readAnnotationsSidecar(bundleDir);
 		if (!existing.ok) return existing;
@@ -433,7 +425,6 @@ export const PruneAnnotationsInput = Schema.Struct({
 })
 export type PruneAnnotationsInput = typeof PruneAnnotationsInput.Type
 
-// TODO(port:A-FN): pruneAnnotations: it returns `withPathLock(annotationsSidecarPath(bundleDir...`, which may be a Promise
 /**
  * The "live-only" mechanism: drops resolved annotations from the sidecar.
  * Their history lives on in traces and the prompt_revisions chain — the
@@ -443,7 +434,6 @@ export async function pruneAnnotations(
 	bundleDir: string,
 	input: PruneAnnotationsInput = {},
 ): Promise<AnnotationSidecarPruneResult> {
-	// TODO(port:A-CALLBACK): withPathLock callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return withPathLock(annotationsSidecarPath(bundleDir), async () => {
 		const existing = await readAnnotationsSidecar(bundleDir);
 		if (!existing.ok) return existing;
@@ -478,7 +468,6 @@ export async function pruneAnnotations(
 
 // ---------------------------------------------------------------------------
 
-// TODO(port:A-FN): mutateAnnotation: it returns `withPathLock(annotationsSidecarPath(bundleDir...`, which may be a Promise
 /**
  * Shared read-check-apply-write path for single-annotation mutations:
  * path lock -> read+validate -> hash precondition -> locate -> transform ->
@@ -490,7 +479,6 @@ async function mutateAnnotation(
 	expectedHash: string | undefined,
 	transform: (annotation: PromptAnnotation) => PromptAnnotation,
 ): Promise<AnnotationSidecarMutationResult> {
-	// TODO(port:A-CALLBACK): withPathLock callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return withPathLock(annotationsSidecarPath(bundleDir), async () => {
 		const existing = await readAnnotationsSidecar(bundleDir);
 		if (!existing.ok) return existing;

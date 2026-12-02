@@ -19,6 +19,8 @@ import {
 	type LoadedInput,
 } from "./types";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 function errorResult(err: unknown): LoaderResult {
 	return {
 		status: "error",
@@ -29,7 +31,6 @@ function errorResult(err: unknown): LoaderResult {
 	};
 }
 
-// TODO(port:A-FN): resolveOne: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 async function resolveOne(
 	decl: LoaderDeclaration,
 	catalog: LoaderCatalog,
@@ -43,7 +44,6 @@ async function resolveOne(
 	}
 }
 
-// TODO(port:A-FN): buildContext: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function buildContext(
 	opts: BuildContextOptions,
 ): Promise<BuildContextResult> {

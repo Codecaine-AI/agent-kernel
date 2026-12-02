@@ -16,6 +16,8 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { Data, Effect, Schema } from "effect";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 /** The baseline file is missing or has no diagnostics array. */
 class BaselineError extends Data.TaggedError("BaselineError")<{ readonly message: string }> {}
 
@@ -120,7 +122,6 @@ function check(run: CompilerRun, baseline: Diagnostic[]): CheckResult {
   return { problems, notes, diagnostics };
 }
 
-// TODO(port:A-FN): runCompiler: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 async function runCompiler(): Promise<CompilerRun> {
   try {
     const proc = Bun.spawn(tscArgs, { cwd: root, stdout: "pipe", stderr: "pipe" });
@@ -155,7 +156,6 @@ function printProblems(problems: Problem[]) {
   for (const problem of problems) console.error(`  ${problem.kind}: ${problem.detail}`);
 }
 
-// TODO(port:A-FN): record: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function record(): Promise<number> {
   const { diagnostics, problems } = readRun(await runCompiler());
   if (problems.length > 0) {
@@ -169,7 +169,6 @@ async function record(): Promise<number> {
   return 0;
 }
 
-// TODO(port:A-FN): checkAgainstBaseline: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 async function checkAgainstBaseline(): Promise<number> {
   const read = await Effect.runPromise(Effect.result(readBaseline));
   if (read._tag === "Failure") {

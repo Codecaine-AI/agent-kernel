@@ -25,6 +25,8 @@ import type { KernelCatalogService } from "./catalog-service";
 import { createKernelPromptEditSessionApi } from "./prompt-edit-session-api";
 import type { PromptEditSessionService } from "./prompt-edit-session/service";
 
+// Port note: the Elysia handlers here stay the HTTP edge. Each awaits a Promise facade and maps its result to a status; the Effects run behind the facades.
+
 export interface CreateKernelCatalogApiOptions {
 	prefix?: string;
 	/** Overrides the service's write gate when provided. */
@@ -81,8 +83,6 @@ export function createKernelCatalogApi(
 			})
 		: new Elysia();
 
-	// TODO(port:A-CALLBACK): get callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
-	// TODO(port:A-CALLBACK): put callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 	return new Elysia()
 		.use(createKernelCatalogAnnotationsApi(service, { prefix: options.prefix, allowWrites }))
 		.use(promptEditSessionsApi)

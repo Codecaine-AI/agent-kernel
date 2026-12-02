@@ -23,6 +23,8 @@ import { Data, Effect, Schema } from "effect";
 
 import { fromPromise, runPromise } from "../lib/run";
 
+// Port note: these callbacks keep the Promise contract of Pi or Archon (tool execute, model runtime, fetch, provider). They await foreign calls and have no failure of their own.
+
 export const PiReasoning = Schema.Literals(["low", "medium", "high"])
 export type PiReasoning = typeof PiReasoning.Type
 
@@ -106,15 +108,12 @@ export function createPiModels(opts: CreatePiModelsOptions = {}): PiModelsHandle
 		}
 		return pending;
 	};
-	// TODO(port:A-CALLBACK): runtime: it uses `runtime` where the rule cannot yield an Effect, and a runner must not run inside an Effect
-	// TODO(port:A-CALLBACK): registry: it uses `registry` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 	return {
 		runtime: async () => (await load()).runtime,
 		registry: async () => (await load()).registry,
 	};
 }
 
-// TODO(port:A-FN): buildRuntime: it returns `opts.runtime()`, which may be a Promise
 async function buildRuntime(opts: CreatePiModelsOptions): Promise<ModelRuntime> {
 	if (typeof opts.runtime === "function") return opts.runtime();
 	if (opts.runtime) return opts.runtime;
@@ -135,7 +134,6 @@ export type CallRouteResult =
 	| { ok: true; route: ResolvedRoute; model: Model<Api>; secrets: string[] }
 	| { ok: false; failure: { kind: "route"; message: string } };
 
-// TODO(port:A-FN): resolveCallRoute: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Resolves "provider/id" through Pi (`find` + `getApiKeyAndHeaders`) and
  * builds the preflight secret set (§4.7). A 1–7 character credential is a
@@ -205,7 +203,6 @@ export function createPiTransport(
 	opts: PiTransportOptions,
 ): PiTransport {
 	const preflight = [...(opts.secrets ?? [])];
-	// TODO(port:A-CALLBACK): complete: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 	return {
 		async complete(req) {
 			const startedAtMs = Date.now();
@@ -411,7 +408,6 @@ function createFetchCapture(baseFetch: typeof fetch | undefined) {
 		return response;
 	});
 
-	// TODO(port:A-CALLBACK): settle: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {
 		fetch: wrapped as unknown as typeof fetch,
 		calls: () => calls,
@@ -435,7 +431,6 @@ function outboundHeaders(input: Parameters<typeof fetch>[0], init?: Parameters<t
 	return headers;
 }
 
-// TODO(port:A-FN): requestBody: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function requestBody(input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]): Promise<unknown> {
 	const body = init?.body;
 	if (typeof body === "string") return parseJsonOrText(body);
@@ -444,7 +439,6 @@ async function requestBody(input: Parameters<typeof fetch>[0], init?: Parameters
 	return body == null ? null : "<unreadable body>";
 }
 
-// TODO(port:A-FN): readResponse: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function readResponse(response: Response): Promise<{ sse: unknown[] } | { body: unknown }> {
 	const text = await response.text();
 	if (/text\/event-stream/i.test(response.headers.get("content-type") ?? "")) return { sse: parseSseFrames(text) };

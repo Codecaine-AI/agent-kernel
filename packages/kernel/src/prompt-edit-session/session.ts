@@ -62,6 +62,8 @@ import type {
 } from "./types";
 import { invariant } from "../lib/invariant";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 export interface CreatePromptEditSessionOptions {
 	/** Name of the agent whose prompt is being edited (registry name). */
 	targetAgent: string;
@@ -253,7 +255,6 @@ export function createPromptEditSession(
 		}
 	}
 
-	// TODO(port:A-CALLBACK): propose: convertible: no await or throw in try, no runner in reach, no returned Promise
 	async function propose(
 		requestAliasOrId: string,
 		ops: readonly PromptEditOp[],

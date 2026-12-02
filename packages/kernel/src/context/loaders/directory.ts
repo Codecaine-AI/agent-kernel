@@ -16,6 +16,8 @@ import { extname, join } from "node:path";
 import { hashContent } from "./catalog";
 import type { DirectoryLoaderDeclaration, Loader } from "./types";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 function scanMatches(pattern: string, cwd: string): string[] {
 	try {
 		const glob = new Bun.Glob(pattern);
@@ -38,7 +40,6 @@ function readOne(absPath: string, relPath: string): string {
 	}
 }
 
-// TODO(port:A-CALLBACK): resolve: convertible: no await or throw in try, no runner in reach, no returned Promise
 export const directoryLoader: Loader<DirectoryLoaderDeclaration> = {
 	kind: "directory",
 	resolve: async (decl, ctx) => {

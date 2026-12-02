@@ -1,5 +1,7 @@
 import type { KernelAgentSession } from "./types";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 export function extractText(content: unknown[]): string {
 	return content
 		.filter((c: any) => c.type === "text")
@@ -42,7 +44,6 @@ export function getAgentConversation(session: KernelAgentSession): string {
 	return parts.join("\n\n");
 }
 
-// TODO(port:A-FN): steerAgent: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function steerAgent(
 	session: KernelAgentSession,
 	message: string,

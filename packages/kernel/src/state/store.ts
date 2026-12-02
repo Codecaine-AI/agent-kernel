@@ -17,6 +17,8 @@ import { dirname, join } from "node:path";
 
 import type { StateLoggerLike, StateSink, StateSnapshot } from "./types";
 
+// Port note: flush and settle chain fire-and-forget writes on a Promise tail that logs its own failures. The Promise is the API; nothing here fails on its own.
+
 export const STATE_DIR_RELATIVE_PATH = ".agent-kernel/state";
 export const STATE_FILE_NAME = "state.json";
 
@@ -51,7 +53,6 @@ export interface FileStateSinkOptions {
 export function createFileStateSink(opts: FileStateSinkOptions): StateSink {
 	let tail: Promise<void> = Promise.resolve();
 
-	// TODO(port:A-CALLBACK): flush: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {
 		submit(snapshot: StateSnapshot): void {
 			const path = stateFilePath(
@@ -72,7 +73,6 @@ export function createFileStateSink(opts: FileStateSinkOptions): StateSink {
 				});
 				return;
 			}
-			// TODO(port:A-CALLBACK): then callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 			tail = tail
 				.then(async () => {
 					mkdirSync(dirname(path), { recursive: true });
@@ -145,7 +145,6 @@ export function createMemoryStateSink(): StateSink & {
 	snapshots: StateSnapshot[];
 } {
 	const snapshots: StateSnapshot[] = [];
-	// TODO(port:A-CALLBACK): flush: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {
 		snapshots,
 		submit(snapshot: StateSnapshot): void {

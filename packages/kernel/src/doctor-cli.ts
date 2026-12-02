@@ -29,7 +29,8 @@ import {
 	runTraceDoctor,
 } from "./doctor";
 
-// TODO(port:A-FN): doctorCliMain: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+// Port note: doctorCliMain is the CLI entry. It prints its report and returns the exit code; it has no failure of its own.
+
 export async function doctorCliMain(
 	argv: string[] = process.argv.slice(2),
 ): Promise<number> {

@@ -11,6 +11,8 @@
 import { Elysia } from "elysia";
 import { Schema } from "effect"
 
+// Port note: the Elysia handlers here stay the HTTP edge. Each awaits a Promise facade and maps its result to a status; the Effects run behind the facades.
+
 export const KernelTraceReadQuery = Schema.Struct({
   after: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.String))),
   limit: Schema.mutableKey(Schema.optional(Schema.Number)),
@@ -108,7 +110,6 @@ export function createKernelTraceReadApi<TDetail = unknown, TList = unknown>(
 		limit: parseKernelTraceLimit(query.limit, { fallback: defaultLimit, max: maxLimit }),
 	});
 
-	// TODO(port:A-CALLBACK): serveContainerTrace: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 	const serveContainerTrace = async (
 		containerId: string,
 		query: Record<string, string | undefined>,
@@ -128,7 +129,6 @@ export function createKernelTraceReadApi<TDetail = unknown, TList = unknown>(
 		}
 	};
 
-	// TODO(port:A-CALLBACK): get callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 	return new Elysia()
 		.get(`${prefix}/containers/:containerId/trace`, ({ params, query, set }) =>
 			serveContainerTrace(params.containerId, query, set),

@@ -69,6 +69,8 @@ import { Effect, Schema } from "effect";
 import { KernelConfigError } from "./errors";
 import { fromPromise, runPromise, runSync } from "./lib/run";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 export const DEFAULT_MAX_BACKGROUND_AGENTS = 4;
 export const DEFAULT_SESSION_BINDING_CUSTOM_TYPE = "agent-kernel:session-binding";
 
@@ -376,7 +378,6 @@ export function createKernel<TToolRuntime = unknown, TCalls = unknown>(
 		return catalog;
 	}
 
-	// TODO(port:A-CALLBACK): buildRuntime: it uses `agentManager` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 	function buildRuntime(): Promise<KernelRuntime> {
 		return runPromise(runtimeBoot);
 	}
@@ -440,7 +441,6 @@ export function createKernel<TToolRuntime = unknown, TCalls = unknown>(
 		return booted;
 	});
 
-	// TODO(port:A-CALLBACK): spawnAgent: it returns `spawn(name, prompt, ctx, mergedOpts)`, which may be a Promise
 	async function spawnAgent(
 		name: string,
 		prompt: string,
@@ -492,13 +492,11 @@ export function createKernel<TToolRuntime = unknown, TCalls = unknown>(
 	});
 
 	const upsertContainer = createContainerApi({ kernelId: id, db: config.db });
-	// TODO(port:A-CALLBACK): container: it returns `upsertContainer(spec)`, which may be a Promise
 	const container: KernelContainerApi = async (spec) => {
 		await ensureSchema();
 		return upsertContainer(spec);
 	};
 
-	// TODO(port:A-CALLBACK): doctor: it returns `runTraceDoctor(db)`, which may be a Promise
 	return {
 		id,
 		get concurrency() {

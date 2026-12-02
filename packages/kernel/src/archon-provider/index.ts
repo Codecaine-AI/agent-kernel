@@ -53,6 +53,8 @@ import { Data, Effect, Queue, Schema, Stream } from "effect";
 
 import { ForeignFailure, fromPromise, runSync } from "../lib/run";
 
+// Port note: these callbacks keep the Promise contract of Pi or Archon (tool execute, model runtime, fetch, provider). They await foreign calls and have no failure of their own.
+
 export {
 	AGENT_KERNEL_CAPABILITIES,
 	type AgentKernelCapabilities,
@@ -183,7 +185,6 @@ const kernels = new Map<string, Promise<ArchonKernelEntry>>();
 function archonDatabase(root: string): Promise<KernelDatabase> {
 	let entry = databases.get(root);
 	if (!entry) {
-		// TODO(port:A-CALLBACK): callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 		entry = (async () => {
 			const { db } = openKernelDatabase({ path: kernelDatabasePath(root) });
 			await ensureKernelObservabilitySchema(db);
@@ -204,7 +205,6 @@ export function archonKernel(
 	root: string,
 	assistantConfig: Record<string, unknown> | undefined,
 ): Promise<ArchonKernelEntry> {
-	// TODO(port:A-CALLBACK): cachedKernel callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return cachedKernel(root, assistantConfig, null, async () => undefined);
 }
 
@@ -606,8 +606,6 @@ const queryStream = (
  * home folder, so every node of every run writes to `<root>/.agent-kernel/trace.db`.
  */
 export function createAgentKernelProvider({ root }: { root: string }): AgentKernelProvider {
-	// TODO(port:A-CALLBACK): checkCredential: convertible: no await or throw in try, no runner in reach, no returned Promise
-	// TODO(port:A-CALLBACK): sendQuery: it is an async generator
 	return {
 		async checkCredential() {
 			// Each bundle's model credentials live in its Pi agent dir, not in Archon.

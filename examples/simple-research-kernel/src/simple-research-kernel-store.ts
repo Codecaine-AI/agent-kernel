@@ -26,6 +26,8 @@ import { Console, Data, Effect, Schema } from "effect";
 
 import { attempt, runSync } from "./lib/run";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 /** A requested path outside the research session. */
 export class SessionPathError extends Data.TaggedError("SessionPathError")<{ readonly message: string }> {}
 
@@ -172,7 +174,6 @@ function copySeedPath(source: string, target: string): void {
 	}
 }
 
-// TODO(port:A-CALLBACK): resolve: convertible: no await or throw in try, no runner in reach, no returned Promise
 const workingMemoryLoader: Loader<WorkingMemoryLoaderDeclaration> = {
 	kind: "working-memory",
 	async resolve(decl, ctx): Promise<LoaderResult> {
@@ -244,7 +245,6 @@ export class SimpleResearchKernelStore {
 		});
 	}
 
-	// TODO(port:A-CALLBACK): getResearchInfo: it uses `kernel` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 	async getResearchInfo(traces: KernelTraceSessionSummary[] = []): Promise<ResearchHarnessInfo> {
 		const registry = await this.kernel.registry();
 		const [firstTrace] = traces;
@@ -305,7 +305,6 @@ export class SimpleResearchKernelStore {
 		};
 	}
 
-	// TODO(port:A-CALLBACK): startResearchRun: it uses `kernel` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 	async startResearchRun(
 		prompt: string,
 		options: { variant?: string | undefined } = {}

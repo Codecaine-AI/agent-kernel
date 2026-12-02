@@ -113,6 +113,8 @@ import type {
 } from "./types";
 import { Schema } from "effect"
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 // ---------------------------------------------------------------------------
 // State shapes (the Phase 2 contract the lab UI consumes — mirrored
 // structurally in @codecaine-ai/agent-kernel-viewer-core catalog-types.ts, no viewer dep)
@@ -589,7 +591,6 @@ export function createPromptEditSessionService(
 		};
 	}
 
-	// TODO(port:A-CALLBACK): settleSidecar: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 	/** Attach the agentRun + resolve the annotation after an accept, or just
 	 * resolve after a reject. Tolerates ids that are not in the sidecar
 	 * (extraRequests, agent add_note entries) and reports — never throws. */
@@ -667,10 +668,6 @@ export function createPromptEditSessionService(
 		}
 	}
 
-	// TODO(port:A-CALLBACK): createSession: convertible: no await or throw in try, no runner in reach, no returned Promise
-	// TODO(port:A-CALLBACK): acceptProposal: convertible: no await or throw in try, no runner in reach, no returned Promise
-	// TODO(port:A-CALLBACK): rejectProposal: convertible: no await or throw in try, no runner in reach, no returned Promise
-	// TODO(port:A-CALLBACK): undoAccepted: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {
 		allowWrites,
 

@@ -16,6 +16,8 @@ import {
 import type { TurnUsage } from "@codecaine-ai/agent-kernel-protocol";
 import { Schema } from "effect"
 
+// Port note: flush and settle chain fire-and-forget writes on a Promise tail that logs its own failures. The Promise is the API; nothing here fails on its own.
+
 export const RunUsageRecorderIdentity = Schema.Struct({
   runId: Schema.mutableKey(Schema.String),
   piSessionUuid: Schema.mutableKey(Schema.String),
@@ -62,7 +64,6 @@ export function createRunUsageRecorder(
 			);
 	}
 
-	// TODO(port:A-CALLBACK): finalize: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {
 		recordTurn(usage: TurnUsage): void {
 			if (finalized) return;

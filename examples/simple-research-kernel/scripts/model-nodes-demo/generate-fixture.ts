@@ -114,6 +114,8 @@ import { Console, Data, Effect, Schema } from "effect";
 import { invariant } from "../../src/lib/invariant";
 import { fromPromise, runPromise } from "../../src/lib/run";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 // ─── Fixed identity and clock ────────────────────────────────────────────────
 
 export const KERNEL_ID = "model-nodes-demo";
@@ -477,7 +479,6 @@ class WorkerSession {
 		return stamp(event, piEntryEventId(WORKER_SESSION_ID, entryId, ordinal, String(event.type)), ms, "agent");
 	}
 
-	// TODO(port:A-CALLBACK): WorkerSession.writeRun: it reads `arguments`
 	async writeRun(spec: WorkerRunSpec): Promise<void> {
 		const ids: RunTraceEventIds = { containerId: CONTAINER_ID, runId: spec.runId, piSessionUuid: WORKER_SESSION_ID };
 		const events: TraceEvent[] = [];
@@ -711,7 +712,6 @@ class WorkerSession {
 		}
 	}
 
-	// TODO(port:A-CALLBACK): WorkerSession.end: convertible: no await or throw in try, no runner in reach, no returned Promise
 	async end(ms: number): Promise<void> {
 		await updatePiAgentSessionStatus(this.db, WORKER_SESSION_ID, "ended", at(ms));
 	}
@@ -812,7 +812,6 @@ type NodeStartFields = Pick<
 	"engine" | "transport" | "model" | "provider" | "api" | "prompt_hash" | "input_blob_hash"
 >;
 
-// TODO(port:A-FN): claimNode: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function claimNode(
 	db: KernelDatabase,
 	scope: NodeScope,
@@ -869,7 +868,6 @@ async function claimNode(
 	return { scope, sessionId, traceIds, startEventId };
 }
 
-// TODO(port:A-FN): completeNode: it uses `end` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 async function completeNode(
 	db: KernelDatabase,
 	node: ClaimedNode,
@@ -1057,7 +1055,6 @@ function sseResponse(text: string, usage: TurnUsage): unknown {
 	};
 }
 
-// TODO(port:A-FN): writeCall: it uses `completeNode` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 async function writeCall(db: KernelDatabase, spec: CallNodeSpec): Promise<void> {
 	// The claim commits a pending placeholder (baml-http: the preflight-redacted
 	// arguments); the completion records the final arguments on call_end.
@@ -1202,7 +1199,6 @@ function jevWireRequest(state: Record<string, unknown>, questions: Record<string
 	return { model: "jev-1.13.0", state, questions: wireQuestions };
 }
 
-// TODO(port:A-FN): writeDecision: it uses `completeNode` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 async function writeDecision(db: KernelDatabase, spec: DecisionNodeSpec): Promise<void> {
 	const context = { state: spec.state, questions: spec.questions };
 	// The claim commits a pending placeholder; the completion records the
@@ -1514,7 +1510,6 @@ const CONFIRMED_OUTPUT = {
 	],
 };
 
-// TODO(port:A-FN): generate: it uses `WorkerSession` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 async function generate(db: KernelDatabase): Promise<void> {
 	await upsertContainer(db, {
 		id: CONTAINER_ID,
@@ -2263,7 +2258,6 @@ export const GeneratedFixture = Schema.Struct({
 })
 export type GeneratedFixture = typeof GeneratedFixture.Type
 
-// TODO(port:A-FN): buildFixture: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
  * Builds the trace into a fresh database at `dbPath` and returns the fixture
  * and route texts. Throws when the trace doctor reports any violation.

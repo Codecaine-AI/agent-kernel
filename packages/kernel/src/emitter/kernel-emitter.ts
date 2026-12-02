@@ -67,6 +67,8 @@ import type { KernelAgentSessionEventLike } from "../spawn-pipeline/types";
 import { nestedCallRecordEvents, nestedCallRecordsOf } from "../transcript-recovery/nested-calls";
 import { Schema } from "effect"
 
+// Port note: flush and settle chain fire-and-forget writes on a Promise tail that logs its own failures. The Promise is the API; nothing here fails on its own.
+
 export const DEFAULT_EMITTER_LIFECYCLE_CUSTOM_TYPE = "kernel:pi-lifecycle";
 
 const TOOL_OUTPUT_LIMIT = 10_000;
@@ -599,7 +601,6 @@ export function createKernelEmitter(opts: KernelEmitterOptions): KernelEmitter {
 		}
 	}
 
-	// TODO(port:A-CALLBACK): settle: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {
 		emitSessionStart(): void {
 			// The JSONL session header entry's id is the session uuid itself.

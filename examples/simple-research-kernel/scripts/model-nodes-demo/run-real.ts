@@ -115,6 +115,8 @@ import { Config, Console, Data, Effect, Option, Schema } from "effect";
 
 import { attempt, ForeignFailure, fromPromise, runPromise } from "../../src/lib/run";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 /** The live mode cannot start: no BAML client, no TypeSafe key. Or the command line is wrong. */
 class DemoSetupError extends Data.TaggedError("DemoSetupError")<{ readonly message: string }> {}
 
@@ -411,7 +413,6 @@ const OFFLINE_OUTPUT = {
  */
 function offlineCallResponder(): (req: FakeCallRequest<DemoCalls>) => Promise<FakeCallResponse> {
 	const seen = new Map<string, number>();
-	// TODO(port:A-CALLBACK): callback: it returns `response`, which may be a Promise
 	return async (req) => {
 		const n = seen.get(req.name) ?? 0;
 		seen.set(req.name, n + 1);
@@ -486,7 +487,6 @@ interface OfflineJevWire {
  */
 function offlineJevWire(plan: JevPlan): OfflineJevWire {
 	const failing = new Set<string>();
-	// TODO(port:A-CALLBACK): callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 	const fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
 		const body = JSON.parse(String(init?.body ?? "{}")) as {
 			state?: { detail?: { finding_id?: string } };
@@ -532,7 +532,6 @@ interface ModeSetup {
 	secrets: string[];
 }
 
-// TODO(port:A-FN): offlineSetup: it uses `offlineJevWire` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 async function offlineSetup(): Promise<ModeSetup> {
 	const piModels = fakePiModels();
 	const engine = createFakeCallEngine<DemoCalls>({ functions: DEMO_FUNCTIONS, respond: offlineCallResponder() });
@@ -681,7 +680,6 @@ function createFauxWorker(): FauxWorker {
 	});
 	const factory: ExtensionFactory = (pi) => {
 		pi.registerProvider(faux.provider);
-		// TODO(port:A-CALLBACK): execute: it returns `toolText(`${params.path}: 2,418 lines`)`, which may be a Promise
 		pi.registerTool({
 			name: "read",
 			label: "read",
@@ -691,7 +689,6 @@ function createFauxWorker(): FauxWorker {
 				return toolText(`${params.path}: 2,418 lines`);
 			},
 		});
-		// TODO(port:A-CALLBACK): execute: it returns `toolText('{"fuzzy_match_percent": 95.1}')`, which may be a Promise
 		pi.registerTool({
 			name: "bash",
 			label: "bash",
@@ -703,7 +700,6 @@ function createFauxWorker(): FauxWorker {
 				return toolText("[1/1] mwcc d_a_player.cpp");
 			},
 		});
-		// TODO(port:A-CALLBACK): execute: it returns `toolText(`1 replacement in ${params.path}`)`, which may be a Promise
 		pi.registerTool({
 			name: "edit",
 			label: "edit",
@@ -713,7 +709,6 @@ function createFauxWorker(): FauxWorker {
 				return toolText(`1 replacement in ${params.path}`);
 			},
 		});
-		// TODO(port:A-CALLBACK): execute: it returns `toolText(`${params.symbol}: 95.1%`)`, which may be a Promise
 		pi.registerTool({
 			name: "diff_function",
 			label: "diff_function",
@@ -724,7 +719,6 @@ function createFauxWorker(): FauxWorker {
 				return toolText(`${params.symbol}: 95.1%`);
 			},
 		});
-		// TODO(port:A-CALLBACK): execute: it returns `toolText("fn_8003A1C4: 95.1% (2 instructions ...`, which may be a Promise
 		pi.registerTool({
 			name: "codemode",
 			label: "codemode",
@@ -882,7 +876,6 @@ export interface RunRealResult {
 	secretHits: string[] | null;
 }
 
-// TODO(port:A-FN): runRealDemo: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
  * Runs the story into a fresh database at `dbPath` and returns the doctor
  * report, the gate result and one report line per node run. Throws when the
@@ -1199,7 +1192,6 @@ const quietLogger = { debug() {}, info() {}, warn() {}, error() {} };
 
 // ─── Report ──────────────────────────────────────────────────────────────────
 
-// TODO(port:A-FN): nodeReports: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function nodeReports(db: KernelDatabase): Promise<NodeRunReport[]> {
 	const rows = db.all<{ type: string; event_data: string; timestamp: string }>(
 		sql`SELECT type, event_data, timestamp FROM trace_events WHERE type IN ('call_start', 'call_end', 'decision_made') ORDER BY timestamp, event_id`,

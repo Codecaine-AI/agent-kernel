@@ -32,6 +32,8 @@ import type {
 } from "./catalog-service";
 import { Schema } from "effect"
 
+// Port note: the Elysia handlers here stay the HTTP edge. Each awaits a Promise facade and maps its result to a status; the Effects run behind the facades.
+
 export const CreateKernelCatalogAnnotationsApiOptions = Schema.Struct({
   prefix: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Overrides the service's write gate when provided. */
@@ -86,9 +88,6 @@ export function createKernelCatalogAnnotationsApi(
 		};
 	};
 
-	// TODO(port:A-CALLBACK): get callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
-	// TODO(port:A-CALLBACK): post callback: it returns `readOnly(set)`, which may be a Promise
-	// TODO(port:A-CALLBACK): delete callback: it returns `readOnly(set)`, which may be a Promise
 	return new Elysia()
 		.get(`${prefix}/catalog/agents/:name/annotations`, async ({ params, set }) => {
 			try {

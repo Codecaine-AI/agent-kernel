@@ -18,6 +18,8 @@
 import type { BuildContextResult, InputsSummaryEntry } from "./types";
 import { Schema } from "effect"
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 export const AGENT_CONTEXT_MARKER = "agent-context";
 
 export interface AgentContextEntryData {
@@ -74,7 +76,6 @@ export function hasAgentContext(
 const ContextEntryBlock = Schema.Union([Schema.Struct({ type: Schema.mutableKey(Schema.Literal("text")), text: Schema.mutableKey(Schema.String) }), Schema.Struct({ type: Schema.mutableKey(Schema.Literal("image")), data: Schema.mutableKey(Schema.String), mimeType: Schema.mutableKey(Schema.String) })])
 type ContextEntryBlock = typeof ContextEntryBlock.Type
 
-// TODO(port:A-FN): injectAgentContext: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Text-only results inject the bare rendered string; results carrying
  * contextImages inject a content-block array (text first, then images) so

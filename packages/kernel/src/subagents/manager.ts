@@ -16,6 +16,8 @@ import type {
 } from "./types";
 import { invariant } from "../lib/invariant";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 const DEFAULT_MAX_CONCURRENT = 4;
 const DEFAULT_SUBAGENT_LINK_CUSTOM_TYPE = "agent-kernel:subagent-link";
 
@@ -189,7 +191,6 @@ export class AgentManager {
 		return id;
 	}
 
-	// TODO(port:A-CALLBACK): AgentManager.spawnAndWait: convertible: no await or throw in try, no runner in reach, no returned Promise
 	async spawnAndWait(
 		pi: KernelExtensionAPI,
 		ctx: KernelExtensionContext,
@@ -476,7 +477,6 @@ export class AgentManager {
 		return count;
 	}
 
-	// TODO(port:A-CALLBACK): AgentManager.waitForAll: convertible: no await or throw in try, no runner in reach, no returned Promise
 	async waitForAll(): Promise<void> {
 		while (true) {
 			this.drainQueue();
@@ -489,7 +489,6 @@ export class AgentManager {
 		}
 	}
 
-	// TODO(port:A-CALLBACK): AgentManager.waitForContainer: convertible: no await or throw in try, no runner in reach, no returned Promise
 	/**
 	 * Resolves once every agent started in `containerId` has ended, agents
 	 * they start while it waits included. A stopped agent counts as ended

@@ -54,6 +54,8 @@ import { Effect, Schema } from "effect";
 
 import { ForeignFailure, fromPromise, runPromise } from "../lib/run";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 export const SESSION_BINDING_CUSTOM_TYPE = "agent-kernel:session-binding";
 export const TUI_SESSION_META_CUSTOM_TYPE = "agent-kernel:tui-session-meta";
 
@@ -291,7 +293,6 @@ async function ingestFiles(options: TuiIngestOptions, files: string[]): Promise<
 
   /** One handle per db across the whole run (files often share a target). */
   const handles = new Map<string, { db: KernelDatabase; close: () => void }>();
-  // TODO(port:A-CALLBACK): openDb: convertible: no await or throw in try, no runner in reach, no returned Promise
   async function openDb(dbPath: string): Promise<KernelDatabase> {
     const cached = handles.get(dbPath);
     if (cached) return cached.db;

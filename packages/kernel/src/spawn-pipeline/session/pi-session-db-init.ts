@@ -6,6 +6,8 @@ import {
 } from "@codecaine-ai/agent-kernel-db";
 import { Schema } from "effect"
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 export interface SetupPiSessionAndRunArgs {
 	piSessionUuid: string;
 	/** Primary grouping identity — required on both the session and run rows. */
@@ -35,7 +37,6 @@ export const SetupPiSessionAndRunResult = Schema.Struct({
 })
 export type SetupPiSessionAndRunResult = typeof SetupPiSessionAndRunResult.Type
 
-// TODO(port:A-FN): setupPiSessionAndRun: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Pre-insert the session + run rows before the agent starts working, so every
  * event the run emits already resolves (doctor invariants 2 and 7).

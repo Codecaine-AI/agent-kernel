@@ -45,6 +45,8 @@ import {
 	type PiDecisionModels,
 } from "../types";
 
+// Port note: these callbacks keep the Promise contract of Pi or Archon (tool execute, model runtime, fetch, provider). They await foreign calls and have no failure of their own.
+
 /** EngineRequest plus the server retry-delay cap the kernel passes to Pi. */
 export interface PiEngineRequest extends EngineRequest {
 	/** Default: the engine's `maxRetryDelayMs` option (2_000). */
@@ -153,7 +155,6 @@ export function summarizeEngineError(error: { kind: EngineErrorKind; message: st
 
 export function createPiDecisionEngine(options: PiDecisionEngineOptions): PiDecisionEngine {
 	const clones = new Map<string, ClassifierModel<string>>();
-	// TODO(port:A-CALLBACK): loadModels: it returns `typeof options.models === "function" ? option...`, which may be a Promise
 	const loadModels = async (): Promise<PiDecisionModels> =>
 		typeof options.models === "function" ? options.models() : options.models;
 
@@ -173,8 +174,6 @@ export function createPiDecisionEngine(options: PiDecisionEngineOptions): PiDeci
 		return clone;
 	};
 
-	// TODO(port:A-CALLBACK): describe: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
-	// TODO(port:A-CALLBACK): classify: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 	return {
 		async describe(modelRef) {
 			try {

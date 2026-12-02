@@ -49,6 +49,8 @@ import {
 } from "./agent-registry/registry/bundle-layout";
 import { Schema } from "effect"
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 const SAMPLE_LIMIT = 10;
 
 export const DoctorViolation = Schema.Struct({
@@ -107,7 +109,6 @@ function collect(
 	});
 }
 
-// TODO(port:A-FN): runTraceDoctor: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function runTraceDoctor(db: KernelDatabase): Promise<DoctorReport> {
 	const containerRows = await db
 		.select({
@@ -685,7 +686,6 @@ function firstFailureLine(stderr: string, exitCode: number | null): string {
 	return errorLine ?? lines[0] ?? `sidecar import failed (exit ${exitCode})`;
 }
 
-// TODO(port:A-FN): runHostPortabilityDoctor: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function runHostPortabilityDoctor(
 	roots: string[],
 ): Promise<HostPortabilityReport> {

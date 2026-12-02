@@ -58,6 +58,8 @@ import { Cause, Effect } from "effect";
 
 import { ForeignFailure, fromPromise, runPromise } from "../../lib/run";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 type StepCheck = Extract<GateCheckSpec, { kind: "step" }>;
 type DecideCheck = Extract<GateCheckSpec, { kind: "decide" }>;
 
@@ -291,7 +293,6 @@ function runChecks(
 	);
 }
 
-// TODO(port:A-FN): runStepCheck: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function runStepCheck(
 	ctx: ModelNodeContext,
 	check: StepCheck,
@@ -357,7 +358,6 @@ export function gateCheckRequestId(gateRequestId: string, checkName: string): st
 	return JSON.stringify(["gate-check", gateRequestId, checkName]);
 }
 
-// TODO(port:A-FN): runDecideCheck: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function runDecideCheck(ctx: ModelNodeContext, check: DecideCheck, opts: CheckLoopOptions): Promise<CheckOutcome> {
 	// A re-run of an idempotent gate replays its decisions instead of asking again; the check's own requestId wins.
 	const requestId =

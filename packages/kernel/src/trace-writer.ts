@@ -13,6 +13,8 @@ import type { TraceEvent } from "@codecaine-ai/agent-kernel-protocol";
 
 import type { TraceWriterSink } from "./subagents/types";
 
+// Port note: flush and settle chain fire-and-forget writes on a Promise tail that logs its own failures. The Promise is the API; nothing here fails on its own.
+
 export interface TraceWriterLoggerLike {
 	error(message: string, data?: Record<string, unknown>): void;
 }
@@ -31,7 +33,6 @@ export function createDbTraceWriter(
 	// Both write kinds share one tail, so a promotable end never overtakes
 	// the start it pairs with.
 	function enqueue(event: TraceEvent, write: () => Promise<unknown>): void {
-		// TODO(port:A-CALLBACK): then callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 		tail = tail
 			.then(async () => {
 				await write();
@@ -45,7 +46,6 @@ export function createDbTraceWriter(
 			});
 	}
 
-	// TODO(port:A-CALLBACK): flush: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {
 		submit(event: TraceEvent): void {
 			enqueue(event, () => insertTraceEventsBatch(db, [event]));

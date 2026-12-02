@@ -8,7 +8,8 @@
 import { hashContent } from "./catalog";
 import type { Loader, TextLoaderDeclaration } from "./types";
 
-// TODO(port:A-CALLBACK): resolve: convertible: no await or throw in try, no runner in reach, no returned Promise
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 export const textLoader: Loader<TextLoaderDeclaration> = {
 	kind: "text",
 	resolve: async (decl) => {

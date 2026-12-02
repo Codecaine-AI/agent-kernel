@@ -10,9 +10,10 @@
 import { hashContent } from "./catalog";
 import type { CommandLoaderDeclaration, Loader } from "./types";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 const DEFAULT_TIMEOUT_MS = 10_000;
 
-// TODO(port:A-FN): readStream: it returns `new Response(stream).text()`, which may be a Promise
 async function readStream(
 	stream: ReadableStream<Uint8Array> | null | undefined,
 ): Promise<string> {
@@ -20,7 +21,6 @@ async function readStream(
 	return new Response(stream).text();
 }
 
-// TODO(port:A-CALLBACK): resolve: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 export const commandLoader: Loader<CommandLoaderDeclaration> = {
 	kind: "command",
 	resolve: async (decl, ctx) => {

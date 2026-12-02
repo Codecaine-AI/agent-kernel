@@ -47,6 +47,8 @@ import type {
 } from "./prompt-edit-session/service";
 import { Schema } from "effect"
 
+// Port note: the Elysia handlers here stay the HTTP edge. Each awaits a Promise facade and maps its result to a status; the Effects run behind the facades.
+
 export const CreateKernelPromptEditSessionApiOptions = Schema.Struct({
   prefix: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Overrides the service's write gate when provided. */
@@ -125,7 +127,6 @@ export function createKernelPromptEditSessionApi(
 		return { error: `Prompt-edit session ${sessionId} not found` };
 	};
 
-	// TODO(port:A-CALLBACK): post callback: it returns `readOnly(set)`, which may be a Promise
 	return new Elysia()
 		.post(
 			`${prefix}/catalog/agents/:name/edit-sessions`,

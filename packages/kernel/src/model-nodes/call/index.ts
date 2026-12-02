@@ -76,6 +76,8 @@ import { Effect, Schema } from "effect";
 
 import { ForeignFailure, fromPromise, runPromise, runSync } from "../../lib/run";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 const Reasoning = Schema.Literals(["low", "medium", "high"])
 type Reasoning = typeof Reasoning.Type
 const REASONING_LEVELS: readonly string[] = ["low", "medium", "high"];
@@ -244,7 +246,6 @@ interface ExecuteCallInput<TCalls, K extends FnName<TCalls>> {
 	callerSignal?: AbortSignal;
 }
 
-// TODO(port:A-FN): executeCall: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** Steps 6–8 of §3.4: invoke the engine (only after the committed claim) and build the outcome. */
 async function executeCall<TCalls, K extends FnName<TCalls>>(
 	ctx: CallNodeContext<TCalls>,
@@ -263,7 +264,6 @@ async function executeCall<TCalls, K extends FnName<TCalls>>(
 		secrets: route.secrets,
 		headers: input.traceHeaders,
 	});
-	// TODO(port:A-CALLBACK): complete: it sits inside a ported function, and a runner must not run inside an Effect
 	const transport: PiTransport = {
 		async complete(req) {
 			const signal = req.signal && req.signal !== run.signal ? AbortSignal.any([req.signal, run.signal]) : run.signal;

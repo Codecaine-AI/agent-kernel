@@ -42,6 +42,8 @@ import type {
 } from "./types";
 import { countImages, messageText, resolveWindowPolicy } from "./window";
 
+// Port note: flush and settle chain fire-and-forget writes on a Promise tail that logs its own failures. The Promise is the API; nothing here fails on its own.
+
 /** The slice of a live Pi AgentSession the extension reads. */
 export interface StateSessionLike {
 	messages: AgentMessage[];
@@ -333,7 +335,6 @@ export function createStateExtension<S = unknown>(
 		});
 	};
 
-	// TODO(port:A-CALLBACK): flush: it uses `flush` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 	return {
 		factory,
 		contextSet,

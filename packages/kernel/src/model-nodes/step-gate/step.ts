@@ -34,6 +34,8 @@ import { Effect, Schema } from "effect";
 
 import { ForeignFailure, fromPromise, runPromise } from "../../lib/run";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 /** step_end.output_summary cap (UTF-8 bytes of the JSON). */
 export const STEP_SUMMARY_MAX_BYTES = 4096;
 /** step_end.events cap; later addEvent calls are dropped. */
@@ -135,7 +137,6 @@ export function spanTraceIds(scope: SpanScope): TraceEventIds {
 	};
 }
 
-// TODO(port:A-FN): recordStep: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
  * Writes step_start (awaited), runs the callback, writes step_end (awaited),
  * and returns how the callback settled. Never rejects for a write failure or
@@ -263,7 +264,6 @@ function summarizeOrLog<T>(
 	return bytes > STEP_SUMMARY_MAX_BYTES ? { truncated: true, bytes } : (JSON.parse(json) as unknown);
 }
 
-// TODO(port:A-FN): insertOrLog: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /** Awaited insert of one span event; a failure is logged by id only (§4.6 steps). */
 async function insertOrLog(
 	ctx: ModelNodeContext,

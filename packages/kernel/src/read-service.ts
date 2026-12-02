@@ -32,6 +32,8 @@ import type {
 } from "./read-api";
 import { Schema } from "effect"
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 export const KernelContainerSummaryPayload = Schema.Struct({
   id: Schema.mutableKey(Schema.String),
   kind: Schema.mutableKey(Schema.String),
@@ -382,10 +384,6 @@ export function createContainerReadService(
 ): KernelReadApiService {
 	const { db, kernelId, beforeRead } = opts;
 
-	// TODO(port:A-CALLBACK): getContainerTrace: convertible: no await or throw in try, no runner in reach, no returned Promise
-	// TODO(port:A-CALLBACK): listSessionContainers: convertible: no await or throw in try, no runner in reach, no returned Promise
-	// TODO(port:A-CALLBACK): getBlob: convertible: no await or throw in try, no runner in reach, no returned Promise
-	// TODO(port:A-CALLBACK): getRunTurnContext: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {
 		async getContainerTrace(
 			containerId: string,

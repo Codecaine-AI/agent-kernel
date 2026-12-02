@@ -81,6 +81,8 @@ import { Data, Effect, Schema } from "effect";
 
 import { attempt, fromPromise, runPromise, runSync } from "./lib/run";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 /** A stored prompt revision row whose document is not a valid PromptDocument. */
 export class PromptRevisionError extends Data.TaggedError("PromptRevisionError")<{
 	readonly hash: string;
@@ -382,7 +384,6 @@ export function createKernelCatalogService(
 		}
 	}
 
-	// TODO(port:A-CALLBACK): flushPendingRevisions: convertible: no await or throw in try, no runner in reach, no returned Promise
 	async function flushPendingRevisions(name: string, db: KernelDatabase, currentHash?: string): Promise<void> {
 		const pending = pendingRevisions.get(name);
 		if (!pending) return;
@@ -392,7 +393,6 @@ export function createKernelCatalogService(
 		}
 	}
 
-	// TODO(port:A-CALLBACK): retryPendingRevisions: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 	/** Retry post-commit revision writes without making catalog reads fail. */
 	async function retryPendingRevisions(name: string): Promise<void> {
 		if (!pendingRevisions.has(name)) return;
@@ -404,7 +404,6 @@ export function createKernelCatalogService(
 		}
 	}
 
-	// TODO(port:A-CALLBACK): buildContextPreview: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 	/**
 	 * Assemble the agent's context.ts against defaults or a named fixture.
 	 * Without fixture session data, session-dependent loaders resolve "empty"/"error";
@@ -478,14 +477,6 @@ export function createKernelCatalogService(
 		}
 	}
 
-	// TODO(port:A-CALLBACK): listAgents: convertible: no await or throw in try, no runner in reach, no returned Promise
-	// TODO(port:A-CALLBACK): getAgentDetail: it uses `retryPendingRevisions` where the rule cannot yield an Effect, and a runner must not run inside an Effect
-	// TODO(port:A-CALLBACK): getStatePreview: convertible: no await or throw in try, no runner in reach, no returned Promise
-	// TODO(port:A-CALLBACK): savePrompt: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
-	// TODO(port:A-CALLBACK): saveManifest: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
-	// TODO(port:A-CALLBACK): listRevisions: it uses `retryPendingRevisions` where the rule cannot yield an Effect, and a runner must not run inside an Effect
-	// TODO(port:A-CALLBACK): getRevisionDocument: convertible: no await or throw in try, no runner in reach, no returned Promise
-	// TODO(port:A-CALLBACK): getRevisionStats: it returns `getPromptRevisionStats(opts.db(), hash)`, which may be a Promise
 	return {
 		allowWrites,
 
@@ -517,7 +508,6 @@ export function createKernelCatalogService(
 			if (!registry.tryGet(name)) return null;
 			await retryPendingRevisions(name);
 			const def = await syncAgentPromptFromDisk(tryDb(), registry, name);
-			// TODO(port:A-CALLBACK): map callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 			const contextFixtures = await Promise.all(discoverContextFixtures(def.bundleLayout.dir).map(async fixture => {
 				let tools: KernelCatalogToolPreview[] | null = null;
 				try { tools = await opts.toolsPreview?.(name, fixture.sessionData) ?? null; }

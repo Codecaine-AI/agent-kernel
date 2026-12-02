@@ -2,6 +2,8 @@ import type { AgentPrivateTools } from "../../agent-definition";
 import { getSpawnerToolMeta } from "../../agent-definition/spawner-tool";
 import { Schema } from "effect"
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 interface StubPi {
 	registerTool(tool: {
 		name: string;
@@ -42,7 +44,6 @@ function plainParameters(value: unknown): Record<string, unknown> {
 	}
 }
 
-// TODO(port:A-FN): harvestPrivateToolsFromRegister: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Dry-run an agent's tools.ts register function against a stub Pi API to
  * collect the private tool names it registers (used to build the full tool

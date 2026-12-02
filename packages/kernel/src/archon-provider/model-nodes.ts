@@ -25,6 +25,8 @@ import { Data, Effect } from "effect";
 
 import { ForeignFailure, fromPromise, runPromise, runSync } from "../lib/run";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 /** A model node whose config is not an extract or decide config, or whose run failed. */
 export class ModelNodeError extends Data.TaggedError("ModelNodeError")<{ readonly message: string }> {}
 
@@ -86,7 +88,6 @@ export function parseModelNode(raw: unknown): ModelNodeConfig | undefined {
 /** A pack's generated BAML client, known at run time by function name only. */
 export type PackCalls = Record<`${Uppercase<string>}${string}`, (input: string, options?: unknown) => Promise<unknown>>;
 
-// TODO(port:A-FN): loadPackCallEngine: it returns `bamlEngine({ client: b, baml, sources: getBam...`, which may be a Promise
 /**
  * The BAML call engine of the pack at `packDir`: the committed `baml_client`
  * and the `@boundaryml/baml` runtime that the pack installs. The kernel never

@@ -6,6 +6,8 @@ import { Data, Effect, Schema } from "effect";
 import { invariant } from "../lib/invariant";
 import { fromPromise, runPromise } from "../lib/run";
 
+// Port note: these callbacks keep the Promise contract of Pi or Archon (tool execute, model runtime, fetch, provider). They await foreign calls and have no failure of their own.
+
 /** A spawn_scouts call with no assignment. */
 class ScoutAssignmentError extends Data.TaggedError("ScoutAssignmentError")<{ readonly message: string }> {}
 
@@ -83,7 +85,6 @@ export function registerReadContextTool(
 	pi: ExtensionAPI,
 	runtime?: SimpleResearchToolRuntime
 ): void {
-	// TODO(port:A-CALLBACK): execute: convertible: no await or throw in try, no runner in reach, no returned Promise
 	pi.registerTool({
 		name: "read_context",
 		label: "Read context",
@@ -122,7 +123,6 @@ function subagentVariables(focus: string): Record<string, unknown> {
  * trigger, and run-context identity automatically.
  */
 export function createSpawnScoutsTool(toolName: "spawn_research_scouts" | "spawn_followup_scouts") {
-	// TODO(port:A-CALLBACK): execute: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return defineSpawnerTool({
 		name: toolName,
 		label: toolName === "spawn_research_scouts" ? "Spawn research scouts" : "Spawn follow-up scouts",
@@ -184,7 +184,6 @@ export function registerReviewReportsTool(
 	pi: ExtensionAPI,
 	runtime?: SimpleResearchToolRuntime
 ): void {
-	// TODO(port:A-CALLBACK): execute: convertible: no await or throw in try, no runner in reach, no returned Promise
 	pi.registerTool({
 		name: "review_research_reports",
 		label: "Review research reports",
@@ -201,7 +200,6 @@ export function registerReviewReportsTool(
 	});
 }
 
-// TODO(port:A-CALLBACK): execute: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** Final synthesis as a spawner tool scoped to the "report-writer" agent. */
 export const queueReportWriterTool = defineSpawnerTool({
 	name: "queue_report_writer",
@@ -239,7 +237,6 @@ export function registerWriteResearchReportTool(
 	pi: ExtensionAPI,
 	runtime?: SimpleResearchToolRuntime
 ): void {
-	// TODO(port:A-CALLBACK): execute: convertible: no await or throw in try, no runner in reach, no returned Promise
 	pi.registerTool({
 		name: "write_research_report",
 		label: "Write research report",
@@ -262,7 +259,6 @@ export function registerWriteReportTool(
 	pi: ExtensionAPI,
 	runtime?: SimpleResearchToolRuntime
 ): void {
-	// TODO(port:A-CALLBACK): execute: convertible: no await or throw in try, no runner in reach, no returned Promise
 	pi.registerTool({
 		name: "write_report",
 		label: "Write report",

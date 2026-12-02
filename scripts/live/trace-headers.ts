@@ -24,6 +24,8 @@ import { ensureKernelObservabilitySchema, openKernelDatabase } from "@codecaine-
 import { TRACE_TAGS, type TraceTags } from "@codecaine-ai/agent-kernel-protocol";
 import { sql } from "drizzle-orm";
 
+// Port note: a manual live check that no test runs; it stays a plain async script (see preset/gate.json).
+
 const PI_AGENT_DIR = "/Users/Ford/workspace/codebases/codecaine/core/agent-kernel/.pi-agent";
 const LLM_MODEL = "codex-lb/gpt-5.6-sol";
 const DECIDE_MODEL = "typesafe/jev-1.13.0";
@@ -78,7 +80,6 @@ interface LiveCalls {
 	Reply(prompt: string, opts?: { signal?: AbortSignal }): Promise<string>;
 }
 
-// TODO(port:A-CALLBACK): invoke: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** A one-function call engine that sends through the kernel's Pi transport. */
 const callEngine: CallEngine<LiveCalls> = {
 	engine: "pi-ai",
@@ -111,7 +112,6 @@ const kernel = createKernel<unknown, LiveCalls>({
 	models: { defaults: { call: LLM_MODEL, decide: DECIDE_MODEL } },
 });
 
-// TODO(port:A-FN): containerFor: it uses `kernel` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 const containerFor = async (traceTags: TraceTags) =>
 	(await kernel.container({ kind: "live-node", key: [runId, traceTags.node_path!], traceTags })).id;
 

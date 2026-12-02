@@ -38,6 +38,8 @@ import {
 	type AnnotationSidecarMutationResult,
 } from "./agent-registry/annotation-sidecar";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 /** 200 body of `GET .../catalog/agents/:name/annotations`. */
 export type KernelCatalogAnnotationsListResult =
 	| {
@@ -196,7 +198,6 @@ export function createCatalogAnnotationOps(
 		}
 	}
 
-	// TODO(port:A-CALLBACK): freshDef: it returns `syncAgentPromptFromDisk(tryDb(), registry, name)`, which may be a Promise
 	/** Registry lookup + disk-fresh prompt sync; null when the agent is unknown. */
 	async function freshDef(name: string) {
 		const registry = await opts.registry();
@@ -204,13 +205,6 @@ export function createCatalogAnnotationOps(
 		return syncAgentPromptFromDisk(tryDb(), registry, name);
 	}
 
-	// TODO(port:A-CALLBACK): listAnnotations: convertible: no await or throw in try, no runner in reach, no returned Promise
-	// TODO(port:A-CALLBACK): addAnnotation: convertible: no await or throw in try, no runner in reach, no returned Promise
-	// TODO(port:A-CALLBACK): addAnnotationReply: convertible: no await or throw in try, no runner in reach, no returned Promise
-	// TODO(port:A-CALLBACK): resolveAnnotation: convertible: no await or throw in try, no runner in reach, no returned Promise
-	// TODO(port:A-CALLBACK): attachAnnotationAgentRun: convertible: no await or throw in try, no runner in reach, no returned Promise
-	// TODO(port:A-CALLBACK): removeAnnotation: convertible: no await or throw in try, no runner in reach, no returned Promise
-	// TODO(port:A-CALLBACK): pruneAnnotations: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {
 		async listAnnotations(name) {
 			const def = await freshDef(name);
