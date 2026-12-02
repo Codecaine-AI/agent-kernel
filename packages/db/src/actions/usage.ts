@@ -13,6 +13,8 @@ import { containers } from "../schema/containers";
 import { piAgentSessions } from "../schema/pi-agent-sessions";
 import { Schema } from "effect"
 
+// Port note: these actions stay async. Each awaits one drizzle query and has no failure of its own.
+
 export const UsageDelta = Schema.Struct({
   inputTokens: Schema.mutableKey(Schema.Number),
   outputTokens: Schema.mutableKey(Schema.Number),
@@ -22,7 +24,6 @@ export const UsageDelta = Schema.Struct({
 })
 export type UsageDelta = typeof UsageDelta.Type
 
-// TODO(port:A-FN): updateRunUsage: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** Additively increment a run's usage rollup columns (one pi_turn_end). */
 export async function updateRunUsage(
   db: KernelDatabase,
@@ -43,7 +44,6 @@ export async function updateRunUsage(
     .where(eq(agentRuns.id, runId));
 }
 
-// TODO(port:A-FN): incrementSessionUsage: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Fold run totals into the session rollup. Sessions carry input/output
  * columns only (see pi_agent_sessions schema).
@@ -62,7 +62,6 @@ export async function incrementSessionUsage(
     .where(eq(piAgentSessions.id, piSessionId));
 }
 
-// TODO(port:A-FN): incrementContainerUsage: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** Fold run totals into the container rollup. */
 export async function incrementContainerUsage(
   db: KernelDatabase,

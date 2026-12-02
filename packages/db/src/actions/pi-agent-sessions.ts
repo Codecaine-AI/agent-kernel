@@ -5,7 +5,8 @@ import { piAgentSessions, type SessionStatus } from "../schema/pi-agent-sessions
 import type { NewPiAgentSession, PiAgentSession } from "../types";
 import { invariant } from "../lib/invariant";
 
-// TODO(port:A-FN): upsertPiAgentSession: convertible: no await or throw in try, no runner in reach, no returned Promise
+// Port note: these actions stay async. Each awaits one drizzle query and has no failure of its own.
+
 export async function upsertPiAgentSession(
   db: KernelDatabase,
   data: NewPiAgentSession,
@@ -37,7 +38,6 @@ export async function upsertPiAgentSession(
   return row;
 }
 
-// TODO(port:A-FN): setParentSession: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** Link a child session to the parent session + tool call that spawned it. */
 export async function setParentSession(
   db: KernelDatabase,
@@ -57,7 +57,6 @@ export async function setParentSession(
   return row;
 }
 
-// TODO(port:A-FN): updatePiAgentSessionStatus: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function updatePiAgentSessionStatus(
   db: KernelDatabase,
   piSessionId: string,
@@ -76,7 +75,6 @@ export async function updatePiAgentSessionStatus(
   return row;
 }
 
-// TODO(port:A-FN): getPiAgentSession: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function getPiAgentSession(
   db: KernelDatabase,
   piSessionId: string,
@@ -89,7 +87,6 @@ export async function getPiAgentSession(
   return row;
 }
 
-// TODO(port:A-FN): listPiAgentSessionsForContainer: it returns `db .select(piAgentSessionSelection(db)) .from...`, which may be a Promise
 export async function listPiAgentSessionsForContainer(
   db: KernelDatabase,
   containerId: string,

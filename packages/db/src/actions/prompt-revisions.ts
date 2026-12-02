@@ -10,7 +10,8 @@ import type { PromptRevision } from "../types";
 import { Schema } from "effect"
 import { invariant } from "../lib/invariant";
 
-// TODO(port:S-STRUCT) UpsertPromptRevisionInput stays a TypeScript type: it uses the imported type PromptRevisionSource.
+// Port note: these actions stay async. Each awaits one drizzle query and has no failure of its own.
+
 export interface UpsertPromptRevisionInput {
   /** "pk1-<sha256>" of the canonicalized PromptDocument. */
   hash: string;
@@ -25,7 +26,6 @@ export interface UpsertPromptRevisionInput {
   createdAt: string;
 }
 
-// TODO(port:A-FN): upsertPromptRevision: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Idempotent on hash: a revision is content-addressed and immutable, so a
  * conflicting insert leaves the existing row (including its createdAt and
@@ -50,7 +50,6 @@ export async function upsertPromptRevision(
   return existing;
 }
 
-// TODO(port:A-FN): getPromptRevision: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function getPromptRevision(
   db: KernelDatabase,
   hash: string,
@@ -63,7 +62,6 @@ export async function getPromptRevision(
   return row;
 }
 
-// TODO(port:A-FN): listPromptRevisionsForAgent: it returns `db .select() .from(promptRevisions) .where(eq...`, which may be a Promise
 export async function listPromptRevisionsForAgent(
   db: KernelDatabase,
   agentName: string,
@@ -96,7 +94,6 @@ export const PromptRevisionStats = Schema.Struct({
 })
 export type PromptRevisionStats = typeof PromptRevisionStats.Type
 
-// TODO(port:A-FN): getPromptRevisionStats: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Aggregate agent_runs joined to pi_agent_sessions on prompt_hash:
  *

@@ -21,6 +21,8 @@ import type {
 } from "../types";
 import { Schema } from "effect"
 
+// Port note: these actions stay async. Each awaits one drizzle query and has no failure of its own.
+
 export const KernelTraceReadOptions = Schema.Struct({
   after: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.String))),
   limit: Schema.mutableKey(Schema.optional(Schema.Number)),
@@ -28,7 +30,6 @@ export const KernelTraceReadOptions = Schema.Struct({
 })
 export type KernelTraceReadOptions = typeof KernelTraceReadOptions.Type
 
-// TODO(port:S-STRUCT) PiAgentSessionWithEventCount stays a TypeScript type: it extends the generic type `Omit<PiAgentSession, "kind">`.
 /**
  * `kind` is optional here so callers that build rows by hand (fixtures in
  * linked consumers) keep compiling; reads always fill it, and a missing
@@ -40,7 +41,6 @@ export interface PiAgentSessionWithEventCount
   eventCount: number;
 }
 
-// TODO(port:S-STRUCT) KernelTraceReadRows stays a TypeScript type: it uses the imported type Container.
 export interface KernelTraceReadRows {
   rootContainer: Container;
   containers: Container[];
@@ -49,7 +49,6 @@ export interface KernelTraceReadRows {
   events: TraceEventRow[];
 }
 
-// TODO(port:S-STRUCT) KernelTraceReadResult stays a TypeScript type: it uses KernelTraceReadRows, which stays a TypeScript type.
 export interface KernelTraceReadResult extends KernelTraceReadRows {
   /** Latest event in the subtree, independent of the requested page. */
   latestEventAt: string | null;
@@ -67,7 +66,6 @@ function clampLimit(limit: number | undefined, fallback: number, max: number): n
   return Math.max(1, Math.min(Math.floor(limit), max));
 }
 
-// TODO(port:S-STRUCT) SessionContainerStatsRow stays a TypeScript type: it uses the imported type Container.
 export interface SessionContainerStatsRow {
 	container: Container;
 	piSessionCount: number;
@@ -91,7 +89,6 @@ export const ListSessionContainersOptions = Schema.Struct({
 })
 export type ListSessionContainersOptions = typeof ListSessionContainersOptions.Type
 
-// TODO(port:A-FN): listSessionContainersWithStats: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Containers of kind "session", or the containers that match the given
  * kind and trace tag filters (newest first), with per-container pi session
@@ -179,7 +176,6 @@ export async function listSessionContainersWithStats(
 	});
 }
 
-// TODO(port:A-FN): listContainerTree: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** Breadth-first walk of a container subtree, root first. */
 export async function listContainerTree(
   db: KernelDatabase,
@@ -240,7 +236,6 @@ function readLatestEventAt(db: KernelDatabase, containerIds: string[]): string |
   return row?.latestEventAt ?? null;
 }
 
-// TODO(port:A-FN): getKernelTraceReadRows: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Everything the viewer needs for one container subtree: the container rows,
  * their sessions (with event counts), runs, and events — keyed by containerId
@@ -319,7 +314,6 @@ export async function getKernelTraceReadRows(
   };
 }
 
-// TODO(port:A-FN): deleteKernelTraceRows: it returns `runImmediateTransaction(db, (tx) => { const c...`, which may be a Promise
 /** Delete a container subtree and all rows hanging off it. */
 export async function deleteKernelTraceRows(
   db: KernelDatabase,

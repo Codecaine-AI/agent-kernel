@@ -10,7 +10,8 @@
 import { TRACE_TAGS, type TraceTagName } from "@codecaine-ai/agent-kernel-protocol";
 import { sql, type SQL } from "drizzle-orm";
 import type { KernelDatabase } from "./client";
-import { Schema } from "effect"
+import { Effect, Schedule, Schema } from "effect";
+import { attempt, type ForeignFailure, runPromise } from "./lib/run";
 
 export const SchemaUpgradeReport = Schema.Struct({
   /** Steps that added something (including a column another handle added concurrently). */
@@ -22,7 +23,6 @@ export const SchemaUpgradeReport = Schema.Struct({
 })
 export type SchemaUpgradeReport = typeof SchemaUpgradeReport.Type
 
-// TODO(port:S-STRUCT) UpgradeStep stays a TypeScript type: it uses the imported type SQL.
 /** One additive step: add `column` to `table` when it is missing. */
 interface UpgradeStep {
   table: string;
@@ -94,10 +94,6 @@ function isDuplicateColumnError(error: unknown): boolean {
   );
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 function tableColumns(db: KernelDatabase, table: string): string[] {
   return db
     .all<{ name: string }>(sql`PRAGMA table_info(${sql.identifier(table)})`)
@@ -130,16 +126,19 @@ export function containerTagColumns(db: KernelDatabase): ReadonlySet<TraceTagNam
   return present;
 }
 
-// TODO(port:A-FN): upgradeKernelObservabilitySchema: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Bring an existing kernel database up to the current schema. Idempotent;
  * a duplicate-column error from a concurrent upgrader counts as applied,
  * SQLITE_BUSY is retried, and a read-only handle is reported (not thrown).
- * Any other failure throws.
+ * Any other failure rejects.
  */
-export async function upgradeKernelObservabilitySchema(
+export function upgradeKernelObservabilitySchema(
   db: KernelDatabase,
 ): Promise<SchemaUpgradeReport> {
+  return runPromise(upgradeSchema(db));
+}
+
+const upgradeSchema = Effect.fn("upgradeKernelObservabilitySchema")(function* (db: KernelDatabase) {
   const report: SchemaUpgradeReport = { applied: [], skipped: [], readOnly: false };
   const columnsByTable = new Map<string, string[]>();
 
@@ -155,7 +154,7 @@ export async function upgradeKernelObservabilitySchema(
       report.skipped.push(name);
       continue;
     }
-    if (await addColumn(db, step.ddl)) {
+    if (yield* addColumn(db, step.ddl)) {
       report.applied.push(name);
     } else {
       report.readOnly = true;
@@ -163,23 +162,23 @@ export async function upgradeKernelObservabilitySchema(
     }
   }
   return report;
-}
+});
 
-// TODO(port:A-FN): addColumn: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
-/** Run one ADD COLUMN. False when the handle is read-only. */
-async function addColumn(db: KernelDatabase, ddl: SQL): Promise<boolean> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      db.run(ddl);
-      return true;
-    } catch (error) {
-      if (isDuplicateColumnError(error)) return true;
-      if (isSqliteReadOnlyError(error)) return false;
-      if (isSqliteBusyError(error) && attempt < BUSY_RETRIES) {
-        await sleep(BUSY_RETRY_DELAY_MS);
-        continue;
-      }
-      throw error;
-    }
-  }
-}
+/** Run one ADD COLUMN. False when the handle is read-only. SQLITE_BUSY is retried. */
+const addColumn = (db: KernelDatabase, ddl: SQL): Effect.Effect<boolean, ForeignFailure> =>
+  attempt("ALTER TABLE ADD COLUMN", () => db.run(ddl)).pipe(
+    Effect.as(true),
+    Effect.retry({
+      schedule: Schedule.spaced(`${BUSY_RETRY_DELAY_MS} millis`),
+      times: BUSY_RETRIES,
+      while: (failure) => isSqliteBusyError(failure.cause),
+    }),
+    Effect.catchIf(
+      (failure) => isDuplicateColumnError(failure.cause),
+      () => Effect.succeed(true),
+    ),
+    Effect.catchIf(
+      (failure) => isSqliteReadOnlyError(failure.cause),
+      () => Effect.succeed(false),
+    ),
+  );

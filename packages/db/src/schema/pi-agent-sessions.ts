@@ -17,7 +17,6 @@ export const SESSION_STATUS = {
   ERROR: "error",
 } as const;
 
-// TODO(port:S-ALIAS) SessionStatus stays a TypeScript type: it uses `(typeof SESSION_STATUS)[keyof typeof SESSION_STATUS]`, which has no exact Schema.
 export type SessionStatus =
   | (typeof SESSION_STATUS)[keyof typeof SESSION_STATUS]
   | (string & {});
@@ -34,7 +33,6 @@ export const SESSION_KIND = {
   DECISION: "decision",
 } as const;
 
-// TODO(port:S-ALIAS) SessionKind stays a TypeScript type: it uses `(typeof SESSION_KIND)[keyof typeof SESSION_KIND]`, which has no exact Schema.
 export type SessionKind =
   | (typeof SESSION_KIND)[keyof typeof SESSION_KIND]
   | (string & {});

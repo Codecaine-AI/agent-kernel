@@ -6,7 +6,8 @@ import type { TraceEventRow } from "../types";
 import { runImmediateTransaction, traceEventToRow } from "./tx-local";
 import { Schema } from "effect"
 
-// TODO(port:A-FN): insertTraceEventsBatch: convertible: no await or throw in try, no runner in reach, no returned Promise
+// Port note: these actions stay async. Each awaits one drizzle query and has no failure of its own.
+
 /**
  * Idempotent batch insert keyed by event_id (INSERT OR IGNORE) — replaying
  * a batch never duplicates rows. The transport-only piSessionUuid on the
@@ -33,7 +34,6 @@ export const ListTraceEventsOptions = Schema.Struct({
 })
 export type ListTraceEventsOptions = typeof ListTraceEventsOptions.Type
 
-// TODO(port:A-FN): listTraceEventsForContainer: it returns `db .select() .from(traceEvents) .where(and(.....`, which may be a Promise
 export async function listTraceEventsForContainer(
   db: KernelDatabase,
   containerId: string,
@@ -57,7 +57,6 @@ export async function listTraceEventsForContainer(
     .limit(Math.min(limit, 1000));
 }
 
-// TODO(port:A-FN): listTraceEventsForRun: it returns `db .select() .from(traceEvents) .where(and(.....`, which may be a Promise
 export async function listTraceEventsForRun(
   db: KernelDatabase,
   runId: string,
@@ -81,7 +80,6 @@ export async function listTraceEventsForRun(
     .limit(Math.min(limit, 1000));
 }
 
-// TODO(port:A-FN): getLatestRunTurnSnapshot: it returns `db .select({ eventData: data }) .from(traceEv...`, which may be a Promise
 /** The latest usable request snapshot for a turn, including re-emissions. */
 export async function getLatestRunTurnSnapshot(
   db: KernelDatabase,
@@ -137,7 +135,6 @@ function traceEventFromRow(row: TraceEventRow): TraceEvent {
   };
 }
 
-// TODO(port:A-FN): getTraceEventsForRun: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Every event of one run as envelopes, oldest first (uses idx_events_run).
  * Unlike listTraceEventsForRun there is no row limit: a model-node replay
@@ -160,7 +157,6 @@ export async function getTraceEventsForRun(
   return rows.map(traceEventFromRow);
 }
 
-// TODO(port:A-FN): upsertPromotableTraceEvent: it returns `runImmediateTransaction(db, (tx) => { const e...`, which may be a Promise
 /**
  * Promotable upsert for nested tool ends: inserts, or replaces an existing
  * row with the same event_id only when the stored row's event_data.timing is
