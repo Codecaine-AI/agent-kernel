@@ -11,11 +11,11 @@ import type { TurnUsage } from "./types";
 
 /** The usage shape Pi stores on assistant messages. */
 export interface PiMessageUsageLike {
-  input?: number;
-  output?: number;
-  cacheRead?: number;
-  cacheWrite?: number;
-  cost?: { total?: number };
+  input?: number | undefined;
+  output?: number | undefined;
+  cacheRead?: number | undefined;
+  cacheWrite?: number | undefined;
+  cost?: { total?: number | undefined } | undefined;
 }
 
 /**
@@ -23,7 +23,7 @@ export interface PiMessageUsageLike {
  * message carries no usage at all (user messages, tool results).
  */
 export function turnUsageFromPiMessage(
-  message: { usage?: PiMessageUsageLike; model?: string },
+  message: { usage?: PiMessageUsageLike | undefined; model?: string | undefined },
   fallbackModel: string,
 ): TurnUsage | null {
   const usage = message.usage;

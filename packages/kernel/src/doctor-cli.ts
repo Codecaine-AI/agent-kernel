@@ -29,6 +29,8 @@ import {
 	runTraceDoctor,
 } from "./doctor";
 
+// Port note: doctorCliMain is the CLI entry. It prints its report and returns the exit code; it has no failure of its own.
+
 export async function doctorCliMain(
 	argv: string[] = process.argv.slice(2),
 ): Promise<number> {

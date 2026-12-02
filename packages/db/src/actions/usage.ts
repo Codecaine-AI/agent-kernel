@@ -11,14 +11,18 @@ import type { KernelDatabase } from "../client";
 import { agentRuns } from "../schema/agent-runs";
 import { containers } from "../schema/containers";
 import { piAgentSessions } from "../schema/pi-agent-sessions";
+import { Schema } from "effect"
 
-export interface UsageDelta {
-  inputTokens: number;
-  outputTokens: number;
-  cacheReadTokens: number;
-  cacheWriteTokens: number;
-  costEstimate?: number;
-}
+// Port note: these actions stay async. Each awaits one drizzle query and has no failure of its own.
+
+export const UsageDelta = Schema.Struct({
+  inputTokens: Schema.mutableKey(Schema.Number),
+  outputTokens: Schema.mutableKey(Schema.Number),
+  cacheReadTokens: Schema.mutableKey(Schema.Number),
+  cacheWriteTokens: Schema.mutableKey(Schema.Number),
+  costEstimate: Schema.mutableKey(Schema.optional(Schema.Number))
+})
+export type UsageDelta = typeof UsageDelta.Type
 
 /** Additively increment a run's usage rollup columns (one pi_turn_end). */
 export async function updateRunUsage(

@@ -19,12 +19,16 @@ import type {
   PiAgentSession,
   TraceEventRow,
 } from "../types";
+import { Schema } from "effect"
 
-export interface KernelTraceReadOptions {
-  after?: string | null;
-  limit?: number;
-  maxContainers?: number;
-}
+// Port note: these actions stay async. Each awaits one drizzle query and has no failure of its own.
+
+export const KernelTraceReadOptions = Schema.Struct({
+  after: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.String))),
+  limit: Schema.mutableKey(Schema.optional(Schema.Number)),
+  maxContainers: Schema.mutableKey(Schema.optional(Schema.Number))
+})
+export type KernelTraceReadOptions = typeof KernelTraceReadOptions.Type
 
 /**
  * `kind` is optional here so callers that build rows by hand (fixtures in
@@ -50,16 +54,12 @@ export interface KernelTraceReadResult extends KernelTraceReadRows {
   latestEventAt: string | null;
 }
 
-export interface KernelTraceDeleteResult {
-  containerIds: string[];
-  piSessionIds: string[];
-  deleted: {
-    traceEvents: number;
-    agentRuns: number;
-    piAgentSessions: number;
-    containers: number;
-  };
-}
+export const KernelTraceDeleteResult = Schema.Struct({
+  containerIds: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  piSessionIds: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  deleted: Schema.mutableKey(Schema.Struct({ traceEvents: Schema.mutableKey(Schema.Number), agentRuns: Schema.mutableKey(Schema.Number), piAgentSessions: Schema.mutableKey(Schema.Number), containers: Schema.mutableKey(Schema.Number) }))
+})
+export type KernelTraceDeleteResult = typeof KernelTraceDeleteResult.Type
 
 function clampLimit(limit: number | undefined, fallback: number, max: number): number {
   if (limit === undefined || !Number.isFinite(limit)) return fallback;
@@ -73,20 +73,21 @@ export interface SessionContainerStatsRow {
 	latestEventAt: string | null;
 }
 
-export interface ListSessionContainersOptions {
-	/** Scope to one kernel's containers. */
-	kernelId?: string;
-	/**
+export const ListSessionContainersOptions = Schema.Struct({
+  /** Scope to one kernel's containers. */
+  kernelId: Schema.mutableKey(Schema.optional(Schema.String)),
+  /**
 	 * Container kind to list. Defaults to "session" when no engine or runId
 	 * filter is given. With one of them, every kind matches.
 	 */
-	kind?: string;
-	/** The `engine` trace tag. */
-	engine?: string;
-	/** The `run_id` trace tag (the engine's own run id). */
-	runId?: string;
-	limit?: number;
-}
+  kind: Schema.mutableKey(Schema.optional(Schema.String)),
+  /** The `engine` trace tag. */
+  engine: Schema.mutableKey(Schema.optional(Schema.String)),
+  /** The `run_id` trace tag (the engine's own run id). */
+  runId: Schema.mutableKey(Schema.optional(Schema.String)),
+  limit: Schema.mutableKey(Schema.optional(Schema.Number))
+})
+export type ListSessionContainersOptions = typeof ListSessionContainersOptions.Type
 
 /**
  * Containers of kind "session", or the containers that match the given
@@ -179,7 +180,7 @@ export async function listSessionContainersWithStats(
 export async function listContainerTree(
   db: KernelDatabase,
   rootContainerId: string,
-  opts: { maxContainers?: number } = {},
+  opts: { maxContainers?: number | undefined } = {},
 ): Promise<Container[]> {
   return readContainerTree(db, rootContainerId, opts.maxContainers);
 }

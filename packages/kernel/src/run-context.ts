@@ -14,6 +14,7 @@ import type { RunTrigger } from "@codecaine-ai/agent-kernel-db";
 import type { TraceEventIds, TraceTags } from "@codecaine-ai/agent-kernel-protocol";
 
 import type { TraceWriterSink } from "./subagents/types";
+import { invariant } from "./lib/invariant";
 
 export type { RunTrigger };
 
@@ -32,19 +33,19 @@ export type RunContext = {
 	trigger: RunTrigger;
 	agentName: string;
 	traceWriter: TraceWriterSink;
-	parentRunId?: string;
+	parentRunId?: string | undefined;
 	/** Session working directory for pipeline file layout (Pi session storage root). */
-	sessionDir?: string;
-	piSessionsDir?: string;
+	sessionDir?: string | undefined;
+	piSessionsDir?: string | undefined;
 	workingDir?: string;
 	stateManager?: RunStateManagerLike | null;
-	piSessionUuid?: string;
+	piSessionUuid?: string | undefined;
 	/** Optional actor correlation stamped onto envelope identity. */
-	userId?: string;
+	userId?: string | undefined;
 	agentId?: string;
-	phase?: string;
+	phase?: string | undefined;
 	/** Trace tags that every model request of this run sends as `X-Trace-*` headers. */
-	traceTags?: TraceTags;
+	traceTags?: TraceTags | undefined;
 };
 
 export const runContextStore = new AsyncLocalStorage<RunContext>();
@@ -58,7 +59,7 @@ export function runWithContext<T>(
 
 export function getRunContext(): RunContext {
 	const ctx = runContextStore.getStore();
-	if (!ctx) throw new Error("no run context - call inside spawnAgent");
+	invariant(ctx, "no run context - call inside spawnAgent");
 	return ctx;
 }
 

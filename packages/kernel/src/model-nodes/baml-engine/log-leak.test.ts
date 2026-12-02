@@ -13,6 +13,8 @@ import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { minimalChildEnv } from "./__fixtures__/child-env";
+
 import { BAML_LOG_NORMALIZED_NOTICE } from "./log-level";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../../../..");
@@ -42,8 +44,7 @@ interface ChildRun {
 
 /** A minimal environment: no inherited credentials or BAML settings; `ambient` is the BAML_LOG under test. */
 async function runChild(mode: "adapter" | "control", ambient?: string): Promise<ChildRun> {
-	const env: Record<string, string> = { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" };
-	if (process.env.TMPDIR) env.TMPDIR = process.env.TMPDIR;
+	const env = minimalChildEnv();
 	if (ambient !== undefined) env.BAML_LOG = ambient;
 	const child = Bun.spawn([process.execPath, CHILD, ADAPTER, mode, PROMPT_MARKER, CRED_MARKER, HEADER_MARKER], {
 		cwd: SPIKE,

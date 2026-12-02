@@ -42,6 +42,11 @@ import {
 	type PromptAnnotationStatus,
 	type PromptAnnotationTarget,
 } from "@codecaine-ai/prompt-kit/annotations";
+import { Effect, Schema } from "effect";
+
+import { fromPromise, runPromise } from "../lib/run";
+
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
 
 export const ANNOTATIONS_SIDECAR_FILENAME = "annotations.json";
 
@@ -83,20 +88,19 @@ function contentHash(content: string): string {
 }
 
 /** Write temp + rename (same directory, hence atomic on POSIX). */
-async function atomicWriteFile(absPath: string, content: string): Promise<void> {
-	await mkdir(dirname(absPath), { recursive: true });
+function atomicWriteFile(absPath: string, content: string): Promise<void> {
 	const tempPath = `${absPath}.tmp-${randomUUID()}`;
-	try {
-		await writeFile(tempPath, content, "utf8");
-		await rename(tempPath, absPath);
-	} catch (error) {
-		try {
-			await unlink(tempPath);
-		} catch {
-			// best-effort cleanup
-		}
-		throw error;
-	}
+	return runPromise(
+		fromPromise("mkdir", () => mkdir(dirname(absPath), { recursive: true })).pipe(
+			Effect.andThen(
+				fromPromise("writeFile", () => writeFile(tempPath, content, "utf8")).pipe(
+					Effect.andThen(fromPromise("rename", () => rename(tempPath, absPath))),
+					// best-effort cleanup; the write or rename error stays the failure
+					Effect.tapError(() => fromPromise("unlink", () => unlink(tempPath)).pipe(Effect.ignore)),
+				),
+			),
+		),
+	);
 }
 
 // ---------------------------------------------------------------------------
@@ -155,10 +159,8 @@ async function writeSidecar(
 // Result shapes
 // ---------------------------------------------------------------------------
 
-export type AnnotationSidecarFailure =
-	| { ok: false; reason: "conflict"; currentHash: string | null }
-	| { ok: false; reason: "invalid"; errors: string[] }
-	| { ok: false; reason: "annotation-not-found"; annotationId: string };
+export const AnnotationSidecarFailure = Schema.Union([Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), reason: Schema.mutableKey(Schema.Literal("conflict")), currentHash: Schema.mutableKey(Schema.NullOr(Schema.String)) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), reason: Schema.mutableKey(Schema.Literal("invalid")), errors: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), reason: Schema.mutableKey(Schema.Literal("annotation-not-found")), annotationId: Schema.mutableKey(Schema.String) })])
+export type AnnotationSidecarFailure = typeof AnnotationSidecarFailure.Type
 
 export type AnnotationSidecarListResult =
 	| {
@@ -250,7 +252,7 @@ export interface AddAnnotationInput {
 	body: string;
 	intent: PromptAnnotationIntent;
 	author: string;
-	expectedHash?: string;
+	expectedHash?: string | undefined;
 }
 
 /**
@@ -303,11 +305,12 @@ export async function addAnnotation(
 	});
 }
 
-export interface AddAnnotationReplyInput {
-	author: string;
-	body: string;
-	expectedHash?: string;
-}
+export const AddAnnotationReplyInput = Schema.Struct({
+  author: Schema.mutableKey(Schema.String),
+  body: Schema.mutableKey(Schema.String),
+  expectedHash: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type AddAnnotationReplyInput = typeof AddAnnotationReplyInput.Type
 
 /** Appends a reply to an annotation's thread. */
 export async function addAnnotationReply(
@@ -329,8 +332,8 @@ export async function addAnnotationReply(
 export interface SetAnnotationStatusInput {
 	status: PromptAnnotationStatus;
 	/** Optional resolution note persisted when resolving with a response. */
-	resolution?: string;
-	expectedHash?: string;
+	resolution?: string | undefined;
+	expectedHash?: string | undefined;
 }
 
 /**
@@ -354,13 +357,14 @@ export async function setAnnotationStatus(
 	});
 }
 
-export interface AttachAgentRunInput {
-	sessionId: string;
-	patchId: string;
-	summary: string;
-	changedIds?: string[];
-	expectedHash?: string;
-}
+export const AttachAgentRunInput = Schema.Struct({
+  sessionId: Schema.mutableKey(Schema.String),
+  patchId: Schema.mutableKey(Schema.String),
+  summary: Schema.mutableKey(Schema.String),
+  changedIds: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
+  expectedHash: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type AttachAgentRunInput = typeof AttachAgentRunInput.Type
 
 /**
  * Records a completed agent run on its originating annotation and flips it
@@ -410,15 +414,16 @@ export async function removeAnnotation(
 	});
 }
 
-export interface PruneAnnotationsInput {
-	/**
+export const PruneAnnotationsInput = Schema.Struct({
+  /**
 	 * ISO timestamp cutoff: only resolved annotations CREATED before this
 	 * instant are pruned. Omit to prune every resolved annotation. (The shared
 	 * schema records no resolvedAt, so createdAt is the available clock.)
 	 */
-	resolvedOlderThan?: string;
-	expectedHash?: string;
-}
+  resolvedOlderThan: Schema.mutableKey(Schema.optional(Schema.String)),
+  expectedHash: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type PruneAnnotationsInput = typeof PruneAnnotationsInput.Type
 
 /**
  * The "live-only" mechanism: drops resolved annotations from the sidecar.
@@ -486,7 +491,7 @@ async function mutateAnnotation(
 		if (index < 0) {
 			return { ok: false, reason: "annotation-not-found", annotationId };
 		}
-		const updated = transform(existing.annotations.annotations[index]);
+		const updated = transform(existing.annotations.annotations[index]!);
 		const nextAnnotations = existing.annotations.annotations.map(
 			(annotation, position) => (position === index ? updated : annotation),
 		);

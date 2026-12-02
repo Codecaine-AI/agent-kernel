@@ -1,3 +1,5 @@
+import { Schema } from "effect"
+
 /**
  * agent.json manifest schema (D76 — manifest as data).
  *
@@ -10,10 +12,11 @@
 
 export const AGENT_MANIFEST_SCHEMA_ID = "agent-kernel/agent-v1";
 
-export interface AgentManifestShapeResult {
-	valid: boolean;
-	errors: string[];
-}
+export const AgentManifestShapeResult = Schema.Struct({
+  valid: Schema.mutableKey(Schema.Boolean),
+  errors: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type AgentManifestShapeResult = typeof AgentManifestShapeResult.Type
 
 const TOP_LEVEL_KEYS = new Set([
 	"$schema",

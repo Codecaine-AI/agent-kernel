@@ -64,17 +64,25 @@ import type { AgentConfig } from "./spawn-pipeline/types";
 import type { SessionBindingInput } from "./spawn-pipeline/pi-session-factory";
 import { AgentManager, bindSpawnerTools, type AgentSpawnResult } from "./subagents";
 import { createDbTraceWriter, type KernelTraceWriter } from "./trace-writer";
+import { Effect, Schema } from "effect";
+
+import { KernelConfigError } from "./errors";
+import { fromPromise, runPromise, runSync } from "./lib/run";
+
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
 
 export const DEFAULT_MAX_BACKGROUND_AGENTS = 4;
 export const DEFAULT_SESSION_BINDING_CUSTOM_TYPE = "agent-kernel:session-binding";
 
-export interface KernelConcurrencyConfig {
-	maxBackgroundAgents?: number;
-}
+export const KernelConcurrencyConfig = Schema.Struct({
+  maxBackgroundAgents: Schema.mutableKey(Schema.optional(Schema.Number))
+})
+export type KernelConcurrencyConfig = typeof KernelConcurrencyConfig.Type
 
-export interface ResolvedKernelConcurrencyConfig {
-	maxBackgroundAgents: number;
-}
+export const ResolvedKernelConcurrencyConfig = Schema.Struct({
+  maxBackgroundAgents: Schema.mutableKey(Schema.Number)
+})
+export type ResolvedKernelConcurrencyConfig = typeof ResolvedKernelConcurrencyConfig.Type
 
 export interface KernelModelsConfig {
 	/**
@@ -260,14 +268,16 @@ export function createKernel<TToolRuntime = unknown, TCalls = unknown>(
 		config.concurrency?.maxBackgroundAgents,
 	);
 
+	/** The kernel database; throws KernelConfigError when the kernel has none. */
 	function requireDb(feature: string): KernelDatabase {
-		if (!config.db) {
-			throw new Error(
-				`kernel.${feature} requires a database — pass \`db\` to createKernel`,
-			);
-		}
-		return config.db;
+		return runSync(databaseFor(feature));
 	}
+	const databaseFor = (feature: string): Effect.Effect<KernelDatabase, KernelConfigError> =>
+		config.db
+			? Effect.succeed(config.db)
+			: Effect.fail(
+					new KernelConfigError({ message: `kernel.${feature} requires a database — pass \`db\` to createKernel` }),
+				);
 
 	// Lazy, once per kernel: additive columns an older database lacks, before
 	// the first write (spawnAgent, call, decide, step, gate). A read-only or
@@ -348,11 +358,12 @@ export function createKernel<TToolRuntime = unknown, TCalls = unknown>(
 	let runtimePromise: Promise<KernelRuntime> | null = null;
 	function runtime(): Promise<KernelRuntime> {
 		if (!runtimePromise) {
-			runtimePromise = buildRuntime().catch((err) => {
-				// Don't cache a failed boot: the next call retries (catalog fixes
-				// land without restarting the process; hard errors just recur).
-				runtimePromise = null;
-				throw err;
+			const boot = buildRuntime();
+			runtimePromise = boot;
+			// Don't cache a failed boot: the next call retries (catalog fixes
+			// land without restarting the process; hard errors just recur).
+			boot.catch(() => {
+				if (runtimePromise === boot) runtimePromise = null;
 			});
 		}
 		return runtimePromise;
@@ -367,20 +378,29 @@ export function createKernel<TToolRuntime = unknown, TCalls = unknown>(
 		return catalog;
 	}
 
-	async function buildRuntime(): Promise<KernelRuntime> {
+	function buildRuntime(): Promise<KernelRuntime> {
+		return runPromise(runtimeBoot);
+	}
+
+	// The catalog boot of the spawn runtime: the registry, its prompt revisions and the spawn pipeline.
+	const runtimeBoot = Effect.gen(function* () {
 		const roots = config.catalog?.roots ?? [];
 		if (roots.length === 0) {
-			throw new Error(
-				"kernel.spawnAgent requires an agent catalog — pass `catalog: { roots }` to createKernel",
-			);
+			return yield* new KernelConfigError({
+				message: "kernel.spawnAgent requires an agent catalog — pass `catalog: { roots }` to createKernel",
+			});
 		}
-		const registry = await buildRegistry({
-			roots,
-			toolProfiles: config.toolProfiles,
-		});
-		if (config.db) {
-			await registerPromptRevisions(config.db, registry);
+		const registry = yield* fromPromise("buildRegistry", () =>
+			buildRegistry({
+				roots,
+				toolProfiles: config.toolProfiles,
+			}),
+		);
+		const db = config.db;
+		if (db) {
+			yield* fromPromise("registerPromptRevisions", () => registerPromptRevisions(db, registry));
 		}
+		// The spawn pipeline's adapters stay Promise functions: the pipeline awaits them as foreign calls.
 		const spawn = createSpawnAgent({
 			loadAgent: (name, opts) =>
 				resolveSpawnConfig(registry.get(name), opts.variant, config.models?.aliases)
@@ -417,8 +437,9 @@ export function createKernel<TToolRuntime = unknown, TCalls = unknown>(
 			logger: config.logger,
 			lifecycleLogger: config.logger,
 		});
-		return { registry, spawn };
-	}
+		const booted: KernelRuntime = { registry, spawn };
+		return booted;
+	});
 
 	async function spawnAgent(
 		name: string,

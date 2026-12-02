@@ -127,10 +127,10 @@ describe("AgentManager.steer", () => {
 		// The pipeline reports the run identity; the deferred event flushes.
 		captured!.onRunStarted!({ runId: RUN_ID, containerId: CONTAINER_ID });
 		expect(submitted).toHaveLength(1);
-		expect(submitted[0].type).toBe("run_steered");
-		expect(submitted[0].containerId).toBe(CONTAINER_ID);
-		expect(submitted[0].runId).toBe(RUN_ID);
-		expect(submitted[0].eventData).toMatchObject({
+		expect(submitted[0]!.type).toBe("run_steered");
+		expect(submitted[0]!.containerId).toBe(CONTAINER_ID);
+		expect(submitted[0]!.runId).toBe(RUN_ID);
+		expect(submitted[0]!.eventData).toMatchObject({
 			run_id: RUN_ID,
 			agent_name: "researcher",
 			message: "focus on auth",
@@ -147,11 +147,11 @@ describe("AgentManager.steer", () => {
 		expect(manager.steer(id, "also check tests")).toBe(true);
 		expect(steered).toEqual(["focus on auth", "also check tests"]);
 		expect(submitted).toHaveLength(2);
-		expect(submitted[1].eventData).toMatchObject({
+		expect(submitted[1]!.eventData).toMatchObject({
 			message: "also check tests",
 			delivery: "delivered",
 		});
-		expect(submitted[1].piSessionUuid).toBe("child-uuid");
+		expect(submitted[1]!.piSessionUuid).toBe("child-uuid");
 
 		expect(manager.steer("nope", "x")).toBe(false);
 

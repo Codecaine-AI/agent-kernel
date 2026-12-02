@@ -93,7 +93,7 @@ describe("builder — section boundaries", () => {
 			contextMessage: msg("ctx"),
 			rendered: [msg("tail")],
 		});
-		expect(textOf(built.messages[0])).toBe("ctx");
+		expect(textOf(built.messages[0]!)).toBe("ctx");
 	});
 
 	test("an over-large stateMessageCount is clamped to what was rendered", () => {

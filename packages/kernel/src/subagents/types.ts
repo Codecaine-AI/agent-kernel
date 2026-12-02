@@ -1,5 +1,6 @@
 import type { RunTrigger } from "@codecaine-ai/agent-kernel-db";
 import type { TraceEvent } from "@codecaine-ai/agent-kernel-protocol";
+import { Schema } from "effect"
 
 export interface KernelAgentSession {
 	messages: any[];
@@ -19,7 +20,8 @@ export interface KernelExtensionContext {
 	};
 }
 
-export type SubagentType = string;
+export const SubagentType = Schema.String
+export type SubagentType = typeof SubagentType.Type
 
 export interface AgentRecord {
 	id: string;
@@ -37,8 +39,8 @@ export interface AgentRecord {
 	toolCallId?: string;
 	resultConsumed?: boolean;
 	notificationTimeout?: ReturnType<typeof setTimeout>;
-	pendingSteers?: string[];
-	isBackground?: boolean;
+	pendingSteers?: string[] | undefined;
+	isBackground?: boolean | undefined;
 	/** The container of the run that started the agent, known from spawn time, even while queued. */
 	containerId?: string;
 	/** Trace identity of the spawned run, once the pipeline reports it. */
@@ -84,11 +86,12 @@ export interface NotificationDetails {
 	others?: NotificationDetails[];
 }
 
-export interface EnvInfo {
-	isGitRepo: boolean;
-	branch: string;
-	platform: string;
-}
+export const EnvInfo = Schema.Struct({
+  isGitRepo: Schema.mutableKey(Schema.Boolean),
+  branch: Schema.mutableKey(Schema.String),
+  platform: Schema.mutableKey(Schema.String)
+})
+export type EnvInfo = typeof EnvInfo.Type
 
 export interface TraceWriterSink {
 	submit(event: TraceEvent): void;

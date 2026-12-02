@@ -111,6 +111,9 @@ import type {
 	PromptEditTarget,
 	PromptEditThreadReply,
 } from "./types";
+import { Schema } from "effect"
+
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
 
 // ---------------------------------------------------------------------------
 // State shapes (the Phase 2 contract the lab UI consumes — mirrored
@@ -118,11 +121,8 @@ import type {
 // ---------------------------------------------------------------------------
 
 /** Human-review disposition of one request, overlaid on the session entry. */
-export type PromptEditReviewStatus =
-	| "pending"
-	| "applied"
-	| "rejected"
-	| "undone";
+export const PromptEditReviewStatus = Schema.Literals(["pending", "applied", "rejected", "undone"])
+export type PromptEditReviewStatus = typeof PromptEditReviewStatus.Type
 
 /** One request entry as served to the review UI: session entry + review overlay. */
 export interface PromptEditSessionRequestState {
@@ -154,18 +154,19 @@ export interface PromptEditSessionProposalState {
 }
 
 /** Whether a live agent run is attached to the session. */
-export interface PromptEditSessionAgentState {
-	/** True when a spawn function was invoked for this session. */
-	spawned: boolean;
-	/** Set when the spawn function threw/rejected; the session stays usable. */
-	error?: string;
-	/** An agent turn is in flight right now (the lab's "working…" state). */
-	running: boolean;
-	/** Turns started so far: 1 is the session's own spawn, 2+ are reply re-runs. */
-	turns: number;
-	/** A reply arrived mid-turn and a follow-up turn is already scheduled. */
-	rerunPending: boolean;
-}
+export const PromptEditSessionAgentState = Schema.Struct({
+  /** True when a spawn function was invoked for this session. */
+  spawned: Schema.mutableKey(Schema.Boolean),
+  /** Set when the spawn function threw/rejected; the session stays usable. */
+  error: Schema.mutableKey(Schema.optional(Schema.String)),
+  /** An agent turn is in flight right now (the lab's "working…" state). */
+  running: Schema.mutableKey(Schema.Boolean),
+  /** Turns started so far: 1 is the session's own spawn, 2+ are reply re-runs. */
+  turns: Schema.mutableKey(Schema.Number),
+  /** A reply arrived mid-turn and a follow-up turn is already scheduled. */
+  rerunPending: Schema.mutableKey(Schema.Boolean)
+})
+export type PromptEditSessionAgentState = typeof PromptEditSessionAgentState.Type
 
 /** Full session state snapshot (GET session / SSE hello event). */
 export interface PromptEditSessionState {
@@ -222,62 +223,51 @@ export type PromptEditSessionStreamListener = (
 
 /** Sidecar outcome piggybacked on accept/reject: the prompt write already
  * landed, so sidecar trouble is reported, never rolled back into a failure. */
-export interface PromptEditAnnotationOutcome {
-	annotationId: string;
-	/** agentRun attached (accept only; reject never attaches). */
-	attached: boolean;
-	/** Annotation resolved in the sidecar. */
-	resolved: boolean;
-	/** "not-in-sidecar" for extraRequests/agent notes, or an error detail. */
-	detail?: string;
-}
+export const PromptEditAnnotationOutcome = Schema.Struct({
+  annotationId: Schema.mutableKey(Schema.String),
+  /** agentRun attached (accept only; reject never attaches). */
+  attached: Schema.mutableKey(Schema.Boolean),
+  /** Annotation resolved in the sidecar. */
+  resolved: Schema.mutableKey(Schema.Boolean),
+  /** "not-in-sidecar" for extraRequests/agent notes, or an error detail. */
+  detail: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type PromptEditAnnotationOutcome = typeof PromptEditAnnotationOutcome.Type
 
-export type AcceptPromptEditProposalFailure =
-	| { kind: "writes_disabled" }
-	| { kind: "unknown_request"; alias: string }
-	| { kind: "no_staged_proposal"; alias: string }
-	| { kind: "already_applied"; alias: string }
-	| {
-			/** Accepts must consume proposals in staging order. */
-			kind: "out_of_order";
-			alias: string;
-			nextAlias: string;
-	  }
-	| {
-			/** savePrompt saw a different live hash — the saved prompt moved
+export const AcceptPromptEditProposalFailure = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("writes_disabled")) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("unknown_request")), alias: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("no_staged_proposal")), alias: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("already_applied")), alias: Schema.mutableKey(Schema.String) }), Schema.Struct({
+  /** Accepts must consume proposals in staging order. */
+  kind: Schema.mutableKey(Schema.Literal("out_of_order")),
+  alias: Schema.mutableKey(Schema.String),
+  nextAlias: Schema.mutableKey(Schema.String)
+}), Schema.Struct({
+  /** savePrompt saw a different live hash — the saved prompt moved
 			 * (lab save / out-of-band edit) since this session's last write.
 			 * Nothing was applied. */
-			kind: "stale_base";
-			expectedHash: string;
-			currentHash: string;
-	  }
-	| { kind: "save_failed"; errors: string[] };
+  kind: Schema.mutableKey(Schema.Literal("stale_base")),
+  expectedHash: Schema.mutableKey(Schema.String),
+  currentHash: Schema.mutableKey(Schema.String)
+}), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("save_failed")), errors: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) })])
+export type AcceptPromptEditProposalFailure = typeof AcceptPromptEditProposalFailure.Type
 
-export type AcceptPromptEditProposalResult =
-	| {
-			ok: true;
-			alias: string;
-			transactionId: string;
-			/** Canonical hash of the new revision. */
-			hash: string;
-			annotation: PromptEditAnnotationOutcome;
-	  }
-	| { ok: false; failure: AcceptPromptEditProposalFailure };
+export const AcceptPromptEditProposalResult = Schema.Union([Schema.Struct({
+  ok: Schema.mutableKey(Schema.Literal(true)),
+  alias: Schema.mutableKey(Schema.String),
+  transactionId: Schema.mutableKey(Schema.String),
+  /** Canonical hash of the new revision. */
+  hash: Schema.mutableKey(Schema.String),
+  annotation: Schema.mutableKey(PromptEditAnnotationOutcome)
+}), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), failure: Schema.mutableKey(AcceptPromptEditProposalFailure) })])
+export type AcceptPromptEditProposalResult = typeof AcceptPromptEditProposalResult.Type
 
-export type RejectPromptEditProposalFailure =
-	| { kind: "writes_disabled" }
-	| { kind: "unknown_request"; alias: string }
-	| { kind: "no_staged_proposal"; alias: string }
-	| { kind: "already_applied"; alias: string }
-	| {
-			/** Rejecting a non-latest staged proposal would require rebasing the
+export const RejectPromptEditProposalFailure = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("writes_disabled")) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("unknown_request")), alias: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("no_staged_proposal")), alias: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("already_applied")), alias: Schema.mutableKey(Schema.String) }), Schema.Struct({
+  /** Rejecting a non-latest staged proposal would require rebasing the
 			 * proposals staged after it — refused under sequential staging.
 			 * Reject latest-first, or accept through and undo. */
-			kind: "proposal_not_latest";
-			alias: string;
-			latestAlias: string;
-	  }
-	| { kind: "discard_failed"; message: string };
+  kind: Schema.mutableKey(Schema.Literal("proposal_not_latest")),
+  alias: Schema.mutableKey(Schema.String),
+  latestAlias: Schema.mutableKey(Schema.String)
+}), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("discard_failed")), message: Schema.mutableKey(Schema.String) })])
+export type RejectPromptEditProposalFailure = typeof RejectPromptEditProposalFailure.Type
 
 export type RejectPromptEditProposalResult =
 	| {
@@ -289,23 +279,17 @@ export type RejectPromptEditProposalResult =
 	  }
 	| { ok: false; failure: RejectPromptEditProposalFailure };
 
-export type UndoAcceptedProposalFailure =
-	| { kind: "writes_disabled" }
-	| { kind: "unknown_request"; alias: string }
-	| { kind: "not_applied"; alias: string }
-	| {
-			/** Only the most recently applied proposal is undoable (chain
+export const UndoAcceptedProposalFailure = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("writes_disabled")) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("unknown_request")), alias: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("not_applied")), alias: Schema.mutableKey(Schema.String) }), Schema.Struct({
+  /** Only the most recently applied proposal is undoable (chain
 			 * symmetry with staging-order accepts). */
-			kind: "not_latest_applied";
-			alias: string;
-			lastAppliedAlias: string;
-	  }
-	| { kind: "stale_base"; expectedHash: string; currentHash: string }
-	| { kind: "save_failed"; errors: string[] };
+  kind: Schema.mutableKey(Schema.Literal("not_latest_applied")),
+  alias: Schema.mutableKey(Schema.String),
+  lastAppliedAlias: Schema.mutableKey(Schema.String)
+}), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("stale_base")), expectedHash: Schema.mutableKey(Schema.String), currentHash: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("save_failed")), errors: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) })])
+export type UndoAcceptedProposalFailure = typeof UndoAcceptedProposalFailure.Type
 
-export type UndoAcceptedProposalResult =
-	| { ok: true; alias: string; transactionId: string; hash: string }
-	| { ok: false; failure: UndoAcceptedProposalFailure };
+export const UndoAcceptedProposalResult = Schema.Union([Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(true)), alias: Schema.mutableKey(Schema.String), transactionId: Schema.mutableKey(Schema.String), hash: Schema.mutableKey(Schema.String) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), failure: Schema.mutableKey(UndoAcceptedProposalFailure) })])
+export type UndoAcceptedProposalResult = typeof UndoAcceptedProposalResult.Type
 
 /**
  * Everything that can stop a session from being created: the launch failures
@@ -335,7 +319,7 @@ export type PromptEditSimpleResult =
 // ---------------------------------------------------------------------------
 
 export interface CreatePromptEditSessionInput {
-	instruction?: string;
+	instruction?: string | undefined;
 	/**
 	 * Scope the session to these annotation ids — one id for "run now", the
 	 * queued set for "apply". Omitted: every open agent-request on the sidecar
@@ -343,13 +327,13 @@ export interface CreatePromptEditSessionInput {
 	 * fails the create with `reason: "empty-scope"` when NOTHING in the scope
 	 * lands, and is reported in `skipped` otherwise.
 	 */
-	requestIds?: readonly string[];
+	requestIds?: readonly string[] | undefined;
 	extraRequests?: PromptEditRequestInput[];
-	sessionId?: string;
+	sessionId?: string | undefined;
 	/** Skip the spawn function for this session (headless) — for its whole
 	 * life, replies included. Default: spawn when a spawn function is
 	 * configured. */
-	spawn?: boolean;
+	spawn?: boolean | undefined;
 }
 
 export interface PromptEditSessionService {
@@ -396,7 +380,7 @@ export interface PromptEditSessionService {
 	addHumanRequest(
 		sessionId: string,
 		input: {
-			id?: string;
+			id?: string | undefined;
 			target: PromptEditTarget;
 			body: string;
 			author?: PromptEditRequestEntry["author"];

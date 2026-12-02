@@ -8,55 +8,69 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { Data, Effect, Schema } from "effect";
+
+import { attempt, ForeignFailure, fromPromise, runPromise } from "./lib/run";
 
 export const KERNEL_MANIFEST_RELATIVE_PATH = ".agent-kernel/kernel.json";
 
-interface KernelManifestBase {
-  kernelId: string;
-  displayName: string;
+const KernelManifestBase = Schema.Struct({
+  kernelId: Schema.mutableKey(Schema.String),
+  displayName: Schema.mutableKey(Schema.String),
   /** Directory Pi writes its durable JSONL transcripts into. */
-  piSessionsDir: string;
+  piSessionsDir: Schema.mutableKey(Schema.String),
   /** Base URL of a viewer serving this kernel, when one is running. */
-  viewerBaseUrl?: string;
-}
+  viewerBaseUrl: Schema.mutableKey(Schema.optional(Schema.String))
+})
+type KernelManifestBase = typeof KernelManifestBase.Type
 
 /** Legacy manifest shape, retained for backward-compatible reads. */
-export interface KernelManifestV1 extends KernelManifestBase {
-  manifestVersion?: 1;
-  kernelRoot?: undefined;
-  dbPath?: undefined;
-  catalogRoots?: undefined;
-  readApiBaseUrl?: undefined;
-}
+export const KernelManifestV1 = Schema.Struct({
+  ...KernelManifestBase.fields,
+  manifestVersion: Schema.mutableKey(Schema.optional(Schema.Literal(1))),
+  kernelRoot: Schema.mutableKey(Schema.optional(Schema.Undefined)),
+  dbPath: Schema.mutableKey(Schema.optional(Schema.Undefined)),
+  catalogRoots: Schema.mutableKey(Schema.optional(Schema.Undefined)),
+  readApiBaseUrl: Schema.mutableKey(Schema.optional(Schema.Undefined))
+})
+export type KernelManifestV1 = typeof KernelManifestV1.Type
 
 /** Self-describing kernel manifest written by current harnesses. */
-export interface KernelManifest extends KernelManifestBase {
-  manifestVersion: 2;
+export const KernelManifest = Schema.Struct({
+  ...KernelManifestBase.fields,
+  manifestVersion: Schema.mutableKey(Schema.Literal(2)),
   /** Absolute path to this kernel's .agent-kernel directory. */
-  kernelRoot: string;
+  kernelRoot: Schema.mutableKey(Schema.String),
   /** Absolute path to this kernel's trace database. */
-  dbPath: string;
+  dbPath: Schema.mutableKey(Schema.String),
   /** Absolute paths to the agent-catalog roots exposed by this kernel. */
-  catalogRoots: string[];
+  catalogRoots: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Base URL of the harness read/catalog API, when one is running. */
-  readApiBaseUrl?: string;
-}
+  readApiBaseUrl: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type KernelManifest = typeof KernelManifest.Type
 
-export type ReadKernelManifest = KernelManifest | KernelManifestV1;
+export const ReadKernelManifest = Schema.Union([KernelManifest, KernelManifestV1])
+export type ReadKernelManifest = typeof ReadKernelManifest.Type
 
 /** Resolve the manifest path under a kernel root directory. */
 export function kernelManifestPath(rootDir: string): string {
   return join(rootDir, KERNEL_MANIFEST_RELATIVE_PATH);
 }
 
-/**
- * Atomically write <dir>/.agent-kernel/kernel.json (creating the directory if
- * needed). Returns the path written.
- */
-export async function writeKernelManifest(
+/** A kernel manifest file that is not a valid manifest. */
+export class KernelManifestError extends Data.TaggedError("KernelManifestError")<{
+  readonly path: string;
+  readonly message: string;
+}> {}
+
+const isMissingFile = (failure: ForeignFailure) =>
+  (failure.cause as NodeJS.ErrnoException | null)?.code === "ENOENT";
+
+const writeManifestFile = Effect.fn("writeKernelManifest")(function* (
   dir: string,
   manifest: KernelManifest,
-): Promise<string> {
+) {
   const path = kernelManifestPath(dir);
   const manifestDir = dirname(path);
   const temporaryPath = join(
@@ -64,77 +78,84 @@ export async function writeKernelManifest(
     `.${basename(path)}.${process.pid}.${randomUUID()}.tmp`,
   );
 
-  await mkdir(manifestDir, { recursive: true });
-  let replaced = false;
-  try {
-    await writeFile(
-      temporaryPath,
-      `${JSON.stringify(manifest, null, 2)}\n`,
-      { encoding: "utf-8", flag: "wx" },
-    );
-    await rename(temporaryPath, path);
-    replaced = true;
-  } finally {
-    if (!replaced) {
-      // Best-effort cleanup must not replace the original write/rename error.
-      await unlink(temporaryPath).catch(() => undefined);
+  yield* fromPromise("mkdir", () => mkdir(manifestDir, { recursive: true }));
+  yield* fromPromise("writeFile", () =>
+    writeFile(temporaryPath, `${JSON.stringify(manifest, null, 2)}\n`, {
+      encoding: "utf-8",
+      flag: "wx",
+    }),
+  ).pipe(
+    Effect.andThen(fromPromise("rename", () => rename(temporaryPath, path))),
+    // Best-effort cleanup must not replace the original write/rename error.
+    Effect.tapError(() => fromPromise("unlink", () => unlink(temporaryPath)).pipe(Effect.ignore)),
+  );
+  return path;
+});
+
+/**
+ * Atomically write <dir>/.agent-kernel/kernel.json (creating the directory if
+ * needed). Returns the path written.
+ */
+export function writeKernelManifest(
+  dir: string,
+  manifest: KernelManifest,
+): Promise<string> {
+  return runPromise(writeManifestFile(dir, manifest));
+}
+
+const nonEmptyString = (value: unknown): boolean =>
+  typeof value === "string" && value.length > 0;
+
+/** The first rule the parsed manifest breaks, or undefined when it is valid. */
+function manifestProblem(parsed: unknown): string | undefined {
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return "must be a JSON object";
+  }
+  const record = parsed as Record<string, unknown>;
+  for (const field of ["kernelId", "displayName", "piSessionsDir"] as const) {
+    if (!nonEmptyString(record[field])) return `is missing "${field}"`;
+  }
+  if (
+    record.manifestVersion !== undefined &&
+    record.manifestVersion !== 1 &&
+    record.manifestVersion !== 2
+  ) {
+    return `has unsupported "manifestVersion"`;
+  }
+  if (record.manifestVersion === 2) {
+    for (const field of ["kernelRoot", "dbPath"] as const) {
+      if (!nonEmptyString(record[field])) return `is missing "${field}"`;
+    }
+    if (
+      !Array.isArray(record.catalogRoots) ||
+      record.catalogRoots.some((root) => !nonEmptyString(root))
+    ) {
+      return `is missing "catalogRoots"`;
     }
   }
-  return path;
+  return undefined;
 }
+
+const readManifestFile = Effect.fn("readKernelManifest")(function* (dir: string) {
+  const path = kernelManifestPath(dir);
+  const raw = yield* fromPromise("readFile", () => readFile(path, "utf-8")).pipe(
+    Effect.catchIf(isMissingFile, () => Effect.succeed(undefined)),
+  );
+  if (raw === undefined) return undefined;
+  const parsed: unknown = yield* attempt("JSON.parse", () => JSON.parse(raw));
+  const problem = manifestProblem(parsed);
+  if (problem !== undefined) {
+    return yield* new KernelManifestError({ path, message: `Kernel manifest at ${path} ${problem}` });
+  }
+  return parsed as ReadKernelManifest;
+});
 
 /**
  * Read <dir>/.agent-kernel/kernel.json. Returns undefined when the manifest
- * does not exist; throws on malformed JSON or a missing required field.
+ * does not exist; rejects on malformed JSON or a missing required field.
  */
-export async function readKernelManifest(
+export function readKernelManifest(
   dir: string,
 ): Promise<ReadKernelManifest | undefined> {
-  const path = kernelManifestPath(dir);
-  let raw: string;
-  try {
-    raw = await readFile(path, "utf-8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    throw error;
-  }
-
-  const parsed = JSON.parse(raw) as Record<string, unknown>;
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error(`Kernel manifest at ${path} must be a JSON object`);
-  }
-
-  for (const field of ["kernelId", "displayName", "piSessionsDir"] as const) {
-    if (typeof parsed[field] !== "string" || parsed[field].length === 0) {
-      throw new Error(`Kernel manifest at ${path} is missing "${field}"`);
-    }
-  }
-
-  if (
-    parsed.manifestVersion !== undefined &&
-    parsed.manifestVersion !== 1 &&
-    parsed.manifestVersion !== 2
-  ) {
-    throw new Error(
-      `Kernel manifest at ${path} has unsupported "manifestVersion"`,
-    );
-  }
-
-  if (parsed.manifestVersion === 2) {
-    for (const field of ["kernelRoot", "dbPath"] as const) {
-      if (typeof parsed[field] !== "string" || parsed[field].length === 0) {
-        throw new Error(`Kernel manifest at ${path} is missing "${field}"`);
-      }
-    }
-    if (
-      !Array.isArray(parsed.catalogRoots) ||
-      parsed.catalogRoots.some(
-        (root) => typeof root !== "string" || root.length === 0,
-      )
-    ) {
-      throw new Error(`Kernel manifest at ${path} is missing "catalogRoots"`);
-    }
-  }
-
-  return parsed as unknown as ReadKernelManifest;
+  return runPromise(readManifestFile(dir));
 }

@@ -4,6 +4,9 @@ import {
 	type KernelDatabase,
 	type RunTrigger,
 } from "@codecaine-ai/agent-kernel-db";
+import { Schema } from "effect"
+
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
 
 export interface SetupPiSessionAndRunArgs {
 	piSessionUuid: string;
@@ -14,24 +17,25 @@ export interface SetupPiSessionAndRunArgs {
 	agentName: string;
 	/** What opened the run: operator | parent-tool | steer | resume | system. */
 	trigger: RunTrigger;
-	model?: string;
+	model?: string | undefined;
 	/**
 	 * Prompt revision ("pk1-<sha256>") frozen at Pi session creation. All runs
 	 * in a session share this hash (D72 — revisions bind to sessions).
 	 */
-	promptHash?: string;
-	parentPiSessionUuid?: string;
-	parentRunId?: string;
-	phase?: string;
-	displayLabel?: string;
-	parentToolUseId?: string;
+	promptHash?: string | undefined;
+	parentPiSessionUuid?: string | undefined;
+	parentRunId?: string | undefined;
+	phase?: string | undefined;
+	displayLabel?: string | undefined;
+	parentToolUseId?: string | undefined;
 	/** The user_message event that opened the run, when the pipeline emitted it. */
 	inboundEventId?: string;
 }
 
-export interface SetupPiSessionAndRunResult {
-	runId: string;
-}
+export const SetupPiSessionAndRunResult = Schema.Struct({
+  runId: Schema.mutableKey(Schema.String)
+})
+export type SetupPiSessionAndRunResult = typeof SetupPiSessionAndRunResult.Type
 
 /**
  * Pre-insert the session + run rows before the agent starts working, so every

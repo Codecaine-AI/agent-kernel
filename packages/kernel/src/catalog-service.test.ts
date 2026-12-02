@@ -229,7 +229,7 @@ describe("catalog service disk-freshness (prompt.json rewritten out-of-band)", (
 
 		const listed = await service.listAgents();
 		expect(listed).toHaveLength(1);
-		expect(listed[0].promptHash).toBe(hashPrompt(edited));
+		expect(listed[0]!.promptHash).toBe(hashPrompt(edited));
 	});
 
 	test("revision history recovers a disk edit after a failed revision write", async () => {
@@ -269,7 +269,7 @@ describe("catalog service disk-freshness (prompt.json rewritten out-of-band)", (
 
 		writePromptFile(canonicalizePrompt(first));
 		await expect(service.getAgentDetail(AGENT_NAME)).rejects.toThrow();
-		expect((await service.listAgents())[0].promptHash).toBe(firstHash);
+		expect((await service.listAgents())[0]!.promptHash).toBe(firstHash);
 
 		writePromptFile(canonicalizePrompt(second));
 		expect((await service.getAgentDetail(AGENT_NAME))?.promptHash).toBe(secondHash);
@@ -289,7 +289,7 @@ describe("catalog service disk-freshness (prompt.json rewritten out-of-band)", (
 
 		const detail = await service.getAgentDetail(AGENT_NAME);
 		expect(detail?.promptHash).toBe(hashPrompt(originalDocument));
-		expect((await service.listAgents())[0].promptHash).toBe(hashPrompt(originalDocument));
+		expect((await service.listAgents())[0]!.promptHash).toBe(hashPrompt(originalDocument));
 		const revisions = await listPromptRevisionsForAgent(handle.db, AGENT_NAME);
 		expect(revisions.map((row) => row.source)).toEqual(["registry-boot"]);
 

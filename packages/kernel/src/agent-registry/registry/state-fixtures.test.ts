@@ -53,15 +53,15 @@ describe("state fixture discovery", () => {
 
 			const [emptyRun, midSession] = fixtures;
 			// No label → the id doubles as the label; no state key → hasState false.
-			expect(emptyRun.label).toBe("empty-run");
-			expect(emptyRun.variables).toEqual({});
-			expect(emptyRun.hasState).toBe(false);
+			expect(emptyRun!.label).toBe("empty-run");
+			expect(emptyRun!.variables).toEqual({});
+			expect(emptyRun!.hasState).toBe(false);
 
-			expect(midSession.label).toBe("Mid session");
-			expect(midSession.variables).toEqual({ focus: "protocols" });
-			expect(midSession.hasState).toBe(true);
-			expect(midSession.state).toEqual({ turns: 7 });
-			expect(midSession.filePath.endsWith("mid-session.json")).toBe(true);
+			expect(midSession!.label).toBe("Mid session");
+			expect(midSession!.variables).toEqual({ focus: "protocols" });
+			expect(midSession!.hasState).toBe(true);
+			expect(midSession!.state).toEqual({ turns: 7 });
+			expect(midSession!.filePath.endsWith("mid-session.json")).toBe(true);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -72,8 +72,8 @@ describe("state fixture discovery", () => {
 		try {
 			writeFixture(dir, "null-state.json", JSON.stringify({ state: null }));
 			const [fixture] = discoverStateFixtures(dir);
-			expect(fixture.hasState).toBe(true);
-			expect(fixture.state).toBeNull();
+			expect(fixture!.hasState).toBe(true);
+			expect(fixture!.state).toBeNull();
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}

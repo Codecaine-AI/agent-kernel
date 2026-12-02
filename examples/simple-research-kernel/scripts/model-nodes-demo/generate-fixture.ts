@@ -109,6 +109,12 @@ import {
 	type TraceEventIds,
 	type TurnUsage,
 } from "@codecaine-ai/agent-kernel-protocol";
+import { Console, Data, Effect, Schema } from "effect";
+
+import { invariant } from "../../src/lib/invariant";
+import { fromPromise, runPromise } from "../../src/lib/run";
+
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
 
 // ─── Fixed identity and clock ────────────────────────────────────────────────
 
@@ -371,38 +377,41 @@ function sumUsage(usages: TurnUsage[]): TurnUsage | undefined {
 /** Sanitized pi-ai message JSON, as the request snapshot stores it. */
 type PiMessageJson = Record<string, unknown> & { role: string; content: Array<Record<string, unknown>> };
 
-interface NestedCallSpec {
-	id: string;
-	name: string;
-	args: Record<string, unknown>;
-	output: string;
-	startMs: number;
-	endMs: number;
-	/**
+const NestedCallSpec = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  name: Schema.mutableKey(Schema.String),
+  args: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))),
+  output: Schema.mutableKey(Schema.String),
+  startMs: Schema.mutableKey(Schema.Number),
+  endMs: Schema.mutableKey(Schema.Number),
+  /**
 	 * Backfill (from the parent toolResult's nestedCalls) stored an approximate
 	 * end at this time before the live end arrived; the live end promotes it.
 	 */
-	approximateEndMs?: number;
-}
+  approximateEndMs: Schema.mutableKey(Schema.optional(Schema.Number))
+})
+type NestedCallSpec = typeof NestedCallSpec.Type
 
-interface ToolCallSpec {
-	id: string;
-	name: string;
-	args: Record<string, unknown>;
-	output: string;
-	startMs: number;
-	endMs: number;
-	nested?: NestedCallSpec[];
-}
+const ToolCallSpec = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  name: Schema.mutableKey(Schema.String),
+  args: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))),
+  output: Schema.mutableKey(Schema.String),
+  startMs: Schema.mutableKey(Schema.Number),
+  endMs: Schema.mutableKey(Schema.Number),
+  nested: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(NestedCallSpec))))
+})
+type ToolCallSpec = typeof ToolCallSpec.Type
 
-interface TurnSpec {
-	startMs: number;
-	endMs: number;
-	tools: ToolCallSpec[];
-	reply?: { ms: number; text: string };
-	stopReason: "toolUse" | "stop";
-	usage: { input: number; output: number; cacheRead: number; cost: number };
-}
+const TurnSpec = Schema.Struct({
+  startMs: Schema.mutableKey(Schema.Number),
+  endMs: Schema.mutableKey(Schema.Number),
+  tools: Schema.mutableKey(Schema.mutable(Schema.Array(ToolCallSpec))),
+  reply: Schema.mutableKey(Schema.optional(Schema.Struct({ ms: Schema.mutableKey(Schema.Number), text: Schema.mutableKey(Schema.String) }))),
+  stopReason: Schema.mutableKey(Schema.Literals(["toolUse", "stop"])),
+  usage: Schema.mutableKey(Schema.Struct({ input: Schema.mutableKey(Schema.Number), output: Schema.mutableKey(Schema.Number), cacheRead: Schema.mutableKey(Schema.Number), cost: Schema.mutableKey(Schema.Number) }))
+})
+type TurnSpec = typeof TurnSpec.Type
 
 interface WorkerRunSpec {
 	key: string;
@@ -689,7 +698,7 @@ class WorkerSession {
 		await insertTraceEventsBatch(this.db, approximate);
 		for (const event of promoted) {
 			const outcome = await upsertPromotableTraceEvent(this.db, event);
-			if (outcome !== "promoted") throw new Error(`nested end ${event.eventId}: expected promoted, got ${outcome}`);
+			invariant(outcome === "promoted", `nested end ${event.eventId}: expected promoted, got ${outcome}`);
 		}
 
 		for (const usage of turnUsages) await updateRunUsage(this.db, spec.runId, usageDelta(usage));
@@ -726,7 +735,7 @@ function nestedCallEvents(
 	nested: NestedCallSpec,
 ): { start: TraceEvent; liveEnd: TraceEvent; approximateStart: TraceEvent; approximateEnd: TraceEvent } {
 	const parentToolUseId = immediateParentId(nested.id);
-	if (parentToolUseId === undefined) throw new Error(`${nested.id} is not a nested call id`);
+	invariant(parentToolUseId !== undefined, `${nested.id} is not a nested call id`);
 	const startId = nestedToolEventId(WORKER_SESSION_ID, nested.id, "tool_call_start");
 	const endId = nestedToolEventId(WORKER_SESSION_ID, nested.id, "tool_call_end");
 	const base = { spanId: nested.id, parentToolUseId, nested: true } as const;
@@ -850,13 +859,12 @@ async function claimNode(
 		deadlineAt,
 	});
 	const abandoned = claim.kind === "claimed" ? claim.abandonedRunIds : [];
-	if (
-		claim.kind !== "claimed" ||
-		claim.attempt !== scope.attempt ||
-		abandoned.join(",") !== (scope.abandons ?? []).join(",")
-	) {
-		throw new Error(`${scope.displayLabel}: unexpected claim ${JSON.stringify(claim)}`);
-	}
+	invariant(
+		claim.kind === "claimed" &&
+			claim.attempt === scope.attempt &&
+			abandoned.join(",") === (scope.abandons ?? []).join(","),
+		`${scope.displayLabel}: unexpected claim ${JSON.stringify(claim)}`,
+	);
 	return { scope, sessionId, traceIds, startEventId };
 }
 
@@ -1134,17 +1142,20 @@ async function writeCall(db: KernelDatabase, spec: CallNodeSpec): Promise<void> 
 
 // ── kernel.decide ──
 
-interface BoolQuestionSpec {
-	type: "bool";
-	instructions: string;
-	criteria: { true: string; false: string };
-}
-interface ChoiceQuestionSpec {
-	type: "choice";
-	instructions: string;
-	criteria: Record<string, string>;
-}
-type QuestionSpec = BoolQuestionSpec | ChoiceQuestionSpec;
+const BoolQuestionSpec = Schema.Struct({
+  type: Schema.mutableKey(Schema.Literal("bool")),
+  instructions: Schema.mutableKey(Schema.String),
+  criteria: Schema.mutableKey(Schema.Struct({ true: Schema.mutableKey(Schema.String), false: Schema.mutableKey(Schema.String) }))
+})
+type BoolQuestionSpec = typeof BoolQuestionSpec.Type
+const ChoiceQuestionSpec = Schema.Struct({
+  type: Schema.mutableKey(Schema.Literal("choice")),
+  instructions: Schema.mutableKey(Schema.String),
+  criteria: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.String)))
+})
+type ChoiceQuestionSpec = typeof ChoiceQuestionSpec.Type
+const QuestionSpec = Schema.Union([BoolQuestionSpec, ChoiceQuestionSpec])
+type QuestionSpec = typeof QuestionSpec.Type
 
 interface DecisionNodeSpec extends Omit<NodeScope, "kind" | "deadlineMs"> {
 	state: Record<string, unknown>;
@@ -2200,46 +2211,52 @@ const DEFAULT_JSON_PATH = resolve(
 );
 const DEFAULT_ROUTES_PATH = resolve(SCRIPT_DIR, "routes.json");
 
-interface CliOptions {
-	jsonPath: string;
-	routesPath: string;
-	dbPath?: string;
-	journalMode: "delete" | "wal";
-	check: boolean;
-}
+const CliOptions = Schema.Struct({
+  jsonPath: Schema.mutableKey(Schema.String),
+  routesPath: Schema.mutableKey(Schema.String),
+  dbPath: Schema.mutableKey(Schema.optional(Schema.String)),
+  journalMode: Schema.mutableKey(Schema.Literals(["delete", "wal"])),
+  check: Schema.mutableKey(Schema.Boolean)
+})
+type CliOptions = typeof CliOptions.Type
 
-function parseArgs(argv: string[]): CliOptions {
+/** A command line the generator does not take. */
+class FixtureArgsError extends Data.TaggedError("FixtureArgsError")<{ readonly message: string }> {}
+
+const parseArgs = Effect.fnUntraced(function* (argv: string[]): Effect.fn.Return<CliOptions, FixtureArgsError> {
 	const options: CliOptions = { jsonPath: DEFAULT_JSON_PATH, routesPath: DEFAULT_ROUTES_PATH, journalMode: "delete", check: false };
 	for (let i = 0; i < argv.length; i++) {
 		const flag = argv[i];
-		const value = () => {
-			const next = argv[++i];
-			if (next === undefined) throw new Error(`${flag} needs a value`);
-			return next;
+		const next = (): Effect.Effect<string, FixtureArgsError> => {
+			const value = argv[++i];
+			return value === undefined ? Effect.fail(new FixtureArgsError({ message: `${flag} needs a value` })) : Effect.succeed(value);
 		};
-		if (flag === "--json") options.jsonPath = resolve(value());
-		else if (flag === "--routes") options.routesPath = resolve(value());
-		else if (flag === "--db") options.dbPath = resolve(value());
+		if (flag === "--json") options.jsonPath = resolve(yield* next());
+		else if (flag === "--routes") options.routesPath = resolve(yield* next());
+		else if (flag === "--db") options.dbPath = resolve(yield* next());
 		else if (flag === "--journal-mode") {
-			const mode = value();
-			if (mode !== "delete" && mode !== "wal") throw new Error(`--journal-mode must be delete or wal, got ${mode}`);
+			const mode = yield* next();
+			if (mode !== "delete" && mode !== "wal") {
+				return yield* new FixtureArgsError({ message: `--journal-mode must be delete or wal, got ${mode}` });
+			}
 			options.journalMode = mode;
 		} else if (flag === "--check") options.check = true;
-		else throw new Error(`unknown flag ${flag}`);
+		else return yield* new FixtureArgsError({ message: `unknown flag ${flag}` });
 	}
 	return options;
-}
+});
 
 function removeDatabaseFiles(path: string): void {
 	for (const suffix of ["", "-wal", "-shm", "-journal"]) rmSync(`${path}${suffix}`, { force: true });
 }
 
-export interface GeneratedFixture {
-	/** The fixture JSON text (rows as the container read service returns them). */
-	json: string;
-	/** The DS route ids text (routes.json). */
-	routes: string;
-}
+export const GeneratedFixture = Schema.Struct({
+  /** The fixture JSON text (rows as the container read service returns them). */
+  json: Schema.mutableKey(Schema.String),
+  /** The DS route ids text (routes.json). */
+  routes: Schema.mutableKey(Schema.String)
+})
+export type GeneratedFixture = typeof GeneratedFixture.Type
 
 /**
  * Builds the trace into a fresh database at `dbPath` and returns the fixture
@@ -2253,10 +2270,11 @@ export async function buildFixture(dbPath: string, journalMode: "delete" | "wal"
 		await generate(handle.db);
 
 		const report = await runTraceDoctor(handle.db);
-		if (!report.ok) throw new Error(`trace doctor found violations:\n${formatDoctorReport(report, dbPath)}`);
+		// The generator's own output must pass the doctor: a violation is a bug of this script.
+		invariant(report.ok, `trace doctor found violations:\n${formatDoctorReport(report, dbPath)}`);
 
 		const detail = await createContainerReadService({ db: handle.db, kernelId: KERNEL_ID }).getContainerTrace(CONTAINER_ID);
-		if (!detail) throw new Error(`container ${CONTAINER_ID} was not written`);
+		invariant(detail, `container ${CONTAINER_ID} was not written`);
 
 		const fixtureInfo = {
 			kernelId: KERNEL_ID,
@@ -2287,37 +2305,43 @@ export async function buildFixture(dbPath: string, journalMode: "delete" | "wal"
 	}
 }
 
-async function main(): Promise<void> {
-	const options = parseArgs(process.argv.slice(2));
+/** The generator, run once from the command line. */
+const main = Effect.gen(function* () {
+	const options = yield* parseArgs(process.argv.slice(2));
 	// Check mode writes nothing: it always builds in a temp DB, so a supplied
 	// --db path is never replaced.
 	const keepDb = options.dbPath !== undefined && !options.check;
 	const tempDir = keepDb ? undefined : mkdtempSync(join(tmpdir(), "mn-fixture-"));
 	const dbPath = keepDb ? options.dbPath! : join(tempDir!, "model-nodes-demo.db");
-	try {
-		const { json, routes } = await buildFixture(dbPath, options.journalMode);
+	return yield* Effect.gen(function* () {
+		const { json, routes } = yield* fromPromise("buildFixture", () => buildFixture(dbPath, options.journalMode));
 		if (options.check) {
 			const stale = [
 				[options.jsonPath, json],
 				[options.routesPath, routes],
 			].filter(([path, text]) => !existsSync(path!) || readFileSync(path!, "utf8") !== text);
-			for (const [path] of stale) console.error(`stale: ${path}`);
+			for (const [path] of stale) yield* Console.error(`stale: ${path}`);
 			if (stale.length > 0) {
 				process.exitCode = 1;
 				return;
 			}
-			console.log("model-nodes demo fixture is up to date");
+			yield* Console.log("model-nodes demo fixture is up to date");
 			return;
 		}
 		writeFileSync(options.jsonPath, json);
 		writeFileSync(options.routesPath, routes);
-		console.log(`wrote ${options.jsonPath}`);
-		console.log(`wrote ${options.routesPath}`);
-		if (options.dbPath) console.log(`wrote ${options.dbPath} (journal mode ${options.journalMode})`);
-		console.log(`container ${CONTAINER_ID}`);
-	} finally {
-		if (tempDir) rmSync(tempDir, { recursive: true, force: true });
-	}
-}
+		yield* Console.log(`wrote ${options.jsonPath}`);
+		yield* Console.log(`wrote ${options.routesPath}`);
+		if (options.dbPath) yield* Console.log(`wrote ${options.dbPath} (journal mode ${options.journalMode})`);
+		yield* Console.log(`container ${CONTAINER_ID}`);
+	}).pipe(
+		Effect.ensuring(
+			Effect.sync(() => {
+				if (tempDir) rmSync(tempDir, { recursive: true, force: true });
+			}),
+		),
+	);
+});
 
-if (import.meta.main) await main();
+// The one runner: a failure rejects, so bun prints it and exits 1, as before.
+if (import.meta.main) await runPromise(main);

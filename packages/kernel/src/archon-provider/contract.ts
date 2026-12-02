@@ -1,3 +1,5 @@
+import { Schema } from "effect"
+
 /**
  * The public types of `@codecaine-ai/agent-kernel/archon-provider`: a local
  * structural copy of the parts of Archon's provider contract the provider
@@ -8,56 +10,42 @@
  * drift fails its type check.
  */
 
-export type ProviderFailureClass =
-	| "auth"
-	| "quota_exhausted"
-	| "budget_exceeded"
-	| "misconfigured"
-	| "rate_limited"
-	| "overloaded"
-	| "transient"
-	| "unknown";
+export const ProviderFailureClass = Schema.Literals(["auth", "quota_exhausted", "budget_exceeded", "misconfigured", "rate_limited", "overloaded", "transient", "unknown"])
+export type ProviderFailureClass = typeof ProviderFailureClass.Type
 
-export type AgentKernelChunk =
-	| { type: "agent_message_chunk"; text: string }
-	| {
-			type: "result";
-			sessionId?: string;
-			text?: string;
-			structuredOutput?: unknown;
-			isError?: boolean;
-			errors?: string[];
-			failure?: { class: ProviderFailureClass; evidence: string };
-	  }
-	| { type: "settled" };
+export const AgentKernelChunk = Schema.Union([Schema.Struct({ type: Schema.mutableKey(Schema.Literal("agent_message_chunk")), text: Schema.mutableKey(Schema.String) }), Schema.Struct({ type: Schema.mutableKey(Schema.Literal("result")), sessionId: Schema.mutableKey(Schema.optional(Schema.String)), text: Schema.mutableKey(Schema.optional(Schema.String)), structuredOutput: Schema.mutableKey(Schema.optional(Schema.Unknown)), isError: Schema.mutableKey(Schema.optional(Schema.Boolean)), errors: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))), failure: Schema.mutableKey(Schema.optional(Schema.Struct({ class: Schema.mutableKey(ProviderFailureClass), evidence: Schema.mutableKey(Schema.String) }))) }), Schema.Struct({ type: Schema.mutableKey(Schema.Literal("settled")) })])
+export type AgentKernelChunk = typeof AgentKernelChunk.Type
 
 /** An `extract:` node of the fork: one BAML function of the workflow's pack. */
-export interface ExtractModelNode {
-	kind: "extract";
-	function: string;
-	tier: "fast" | "standard" | "strong";
-	/** Extra calls after a parse failure or a schema miss. */
-	retries: number;
-}
+export const ExtractModelNode = Schema.Struct({
+  kind: Schema.mutableKey(Schema.Literal("extract")),
+  function: Schema.mutableKey(Schema.String),
+  tier: Schema.mutableKey(Schema.Literals(["fast", "standard", "strong"])),
+  /** Extra calls after a parse failure or a schema miss. */
+  retries: Schema.mutableKey(Schema.Number)
+})
+export type ExtractModelNode = typeof ExtractModelNode.Type
 
 /** A `decide:` node of the fork: one choice question on a classifier. */
-export interface DecideModelNode {
-	kind: "decide";
-	question: string;
-	/** Always holds `other`. */
-	enum: string[];
-	/** A Pi model ref, `typesafe/jev-1.13.0` unless the YAML names another. */
-	classifier: string;
-	threshold?: { minProbability: number; minMargin: number };
-}
+export const DecideModelNode = Schema.Struct({
+  kind: Schema.mutableKey(Schema.Literal("decide")),
+  question: Schema.mutableKey(Schema.String),
+  /** Always holds `other`. */
+  enum: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  /** A Pi model ref, `typesafe/jev-1.13.0` unless the YAML names another. */
+  classifier: Schema.mutableKey(Schema.String),
+  threshold: Schema.mutableKey(Schema.optional(Schema.Struct({ minProbability: Schema.mutableKey(Schema.Number), minMargin: Schema.mutableKey(Schema.Number) })))
+})
+export type DecideModelNode = typeof DecideModelNode.Type
 
 /** `nodeConfig.model_node`, set on the fork's extract and decide nodes. */
-export type ModelNodeConfig = ExtractModelNode | DecideModelNode;
+export const ModelNodeConfig = Schema.Union([ExtractModelNode, DecideModelNode])
+export type ModelNodeConfig = typeof ModelNodeConfig.Type
 
 export interface AgentKernelSendQueryOptions {
 	model?: string;
 	abortSignal?: AbortSignal;
-	outputFormat?: { type: "json_schema"; schema: Record<string, unknown> };
+	outputFormat?: { type: "json_schema"; schema: Record<string, unknown> } | undefined;
 	/** `PACK_DIR` names the pack root of the workflow, or is empty outside a pack. */
 	env?: Record<string, string>;
 	assistantConfig?: Record<string, unknown>;
@@ -65,28 +53,29 @@ export interface AgentKernelSendQueryOptions {
 	nodeConfig?: { model_node?: unknown; [key: string]: unknown };
 }
 
-export interface AgentKernelCapabilities {
-	backgroundWork: "reported" | "none" | "unobserved";
-	sessionResume: boolean;
-	sessionFork?: boolean;
-	mcp: boolean;
-	hooks: boolean;
-	skills: boolean;
-	plugins: boolean;
-	agents: boolean;
-	toolRestrictions: boolean;
-	structuredOutput: "enforced" | "best-effort" | false;
-	requiresAllPropertiesRequired: boolean;
-	envInjection: boolean;
-	costControl: boolean;
-	costReporting: boolean;
-	effortControl: boolean;
-	fallbackModel: boolean;
-	sandbox: boolean;
-	settingSources: boolean;
-	nativeTools: boolean;
-	containerExec: boolean;
-}
+export const AgentKernelCapabilities = Schema.Struct({
+  backgroundWork: Schema.mutableKey(Schema.Literals(["reported", "none", "unobserved"])),
+  sessionResume: Schema.mutableKey(Schema.Boolean),
+  sessionFork: Schema.mutableKey(Schema.optional(Schema.Boolean)),
+  mcp: Schema.mutableKey(Schema.Boolean),
+  hooks: Schema.mutableKey(Schema.Boolean),
+  skills: Schema.mutableKey(Schema.Boolean),
+  plugins: Schema.mutableKey(Schema.Boolean),
+  agents: Schema.mutableKey(Schema.Boolean),
+  toolRestrictions: Schema.mutableKey(Schema.Boolean),
+  structuredOutput: Schema.mutableKey(Schema.Literals(["enforced", "best-effort", false])),
+  requiresAllPropertiesRequired: Schema.mutableKey(Schema.Boolean),
+  envInjection: Schema.mutableKey(Schema.Boolean),
+  costControl: Schema.mutableKey(Schema.Boolean),
+  costReporting: Schema.mutableKey(Schema.Boolean),
+  effortControl: Schema.mutableKey(Schema.Boolean),
+  fallbackModel: Schema.mutableKey(Schema.Boolean),
+  sandbox: Schema.mutableKey(Schema.Boolean),
+  settingSources: Schema.mutableKey(Schema.Boolean),
+  nativeTools: Schema.mutableKey(Schema.Boolean),
+  containerExec: Schema.mutableKey(Schema.Boolean)
+})
+export type AgentKernelCapabilities = typeof AgentKernelCapabilities.Type
 
 export interface AgentKernelProvider {
 	checkCredential(request: unknown): Promise<{ state: "not_checked"; source: "native" }>;
@@ -130,12 +119,13 @@ export const AGENT_KERNEL_CAPABILITIES: AgentKernelCapabilities = {
 };
 
 /** The output of a decide node, the fixed `output_format` of the fork's grammar. */
-export interface DecideResult {
-	choice: string;
-	reason: string;
-	probability: number;
-	abstained: boolean;
-}
+export const DecideResult = Schema.Struct({
+  choice: Schema.mutableKey(Schema.String),
+  reason: Schema.mutableKey(Schema.String),
+  probability: Schema.mutableKey(Schema.Number),
+  abstained: Schema.mutableKey(Schema.Boolean)
+})
+export type DecideResult = typeof DecideResult.Type
 
 /** Implemented in `./index.ts`, which checks its signature against this one. */
 export declare function createAgentKernelProvider(opts: { root: string }): AgentKernelProvider;

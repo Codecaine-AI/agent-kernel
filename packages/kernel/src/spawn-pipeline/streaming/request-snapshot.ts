@@ -64,6 +64,8 @@ import {
 import type { TraceWriterSink } from "../../subagents/types";
 import type { KernelAgentSessionEventLike } from "../types";
 
+// Port note: flush and settle chain fire-and-forget writes on a Promise tail that logs its own failures. The Promise is the API; nothing here fails on its own.
+
 /**
  * The slice of a live Pi AgentSession the recorder reads. The tool-roster
  * methods are optional: the real AgentSession has both, test fakes and older

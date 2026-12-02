@@ -21,8 +21,8 @@ import {
 	type TraceEventIds,
 } from "@codecaine-ai/agent-kernel-protocol";
 
-import type { ModelNodeContext } from "../context";
-import { resolveNodeScope } from "../scope";
+import { contextDb, type ModelNodeContext } from "../context";
+import { nodeScope } from "../scope";
 import {
 	KernelNodeError,
 	type JsonValue,
@@ -30,6 +30,11 @@ import {
 	type StepAttributeValue,
 	type StepSpan,
 } from "../types";
+import { Effect, Schema } from "effect";
+
+import { ForeignFailure, fromPromise, runPromise } from "../../lib/run";
+
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
 
 /** step_end.output_summary cap (UTF-8 bytes of the JSON). */
 export const STEP_SUMMARY_MAX_BYTES = 4096;
@@ -39,16 +44,18 @@ export const STEP_MAX_EVENTS = 20;
 type Attributes = Record<string, StepAttributeValue>;
 
 /** Where a span hangs: its container and, when known, its parent run. */
-export interface SpanScope {
-	containerId: string;
-	parentRunId?: string;
-}
+export const SpanScope = Schema.Struct({
+  containerId: Schema.mutableKey(Schema.String),
+  parentRunId: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type SpanScope = typeof SpanScope.Type
 
 /** A step check's verdict, written to step_end.check_result / check_value. */
-export interface StepCheckFields {
-	check_result: "pass" | "fail" | "abstain";
-	check_value?: string | number | boolean | null;
-}
+export const StepCheckFields = Schema.Struct({
+  check_result: Schema.mutableKey(Schema.Literals(["pass", "fail", "abstain"])),
+  check_value: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.Union([Schema.String, Schema.Number, Schema.Boolean]))))
+})
+export type StepCheckFields = typeof StepCheckFields.Type
 
 export type StepSettled<T> = { ok: true; value: T } | { ok: false; error: unknown };
 
@@ -65,20 +72,26 @@ export interface RecordStepInput<T> {
 }
 
 export function createStep(ctx: ModelNodeContext): KernelStepFn {
-	return async (name, opts, fn) => {
-		assertSpanName("step", name);
-		const scope = await resolveSpanScope(ctx, opts);
-		const spanId = spanIdFor(ctx, opts.requestId);
-		const settled = await recordStep(ctx, fn, {
-			name,
-			scope,
-			spanId,
-			...(opts.attributes !== undefined && { attributes: opts.attributes }),
-			...(opts.summarize !== undefined && { summarize: opts.summarize }),
-		});
-		if (!settled.ok) throw settled.error;
-		return settled.value;
-	};
+	return (name, opts, fn) =>
+		runPromise(
+			Effect.gen(function* () {
+				yield* spanName("step", name);
+				const scope = yield* spanScope(ctx, opts);
+				const spanId = spanIdFor(ctx, opts.requestId);
+				const settled = yield* fromPromise("recordStep", () =>
+					recordStep(ctx, fn, {
+						name,
+						scope,
+						spanId,
+						...(opts.attributes !== undefined && { attributes: opts.attributes }),
+						...(opts.summarize !== undefined && { summarize: opts.summarize }),
+					}),
+				);
+				// The step rejects with the callback's own error, after step_end.
+				if (!settled.ok) return yield* new ForeignFailure({ source: "step callback", cause: settled.error });
+				return settled.value;
+			}),
+		);
 }
 
 /** Span id: deterministic from requestId (re-emission dedupes, §4.6), else random. */
@@ -91,29 +104,30 @@ export function spanEventId(spanId: string, type: string): string {
 	return kernelNodeEventId(`span:${spanId}`, 0, type);
 }
 
-/** Container and parent run for a step or gate; rejects before any write (§4.6). */
-export async function resolveSpanScope(
+/** Container and parent run for a step or gate; fails before any write (§4.6). */
+export const spanScope = Effect.fnUntraced(function* (
 	ctx: ModelNodeContext,
-	opts: { containerId?: string; parentRunId?: string },
-): Promise<SpanScope> {
-	const scope = await resolveNodeScope(
+	opts: { containerId?: string; parentRunId?: string | undefined },
+): Effect.fn.Return<SpanScope, KernelNodeError | ForeignFailure> {
+	const db = yield* contextDb(ctx);
+	const scope = yield* nodeScope(
 		{
 			...(opts.containerId !== undefined && { containerId: opts.containerId }),
 			...(opts.parentRunId !== undefined && { parentRunId: opts.parentRunId }),
 		},
-		{ db: ctx.db() },
+		{ db },
 	);
 	return {
 		containerId: scope.containerId,
 		...(scope.parentRunId !== undefined && { parentRunId: scope.parentRunId }),
 	};
-}
+});
 
-export function assertSpanName(kind: "step" | "gate" | "check", name: unknown): void {
-	if (typeof name !== "string" || name.length === 0) {
-		throw new KernelNodeError("invalid-request", `${kind} name must be a non-empty string`);
-	}
-}
+/** Fails with KernelNodeError("invalid-request") unless `name` is a non-empty string. */
+export const spanName = (kind: "step" | "gate" | "check", name: unknown): Effect.Effect<void, KernelNodeError> =>
+	typeof name !== "string" || name.length === 0
+		? Effect.fail(new KernelNodeError("invalid-request", `${kind} name must be a non-empty string`))
+		: Effect.void;
 
 /** Envelope ids for step and gate events: the parent run, never a Pi session. */
 export function spanTraceIds(scope: SpanScope): TraceEventIds {

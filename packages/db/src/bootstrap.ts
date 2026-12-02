@@ -8,6 +8,8 @@ import { sql } from "drizzle-orm";
 import type { KernelDatabase } from "./client";
 import { upgradeKernelObservabilitySchema } from "./upgrade";
 
+// Port note: these actions stay async. Each awaits one drizzle query and has no failure of its own.
+
 export async function ensureKernelObservabilitySchema(
   db: KernelDatabase,
 ): Promise<void> {

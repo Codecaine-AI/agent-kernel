@@ -4,12 +4,12 @@ import type { TraceWriterSink } from "../../subagents/types";
 export interface BuildRunContextOptions {
 	containerId: string;
 	trigger: RunTrigger;
-	traceWriter?: TraceWriterSink;
-	parentRunId?: string;
-	sessionDir?: string;
-	piSessionsDir?: string;
-	phase?: string;
-	userId?: string;
+	traceWriter?: TraceWriterSink | undefined;
+	parentRunId?: string | undefined;
+	sessionDir?: string | undefined;
+	piSessionsDir?: string | undefined;
+	phase?: string | undefined;
+	userId?: string | undefined;
 	traceTags?: RunContext["traceTags"];
 }
 

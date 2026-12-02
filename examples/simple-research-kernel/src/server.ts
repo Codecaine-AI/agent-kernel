@@ -37,6 +37,8 @@ import {
 	WORKING_MEMORY_DIR
 } from "./simple-research-kernel-store";
 
+// Port note: the Elysia handlers here stay the HTTP edge. Each awaits a Promise facade and maps its result to a status; the Effects run behind the facades.
+
 const port = Number(
 	Bun.env.SIMPLE_RESEARCH_KERNEL_PORT ?? Bun.env.PORT ?? 8788
 );

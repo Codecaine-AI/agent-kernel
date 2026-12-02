@@ -27,6 +27,8 @@ import {
 	type PromptEditToolResult,
 } from "./tools";
 
+// Port note: these callbacks keep the Promise contract of Pi or Archon (tool execute, model runtime, fetch, provider). They await foreign calls and have no failure of their own.
+
 /** Registry-backed live-hash lookup for the session's stale-base guard. */
 export function registryPromptHashLookup(
 	registry: Pick<AgentRegistry, "tryGet">,

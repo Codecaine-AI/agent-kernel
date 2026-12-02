@@ -1,9 +1,11 @@
 import type { VariableDeclaration } from "../../spawn-pipeline/types";
+import { Schema } from "effect"
 
-export interface ValidationResult {
-	missingDeclarations: string[];
-	unusedDeclarations: string[];
-}
+export const ValidationResult = Schema.Struct({
+  missingDeclarations: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  unusedDeclarations: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type ValidationResult = typeof ValidationResult.Type
 
 const VAR_REF = /\{\{(\w+)\}\}/g;
 
@@ -12,7 +14,7 @@ export function validateVariables(
 	declarations: Record<string, VariableDeclaration>,
 ): ValidationResult {
 	const refs = new Set<string>();
-	for (const m of body.matchAll(VAR_REF)) refs.add(m[1]);
+	for (const m of body.matchAll(VAR_REF)) refs.add(m[1]!);
 
 	const declared = new Set(Object.keys(declarations));
 

@@ -43,7 +43,7 @@ import {
 import { createPromptStore } from "@codecaine-ai/prompt-kit-server";
 
 import {
-	buildAgentPromptState,
+	agentPromptState,
 	discoverStateFixtures,
 	RegistryError,
 	syncAgentPromptFromDisk,
@@ -77,24 +77,37 @@ import {
 	resolveWindowPolicy,
 	type RenderContext,
 } from "./state";
+import { Data, Effect, Schema } from "effect";
+
+import { attempt, fromPromise, runPromise, runSync } from "./lib/run";
+
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
+/** A stored prompt revision row whose document is not a valid PromptDocument. */
+export class PromptRevisionError extends Data.TaggedError("PromptRevisionError")<{
+	readonly hash: string;
+	readonly message: string;
+}> {}
 
 /** One row of `GET .../catalog/agents`. */
-export interface KernelCatalogAgentSummary {
-	name: string;
-	description: string;
-	/** The manifest model string, pre-alias (aliases resolve at spawn). */
-	model: string;
-	promptHash: string;
-	valid: boolean;
-}
+export const KernelCatalogAgentSummary = Schema.Struct({
+  name: Schema.mutableKey(Schema.String),
+  description: Schema.mutableKey(Schema.String),
+  /** The manifest model string, pre-alias (aliases resolve at spawn). */
+  model: Schema.mutableKey(Schema.String),
+  promptHash: Schema.mutableKey(Schema.String),
+  valid: Schema.mutableKey(Schema.Boolean)
+})
+export type KernelCatalogAgentSummary = typeof KernelCatalogAgentSummary.Type
 
 /** One declared context input with its preview-resolution outcome. */
-export interface KernelCatalogContextInput {
-	loaderKind: string;
-	inputRef: string;
-	status: "ok" | "empty" | "error";
-	bytes: number;
-}
+export const KernelCatalogContextInput = Schema.Struct({
+  loaderKind: Schema.mutableKey(Schema.String),
+  inputRef: Schema.mutableKey(Schema.String),
+  status: Schema.mutableKey(Schema.Literals(["ok", "empty", "error"])),
+  bytes: Schema.mutableKey(Schema.Number)
+})
+export type KernelCatalogContextInput = typeof KernelCatalogContextInput.Type
 
 /**
  * Preview of an agent's assembled context, built from the context.ts sidecar
@@ -103,17 +116,19 @@ export interface KernelCatalogContextInput {
  * true per-loader statuses. `renderedContext` is null when the preview cannot
  * be built (no loader catalog wired, or the resolver throws).
  */
-export interface KernelCatalogContextPreview {
-	modulePath: string | null;
-	inputs: KernelCatalogContextInput[];
-	renderedContext: string | null;
-}
+export const KernelCatalogContextPreview = Schema.Struct({
+  modulePath: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  inputs: Schema.mutableKey(Schema.mutable(Schema.Array(KernelCatalogContextInput))),
+  renderedContext: Schema.mutableKey(Schema.NullOr(Schema.String))
+})
+export type KernelCatalogContextPreview = typeof KernelCatalogContextPreview.Type
 
 /** One named state fixture (`state/fixtures/<id>.json` in the bundle). */
-export interface KernelCatalogFixtureSummary {
-	id: string;
-	label: string;
-}
+export const KernelCatalogFixtureSummary = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  label: Schema.mutableKey(Schema.String)
+})
+export type KernelCatalogFixtureSummary = typeof KernelCatalogFixtureSummary.Type
 
 /**
  * Rendered state document for one agent + fixture — the lab's State view.
@@ -121,21 +136,23 @@ export interface KernelCatalogFixtureSummary {
  * then `render` against an empty transcript) when the bundle ships one;
  * otherwise a pseudo-XML fallback pretty-printing the fixture's state value.
  */
-export interface KernelCatalogStatePreview {
-	fixtureId: string;
-	/** "state-module" when render() produced it; "fallback" is the pretty-print. */
-	source: "state-module" | "fallback";
-	renderedState: string;
-}
+export const KernelCatalogStatePreview = Schema.Struct({
+  fixtureId: Schema.mutableKey(Schema.String),
+  /** "state-module" when render() produced it; "fallback" is the pretty-print. */
+  source: Schema.mutableKey(Schema.Literals(["state-module", "fallback"])),
+  renderedState: Schema.mutableKey(Schema.String)
+})
+export type KernelCatalogStatePreview = typeof KernelCatalogStatePreview.Type
 
 /** One tool of an agent's runtime tool surface, as shown in the lab. */
-export interface KernelCatalogToolPreview {
-	name: string;
-	label: string;
-	description: string;
-	/** JSON-schema parameters object, as registered with the provider. */
-	parameters: Record<string, unknown>;
-}
+export const KernelCatalogToolPreview = Schema.Struct({
+  name: Schema.mutableKey(Schema.String),
+  label: Schema.mutableKey(Schema.String),
+  description: Schema.mutableKey(Schema.String),
+  /** JSON-schema parameters object, as registered with the provider. */
+  parameters: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))
+})
+export type KernelCatalogToolPreview = typeof KernelCatalogToolPreview.Type
 
 /** Response body of `GET .../catalog/agents/:name`. */
 export interface KernelCatalogAgentDetail {
@@ -160,17 +177,19 @@ export interface KernelCatalogAgentDetail {
 }
 
 /** Partial manifest patch accepted by `PUT .../catalog/agents/:name/manifest`. */
-export interface KernelCatalogManifestPatch {
-	description?: string;
-	model?: string;
-}
+export const KernelCatalogManifestPatch = Schema.Struct({
+  description: Schema.mutableKey(Schema.optional(Schema.String)),
+  model: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type KernelCatalogManifestPatch = typeof KernelCatalogManifestPatch.Type
 
 /** One row of `GET .../catalog/agents/:name/revisions`. */
-export interface KernelCatalogRevisionSummary {
-	hash: string;
-	source: string;
-	createdAt: string;
-}
+export const KernelCatalogRevisionSummary = Schema.Struct({
+  hash: Schema.mutableKey(Schema.String),
+  source: Schema.mutableKey(Schema.String),
+  createdAt: Schema.mutableKey(Schema.String)
+})
+export type KernelCatalogRevisionSummary = typeof KernelCatalogRevisionSummary.Type
 
 /** Response body of `GET .../revisions/:hash/document`. */
 export interface KernelCatalogRevisionDocument {
@@ -179,14 +198,11 @@ export interface KernelCatalogRevisionDocument {
 	document: PromptDocument;
 }
 
-export type KernelCatalogPromptSaveResult =
-	| { ok: true; hash: string }
-	| { ok: false; currentHash: string }
-	| { ok: false; errors: string[]; committed?: boolean; hash?: string };
+export const KernelCatalogPromptSaveResult = Schema.Union([Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(true)), hash: Schema.mutableKey(Schema.String) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), currentHash: Schema.mutableKey(Schema.String) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), errors: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))), committed: Schema.mutableKey(Schema.optional(Schema.Boolean)), hash: Schema.mutableKey(Schema.optional(Schema.String)) })])
+export type KernelCatalogPromptSaveResult = typeof KernelCatalogPromptSaveResult.Type
 
-export type KernelCatalogManifestSaveResult =
-	| { ok: true; manifest: Record<string, unknown> }
-	| { ok: false; errors: string[] };
+export const KernelCatalogManifestSaveResult = Schema.Union([Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(true)), manifest: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), errors: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) })])
+export type KernelCatalogManifestSaveResult = typeof KernelCatalogManifestSaveResult.Type
 
 export interface KernelCatalogService extends KernelCatalogAnnotationOps {
 	/** Dev-mode write gate: the PUT route answers 403 when false. */
@@ -572,30 +588,29 @@ export function createKernelCatalogService(
 					document,
 					expectedHash: saveBase,
 					source: source ?? PROMPT_REVISION_SOURCE.LAB_SAVE,
-					validate: ({ document: candidate }) => {
-						try {
-							// Reload manifest variables while the prompt lock is held.
-							// This preserves Kernel's raw {{var}} and declaration validation.
-							const live = registry.get(name);
-							const rawManifest = JSON.parse(readFileSync(live.manifestFile, "utf8"));
-							const manifestShape = validateAgentManifestShape(rawManifest);
-							if (!manifestShape.valid) {
-								return { ok: false, errors: manifestShape.errors };
-							}
-							const freshManifest = normalizeAgentManifest(rawManifest as AgentManifest);
-							const state = buildAgentPromptState(
-								freshManifest,
-								candidate,
-								live.manifestFile,
-							);
-							return { ok: true, rendered: state.body };
-						} catch (err) {
-							if (err instanceof RegistryError) {
-								return { ok: false, errors: err.violations };
-							}
-							throw err;
-						}
-					},
+					// The prompt store's sync validate hook: a RegistryError is an answer, any other failure throws.
+					validate: ({ document: candidate }) =>
+						runSync(
+							Effect.gen(function* () {
+								// Reload manifest variables while the prompt lock is held.
+								// This preserves Kernel's raw {{var}} and declaration validation.
+								const live = yield* attempt("registry.get", () => registry.get(name));
+								const rawManifest: unknown = yield* attempt("read agent.json", () =>
+									JSON.parse(readFileSync(live.manifestFile, "utf8")),
+								);
+								const manifestShape = validateAgentManifestShape(rawManifest);
+								if (!manifestShape.valid) {
+									return { ok: false as const, errors: manifestShape.errors };
+								}
+								const freshManifest = normalizeAgentManifest(rawManifest as AgentManifest);
+								const state = yield* agentPromptState(freshManifest, candidate, live.manifestFile);
+								return { ok: true as const, rendered: state.body };
+							}).pipe(
+								Effect.catchTag("RegistryError", (err) =>
+									Effect.succeed({ ok: false as const, errors: err.violations }),
+								),
+							),
+						),
 				},
 			);
 			if (!saved.ok) {
@@ -700,15 +715,20 @@ export function createKernelCatalogService(
 			// reverting on reload failure.
 			const previous = readFileSync(def.manifestFile, "utf8");
 			writeFileSync(def.manifestFile, `${JSON.stringify(merged, null, "\t")}\n`, "utf8");
-			try {
-				registry.reloadAgentManifest(name);
-			} catch (err) {
-				writeFileSync(def.manifestFile, previous, "utf8");
-				if (err instanceof RegistryError) return { ok: false, errors: err.violations };
-				throw err;
-			}
-
-			return { ok: true, manifest: merged };
+			return runPromise(
+				attempt("reloadAgentManifest", () => registry.reloadAgentManifest(name)).pipe(
+					Effect.tapError(() => Effect.sync(() => writeFileSync(def.manifestFile, previous, "utf8"))),
+					Effect.as<KernelCatalogManifestSaveResult>({ ok: true, manifest: merged }),
+					Effect.catchIf(
+						(failure) => failure.cause instanceof RegistryError,
+						(failure) =>
+							Effect.succeed<KernelCatalogManifestSaveResult>({
+								ok: false,
+								errors: (failure.cause as RegistryError).violations,
+							}),
+					),
+				),
+			);
 		},
 
 		async listRevisions(name) {
@@ -728,26 +748,30 @@ export function createKernelCatalogService(
 				.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 		},
 
-		async getRevisionDocument(name, hash) {
-			const registry = await opts.registry();
-			if (!registry.tryGet(name)) return null;
-			await syncAgentPromptFromDisk(tryDb(), registry, name);
-			const row = await getPromptRevision(opts.db(), hash);
-			if (!row || row.agentName !== name) return null;
+		getRevisionDocument: (name, hash) =>
+			runPromise(
+				Effect.gen(function* () {
+					const registry = yield* fromPromise("registry", () => opts.registry());
+					if (!registry.tryGet(name)) return null;
+					yield* fromPromise("syncAgentPromptFromDisk", () => syncAgentPromptFromDisk(tryDb(), registry, name));
+					const row = yield* fromPromise("getPromptRevision", () => getPromptRevision(opts.db(), hash));
+					if (!row || row.agentName !== name) return null;
 
-			const document: unknown = JSON.parse(row.document);
-			const shape = validatePromptDocumentShape(document);
-			if (!shape.valid) {
-				throw new Error(
-					`Stored prompt revision ${hash} is not a valid PromptDocument: ${shape.errors.join("; ")}`,
-				);
-			}
-			return {
-				hash: row.hash,
-				createdAt: row.createdAt,
-				document: document as PromptDocument,
-			};
-		},
+					const document: unknown = yield* attempt("parse the revision", () => JSON.parse(row.document));
+					const shape = validatePromptDocumentShape(document);
+					if (!shape.valid) {
+						return yield* new PromptRevisionError({
+							hash,
+							message: `Stored prompt revision ${hash} is not a valid PromptDocument: ${shape.errors.join("; ")}`,
+						});
+					}
+					return {
+						hash: row.hash,
+						createdAt: row.createdAt,
+						document: document as PromptDocument,
+					};
+				}),
+			),
 
 		async getRevisionStats(name, hash) {
 			const registry = await opts.registry();

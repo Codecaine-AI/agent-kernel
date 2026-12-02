@@ -23,6 +23,10 @@ import type { ResolvedAgent } from "../system-prompt-resolver";
 import { resolveModel as fuzzyResolveModel } from "./model-resolver";
 import { attachPiLifecycleLogger } from "./pi-lifecycle-logger";
 import { applyToolScoping } from "./tool-scoping";
+import { Effect, Schema } from "effect";
+
+import { ForeignFailure, fromPromise, runPromise } from "../../lib/run";
+import { SpawnAgentError } from "../errors";
 
 export interface PiSessionFactoryLoggerLike {
 	info(message: string, data?: Record<string, unknown>): void;
@@ -34,18 +38,19 @@ export interface PiSessionFactoryLoggerLike {
  * The spawn pipeline merges containerId + runId into `data` so Phase 2
  * backfill can resolve kernel identity from the transcript alone.
  */
-export interface SessionBindingInput {
-	customType: string;
-	data?: Record<string, unknown>;
-}
+export const SessionBindingInput = Schema.Struct({
+  customType: Schema.mutableKey(Schema.String),
+  data: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))))
+})
+export type SessionBindingInput = typeof SessionBindingInput.Type
 
 export interface CreatePiSessionInput {
 	resolved: ResolvedAgent;
-	ctx?: ExtensionContext | null;
+	ctx?: ExtensionContext | null | undefined;
 	cwd: string;
-	domain?: DomainRule[];
-	thinkingLevel?: string;
-	sessionManager?: SessionManager;
+	domain?: DomainRule[] | undefined;
+	thinkingLevel?: string | undefined;
+	sessionManager?: SessionManager | undefined;
 	toolFactories?: ExtensionFactory[];
 	/**
 	 * The agent's state extension (seed/update/render + three-section request
@@ -54,11 +59,11 @@ export interface CreatePiSessionInput {
 	 * the session behaves exactly as before.
 	 */
 	stateExtension?: StateExtensionHandle<any> | null;
-	sessionBinding?: SessionBindingInput;
-	piLifecycleCustomType?: string;
-	piAgentDir?: string;
+	sessionBinding?: SessionBindingInput | undefined;
+	piLifecycleCustomType?: string | undefined;
+	piAgentDir?: string | undefined;
 	/** Trace tags that every provider request of the session sends as `X-Trace-*` headers. */
-	traceTags?: TraceTags;
+	traceTags?: TraceTags | undefined;
 	logger?: PiSessionFactoryLoggerLike;
 }
 
@@ -81,7 +86,7 @@ export function buildDomainGuardFactory(
 
 			const result = checkDomainAccess(domain, filePath, operation, cwd);
 			if (!result.allowed) {
-				return { block: true, reason: result.reason };
+				return { block: true, ...(result.reason !== undefined && { reason: result.reason }) };
 			}
 		});
 	};
@@ -100,9 +105,20 @@ const noopLogger: PiSessionFactoryLoggerLike = {
 	warn() {},
 };
 
-export async function createPiSession(
-	input: CreatePiSessionInput,
-): Promise<CreatePiSessionResult> {
+/** The Pi session of a spawn; fails with SpawnAgentError when input.piAgentDir is missing. */
+export const piSession = (input: CreatePiSessionInput): Effect.Effect<CreatePiSessionResult, SpawnAgentError | ForeignFailure> => {
+	const piAgentDir = input.piAgentDir;
+	return piAgentDir
+		? fromPromise("createPiSession", () => openPiSession(input, piAgentDir))
+		: Effect.fail(new SpawnAgentError({ message: "createPiSession requires input.piAgentDir" }));
+};
+
+/** The Promise API of piSession. */
+export function createPiSession(input: CreatePiSessionInput): Promise<CreatePiSessionResult> {
+	return runPromise(piSession(input));
+}
+
+async function openPiSession(input: CreatePiSessionInput, piAgentDir: string): Promise<CreatePiSessionResult> {
 	const { resolved, ctx, cwd, domain, thinkingLevel } = input;
 	const log = input.logger ?? noopLogger;
 	const agentName = resolved.config.name;
@@ -127,10 +143,6 @@ export async function createPiSession(
 				]
 			: []),
 	];
-	if (!input.piAgentDir) {
-		throw new Error("createPiSession requires input.piAgentDir");
-	}
-	const piAgentDir = input.piAgentDir;
 
 	mkdirSync(piAgentDir, { recursive: true });
 	const settingsManager = SettingsManager.inMemory({

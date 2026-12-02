@@ -1,13 +1,16 @@
 import { resolve } from "node:path";
 
 import type { DomainRule } from "../types";
+import { Schema } from "effect"
 
-export type OperationType = "read" | "upsert" | "delete";
+export const OperationType = Schema.Literals(["read", "upsert", "delete"])
+export type OperationType = typeof OperationType.Type
 
-export interface DomainCheckResult {
-	allowed: boolean;
-	reason?: string;
-}
+export const DomainCheckResult = Schema.Struct({
+  allowed: Schema.mutableKey(Schema.Boolean),
+  reason: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type DomainCheckResult = typeof DomainCheckResult.Type
 
 const TOOL_OPERATION_MAP: Record<string, OperationType> = {
 	read: "read",

@@ -30,17 +30,17 @@ export interface TraceEvent {
   traceLevel: TraceLevel;
   eventData: EventData;
 
-  agentId?: string;
+  agentId?: string | undefined;
   /** Explicit run linkage — stamped at emit time when the run is known. */
-  runId?: string;
-  spanId?: string;
-  parentEventId?: string;
+  runId?: string | undefined;
+  spanId?: string | undefined;
+  parentEventId?: string | undefined;
   /** Optional actor correlation. */
-  userId?: string;
+  userId?: string | undefined;
   timestamp: string; // ISO 8601
 
   // Transport-only: Pi session UUID string from JSONL line 1.
   // Resolved to pi_session_id FK (pi_agent_sessions.id) at queue flush time;
   // never persisted directly on trace_events.
-  piSessionUuid?: string;
+  piSessionUuid?: string | undefined;
 }

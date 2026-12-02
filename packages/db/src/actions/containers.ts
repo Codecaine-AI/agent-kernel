@@ -8,6 +8,9 @@ import type { KernelDatabase } from "../client";
 import { containerSelection } from "../read-compat";
 import { containers, type ContainerStatus } from "../schema/containers";
 import type { Container } from "../types";
+import { invariant } from "../lib/invariant";
+
+// Port note: these actions stay async. Each awaits one drizzle query and has no failure of its own.
 
 export interface UpsertContainerInput {
   /**
@@ -20,13 +23,13 @@ export interface UpsertContainerInput {
   kernelId: string;
   kind: string;
   appKey: string[];
-  label?: string;
+  label?: string | undefined;
   status?: ContainerStatus;
-  parentContainerId?: string | null;
-  phase?: string | null;
-  phaseVocabulary?: string[] | null;
-  workingDir?: string | null;
-  metadata?: Record<string, unknown> | null;
+  parentContainerId?: string | null | undefined;
+  phase?: string | null | undefined;
+  phaseVocabulary?: string[] | null | undefined;
+  workingDir?: string | null | undefined;
+  metadata?: Record<string, unknown> | null | undefined;
   createdAt?: string;
   startedAt?: string | null;
   endedAt?: string | null;
@@ -34,7 +37,7 @@ export interface UpsertContainerInput {
    * Written to the 6 tag columns, never to metadata. A tag the object omits
    * is written as NULL. Without traceTags, the stored tags stay.
    */
-  traceTags?: TraceTags;
+  traceTags?: TraceTags | undefined;
 }
 
 function traceTagColumns(tags: TraceTags): Record<TraceTagName, string | null> {
@@ -95,6 +98,7 @@ export async function upsertContainer(
       set: Object.keys(set).length > 0 ? set : { kind: input.kind },
     })
     .returning();
+  invariant(row, "an insert with returning() gives back the container row");
   return row;
 }
 
@@ -120,6 +124,7 @@ export async function updateContainerStatus(
     })
     .where(eq(containers.id, containerId))
     .returning();
+  invariant(row, "an insert with returning() gives back the container row");
   return row;
 }
 

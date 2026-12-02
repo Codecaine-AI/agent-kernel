@@ -33,6 +33,8 @@ import {
   type KernelTx,
 } from "./tx-local";
 import type { UsageDelta } from "./usage";
+import { Data, Effect, Schema } from "effect";
+import { runPromise, runSync } from "../lib/run";
 
 /**
  * A "running" run stays owned by its original attempt until its recorded
@@ -49,7 +51,7 @@ export interface NodeStartInput {
   sessionId: string;
   /** Allocated by the lifecycle before the claim, so call_start's id is known. */
   runId: string;
-  requestId?: string;
+  requestId?: string | undefined;
   containerId: string;
   agentName: string;
   displayLabel?: string | null;
@@ -76,14 +78,8 @@ export interface NodeStartInput {
   requestFingerprint?: string;
 }
 
-export type NodeClaim =
-  /** A prior run of this request finished "done"; nothing was written. */
-  | { kind: "replay"; runId: string }
-  /** A fresh "running" run exists (another instance owns it); nothing was written. */
-  | { kind: "in-flight"; runId: string }
-  | { kind: "claimed"; runId: string; attempt: number; abandonedRunIds: string[] }
-  /** A run of this request recorded a different request fingerprint; nothing was written. */
-  | { kind: "mismatch"; runId: string };
+export const NodeClaim = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("replay")), runId: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("in-flight")), runId: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("claimed")), runId: Schema.mutableKey(Schema.String), attempt: Schema.mutableKey(Schema.Number), abandonedRunIds: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("mismatch")), runId: Schema.mutableKey(Schema.String) })])
+export type NodeClaim = typeof NodeClaim.Type
 
 export interface NodeCompletion {
   runId: string;
@@ -99,14 +95,20 @@ export interface NodeCompletion {
 }
 
 /** The run a completion targeted was no longer "running" (it was abandoned meanwhile). */
-export class NodeRunNotRunningError extends Error {
+export class NodeRunNotRunningError extends Data.TaggedError("NodeRunNotRunningError")<{
   readonly runId: string;
+  readonly message: string;
+}> {
   constructor(runId: string) {
-    super(`node run ${runId} is no longer running; completion rolled back`);
-    this.name = "NodeRunNotRunningError";
-    this.runId = runId;
+    super({ runId, message: `node run ${runId} is no longer running; completion rolled back` });
   }
 }
+
+/** A node write whose input breaks the write's contract (no call_end, a start event already stored). */
+export class NodeWriteError extends Data.TaggedError("NodeWriteError")<{
+  readonly runId: string;
+  readonly message: string;
+}> {}
 
 /**
  * Claim and start one node attempt in ONE synchronous `BEGIN IMMEDIATE`
@@ -130,11 +132,12 @@ export class NodeRunNotRunningError extends Error {
  * everything back and rejects (the caller maps it to row-write-failed). The
  * engine may be invoked only after a `claimed` result.
  */
-export async function claimAndStartNode(
+export function claimAndStartNode(
   db: KernelDatabase,
   input: NodeStartInput,
 ): Promise<NodeClaim> {
-  return runImmediateTransaction(db, (tx) => claimTx(tx, input));
+  // The transaction edge: a failed body leaves as a throw, which rolls back.
+  return runImmediateTransaction(db, (tx) => runSync(claimTx(tx, input)));
 }
 
 /**
@@ -144,16 +147,24 @@ export async function claimAndStartNode(
  * transaction throws NodeRunNotRunningError and rolls back, so a run is never
  * "done" unless its outcome events, blobs and usage committed with it.
  */
-export async function persistNodeCompletion(
+export function persistNodeCompletion(
   db: KernelDatabase,
   c: NodeCompletion,
 ): Promise<void> {
   const callEnd = [...c.events].reverse().find((e) => e.type === "call_end");
   if (!callEnd) {
-    throw new Error(`persistNodeCompletion: run ${c.runId} has no call_end event`);
+    return runPromise(
+      Effect.fail(
+        new NodeWriteError({
+          runId: c.runId,
+          message: `persistNodeCompletion: run ${c.runId} has no call_end event`,
+        }),
+      ),
+    );
   }
-  await runImmediateTransaction(db, (tx) =>
-    completeTx(tx, c, callEnd.eventId),
+  // The transaction edge: a failed body leaves as a throw, which rolls back.
+  return runImmediateTransaction(db, (tx) =>
+    runSync(completeTx(tx, c, callEnd.eventId)),
   );
 }
 
@@ -179,7 +190,10 @@ export async function abandonNodeRun(
 
 // ─── Transaction bodies (synchronous) ───────────────────────────────────────
 
-function claimTx(tx: KernelTx, input: NodeStartInput): NodeClaim {
+const claimTx = Effect.fnUntraced(function* (
+  tx: KernelTx,
+  input: NodeStartInput,
+): Effect.fn.Return<NodeClaim, NodeWriteError> {
   const runs =
     input.requestId === undefined ? [] : listRunsForSessionTx(tx, input.sessionId);
 
@@ -245,9 +259,10 @@ function claimTx(tx: KernelTx, input: NodeStartInput): NodeClaim {
     }),
   ]);
   if (inserted !== 1) {
-    throw new Error(
-      `claimAndStartNode: start event ${input.startEvent.eventId} already exists`,
-    );
+    return yield* new NodeWriteError({
+      runId: input.runId,
+      message: `claimAndStartNode: start event ${input.startEvent.eventId} already exists`,
+    });
   }
 
   return {
@@ -256,9 +271,13 @@ function claimTx(tx: KernelTx, input: NodeStartInput): NodeClaim {
     attempt,
     abandonedRunIds: running.map((run) => run.id),
   };
-}
+});
 
-function completeTx(tx: KernelTx, c: NodeCompletion, callEndId: string): void {
+const completeTx = Effect.fnUntraced(function* (
+  tx: KernelTx,
+  c: NodeCompletion,
+  callEndId: string,
+): Effect.fn.Return<void, NodeRunNotRunningError> {
   upsertTraceBlobsTx(tx, c.blobs);
   insertTraceEventsTx(tx, c.events);
   if (c.usage) {
@@ -275,13 +294,13 @@ function completeTx(tx: KernelTx, c: NodeCompletion, callEndId: string): void {
     outboundEventId: callEndId,
     onlyIfStatus: RUN_STATUS.RUNNING,
   });
-  if (changed === 0) throw new NodeRunNotRunningError(c.runId);
+  if (changed === 0) return yield* new NodeRunNotRunningError(c.runId);
   setSessionStatusTx(tx, {
     sessionId: c.sessionId,
     status: c.sessionStatus,
     endedAt: c.endedAt,
   });
-}
+});
 
 /**
  * Abandon one "running" run: synthesized aborted call_end (insert-or-ignore),

@@ -24,6 +24,8 @@ import { ensureKernelObservabilitySchema, openKernelDatabase } from "@codecaine-
 import { TRACE_TAGS, type TraceTags } from "@codecaine-ai/agent-kernel-protocol";
 import { sql } from "drizzle-orm";
 
+// Port note: a manual live check that no test runs; it stays a plain async script (see preset/gate.json).
+
 const PI_AGENT_DIR = "/Users/Ford/workspace/codebases/codecaine/core/agent-kernel/.pi-agent";
 const LLM_MODEL = "codex-lb/gpt-5.6-sol";
 const DECIDE_MODEL = "typesafe/jev-1.13.0";

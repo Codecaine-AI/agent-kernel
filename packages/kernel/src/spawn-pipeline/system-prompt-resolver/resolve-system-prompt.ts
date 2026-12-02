@@ -3,8 +3,11 @@ import type { AgentConfig, ParsedAgent } from "../types";
 import {
 	AgentVariableError,
 	type ResolvedVariables,
-	resolveVariables,
+	variablesFor,
 } from "./resolve-variables";
+import { Effect } from "effect";
+
+import { runSync } from "../../lib/run";
 
 export interface ResolvedAgent {
 	parsed: ParsedAgent;
@@ -13,12 +16,12 @@ export interface ResolvedAgent {
 	systemPrompt: string;
 	variables: ResolvedVariables;
 	/** Content address of the canonical prompt.json this prompt renders (D72). */
-	promptHash?: string;
+	promptHash?: string | undefined;
 }
 
 export interface ResolveAgentInput {
 	parsed: ParsedAgent;
-	callerVariables?: Record<string, unknown>;
+	callerVariables?: Record<string, unknown> | undefined;
 	runtime: RuntimeState;
 }
 
@@ -34,7 +37,7 @@ function stringifyVars(vars: ResolvedVariables): Record<string, string> {
 
 function substituteBody(text: string, map: Record<string, string>): string {
 	return text.replace(PLACEHOLDER, (full, key) =>
-		key in map ? map[key] : full,
+		key in map ? map[key]! : full,
 	);
 }
 
@@ -44,17 +47,17 @@ function collectUnresolvedPlaceholders(
 ): string[] {
 	const leftovers = new Set<string>();
 	for (const m of text.matchAll(PLACEHOLDER)) {
-		if (!allowedKeys.has(m[1])) leftovers.add(m[1]);
+		if (!allowedKeys.has(m[1]!)) leftovers.add(m[1]!);
 	}
 	return [...leftovers].sort();
 }
 
-export function resolveSystemPrompt(input: ResolveAgentInput): ResolvedAgent {
+/** The resolved agent of `input`; fails with AgentVariableError. */
+export const systemPrompt = Effect.fnUntraced(function* (
+	input: ResolveAgentInput,
+): Effect.fn.Return<ResolvedAgent, AgentVariableError> {
 	const { parsed, runtime } = input;
-	const variables = resolveVariables(
-		parsed.config.variables ?? {},
-		input.callerVariables,
-	);
+	const variables = yield* variablesFor(parsed.config.variables ?? {}, input.callerVariables);
 
 	const substitutionMap: Record<string, string> = {
 		cwd: runtime.cwd,
@@ -67,20 +70,25 @@ export function resolveSystemPrompt(input: ResolveAgentInput): ResolvedAgent {
 	const allowed = new Set(Object.keys(substitutionMap));
 	const leftovers = collectUnresolvedPlaceholders(substitutedBody, allowed);
 	if (leftovers.length > 0) {
-		throw new AgentVariableError(
+		return yield* new AgentVariableError(
 			`Unresolved placeholders in agent body: ${leftovers.join(", ")}`,
 			{ code: "UNRESOLVED_PLACEHOLDER", placeholders: leftovers },
 		);
 	}
 
-	const systemPrompt = substitutedBody.trim();
+	const prompt = substitutedBody.trim();
 
 	return {
 		parsed: { ...parsed, body: substitutedBody },
 		config: parsed.config,
 		resolvedBody: substitutedBody,
-		systemPrompt,
+		systemPrompt: prompt,
 		variables,
 		promptHash: parsed.promptHash,
 	};
+});
+
+/** systemPrompt as a sync API: throws AgentVariableError. */
+export function resolveSystemPrompt(input: ResolveAgentInput): ResolvedAgent {
+	return runSync(systemPrompt(input));
 }

@@ -223,7 +223,7 @@ describe("createKernelEmitter", () => {
 
 		// Every event id derives from (piSessionUuid, entryId, ordinal, type).
 		const sessionStart = submitted[0];
-		expect(sessionStart.eventId).toBe(
+		expect(sessionStart!.eventId).toBe(
 			piEntryEventId(PI_UUID, PI_UUID, 0, "agent_session_start"),
 		);
 		const userEntry = sm.entries.find(
@@ -259,10 +259,10 @@ describe("createKernelEmitter", () => {
 		// Usage: per-turn on pi_turn_end, rolled up in runUsage().
 		const turnEnds = submitted.filter((e) => e.type === "pi_turn_end");
 		expect(
-			(turnEnds[0].eventData as { usage?: TurnUsage }).usage?.inputTokens,
+			(turnEnds[0]!.eventData as { usage?: TurnUsage }).usage?.inputTokens,
 		).toBe(100);
 		expect(
-			(turnEnds[1].eventData as { usage?: TurnUsage }).usage?.inputTokens,
+			(turnEnds[1]!.eventData as { usage?: TurnUsage }).usage?.inputTokens,
 		).toBe(150);
 		expect(turnUsages).toHaveLength(2);
 		expect(emitter.runUsage()).toEqual({
@@ -322,14 +322,14 @@ describe("createKernelEmitter", () => {
 
 		const starts = submitted.filter((e) => e.type === "tool_call_start");
 		expect(starts).toHaveLength(2);
-		expect(starts[0].eventData).toMatchObject({
+		expect(starts[0]!.eventData).toMatchObject({
 			tool_name: "spawn_scouts",
 			toolKind: "spawner",
 			spawns: ["source-scout"],
 		});
 		// The ordinary tool call carries no spawner marking.
-		expect(starts[1].eventData).not.toHaveProperty("toolKind");
-		expect(starts[1].eventData).not.toHaveProperty("spawns");
+		expect(starts[1]!.eventData).not.toHaveProperty("toolKind");
+		expect(starts[1]!.eventData).not.toHaveProperty("spawns");
 
 		const end = submitted.find((e) => e.type === "tool_call_end")!;
 		expect(end.eventData).toMatchObject({
@@ -436,8 +436,8 @@ describe("createKernelEmitter", () => {
 
 		expect(submitted).toHaveLength(2);
 		// Deterministic (not random) and unique per index-within-turn.
-		expect(submitted[0].eventId).not.toBe(submitted[1].eventId);
-		expect(submitted[0].eventId).toMatch(
+		expect(submitted[0]!.eventId).not.toBe(submitted[1]!.eventId);
+		expect(submitted[0]!.eventId).toMatch(
 			/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
 		);
 	});
@@ -1047,7 +1047,7 @@ describe("createKernelEmitter (nested tool calls)", () => {
 	});
 
 	test("a parentToolCallId that disagrees with the id keeps the id-derived parent and logs ids only", async () => {
-		const warnings: Array<{ message: string; data?: Record<string, unknown> }> = [];
+		const warnings: Array<{ message: string; data?: Record<string, unknown> | undefined }> = [];
 		const { submitted, deliver } = makeHarness({
 			logger: { warn: (message, data) => warnings.push({ message, data }) },
 		});

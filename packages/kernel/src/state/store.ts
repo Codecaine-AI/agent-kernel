@@ -17,6 +17,8 @@ import { dirname, join } from "node:path";
 
 import type { StateLoggerLike, StateSink, StateSnapshot } from "./types";
 
+// Port note: flush and settle chain fire-and-forget writes on a Promise tail that logs its own failures. The Promise is the API; nothing here fails on its own.
+
 export const STATE_DIR_RELATIVE_PATH = ".agent-kernel/state";
 export const STATE_FILE_NAME = "state.json";
 

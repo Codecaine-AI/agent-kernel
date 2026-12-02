@@ -14,6 +14,12 @@
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
+import { Data, Effect, Schema } from "effect";
+
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
+/** The baseline file is missing or has no diagnostics array. */
+class BaselineError extends Data.TaggedError("BaselineError")<{ readonly message: string }> {}
 
 const root = join(import.meta.dir, "..");
 const baselinePath = join(import.meta.dir, "tui-typecheck-baseline.json");
@@ -21,11 +27,30 @@ const tscArgs = ["bunx", "--bun", "tsc", "-p", "packages/tui/tsconfig.json", "--
 const diagnosticLine =
   /^(?<file>[^(]+)\((?<line>\d+),(?<col>\d+)\): error (?<code>TS\d+): (?<msg>.*)$/;
 
-type Diagnostic = { file: string; code: string; message: string };
-type CompilerRun = { exitCode: number; output: string };
-type ProblemKind = "exit-code" | "no-diagnostics" | "unparsed-line" | "new-diagnostic";
-type Problem = { kind: ProblemKind; detail: string };
-type CheckResult = { problems: Problem[]; notes: string[]; diagnostics: Diagnostic[] };
+const Diagnostic = Schema.Struct({
+  file: Schema.mutableKey(Schema.String),
+  code: Schema.mutableKey(Schema.String),
+  message: Schema.mutableKey(Schema.String)
+})
+type Diagnostic = typeof Diagnostic.Type
+const CompilerRun = Schema.Struct({
+  exitCode: Schema.mutableKey(Schema.Number),
+  output: Schema.mutableKey(Schema.String)
+})
+type CompilerRun = typeof CompilerRun.Type
+const ProblemKind = Schema.Literals(["exit-code", "no-diagnostics", "unparsed-line", "new-diagnostic"])
+type ProblemKind = typeof ProblemKind.Type
+const Problem = Schema.Struct({
+  kind: Schema.mutableKey(ProblemKind),
+  detail: Schema.mutableKey(Schema.String)
+})
+type Problem = typeof Problem.Type
+const CheckResult = Schema.Struct({
+  problems: Schema.mutableKey(Schema.mutable(Schema.Array(Problem))),
+  notes: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  diagnostics: Schema.mutableKey(Schema.mutable(Schema.Array(Diagnostic)))
+})
+type CheckResult = typeof CheckResult.Type
 
 function keyOf(d: Diagnostic): string {
   return JSON.stringify([d.file, d.code, d.message]);
@@ -111,16 +136,21 @@ async function runCompiler(): Promise<CompilerRun> {
   }
 }
 
-async function readBaseline(): Promise<Diagnostic[]> {
-  const text = await readFile(baselinePath, "utf-8").catch(() => {
-    throw new Error(`no baseline at ${relative(root, baselinePath)}; run --record`);
+const readBaseline = Effect.gen(function* () {
+  const text = yield* Effect.tryPromise({
+    try: () => readFile(baselinePath, "utf-8"),
+    catch: () => new BaselineError({ message: `no baseline at ${relative(root, baselinePath)}; run --record` }),
   });
-  const parsed = JSON.parse(text) as { diagnostics?: unknown };
+  const parsed = yield* Effect.try({
+    try: () => JSON.parse(text) as { diagnostics?: unknown },
+    catch: (error) =>
+      new BaselineError({ message: error instanceof Error ? error.message : String(error) }),
+  });
   if (!Array.isArray(parsed.diagnostics)) {
-    throw new Error(`${relative(root, baselinePath)} has no diagnostics array; rerun --record`);
+    return yield* new BaselineError({ message: `${relative(root, baselinePath)} has no diagnostics array; rerun --record` });
   }
   return parsed.diagnostics as Diagnostic[];
-}
+});
 
 function printProblems(problems: Problem[]) {
   for (const problem of problems) console.error(`  ${problem.kind}: ${problem.detail}`);
@@ -140,13 +170,12 @@ async function record(): Promise<number> {
 }
 
 async function checkAgainstBaseline(): Promise<number> {
-  let baseline: Diagnostic[];
-  try {
-    baseline = await readBaseline();
-  } catch (error) {
-    console.error(`TUI typecheck baseline check failed: ${error instanceof Error ? error.message : String(error)}`);
+  const read = await Effect.runPromise(Effect.result(readBaseline));
+  if (read._tag === "Failure") {
+    console.error(`TUI typecheck baseline check failed: ${read.failure.message}`);
     return 1;
   }
+  const baseline = read.success;
   const result = check(await runCompiler(), baseline);
   if (result.problems.length > 0) {
     console.error("TUI typecheck baseline check failed:");

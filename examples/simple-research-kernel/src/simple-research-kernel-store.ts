@@ -22,6 +22,17 @@ import { createContainerStartEvent, createPhaseStartEvent } from "@codecaine-ai/
 import type { KernelTraceSessionSummary } from "@codecaine-ai/agent-kernel-viewer-core";
 import type { PromptDocument } from "@codecaine-ai/prompt-kit";
 import type { SimpleResearchToolRuntime, ToolResponse } from "./agent-catalog/tool-runtime";
+import { Console, Data, Effect, Schema } from "effect";
+
+import { attempt, runSync } from "./lib/run";
+
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
+/** A requested path outside the research session. */
+export class SessionPathError extends Data.TaggedError("SessionPathError")<{ readonly message: string }> {}
+
+/** A research run whose required artifacts are missing or invalid at completion. */
+export class RunArtifactError extends Data.TaggedError("RunArtifactError")<{ readonly message: string }> {}
 
 export const KERNEL_ID = "simple-research-kernel";
 export const PHASE = "research";
@@ -80,28 +91,31 @@ type ResearchAgentSummary = {
 	warnings: string[];
 };
 
-type ResearchArtifactSummary = {
-	path: string;
-	bytes: number;
-	updatedAt: string;
-};
+const ResearchArtifactSummary = Schema.Struct({
+  path: Schema.mutableKey(Schema.String),
+  bytes: Schema.mutableKey(Schema.Number),
+  updatedAt: Schema.mutableKey(Schema.String)
+})
+type ResearchArtifactSummary = typeof ResearchArtifactSummary.Type
 
-type ResearchRunSummary = {
-	id: string;
-	/** The session container (kind "session") this run's trace lives under. */
-	containerId: string;
-	sessionSlug: string;
-	prompt: string;
-	status: "running" | "completed" | "error";
-	startedAt: string;
-	completedAt: string | null;
-	error: string | null;
-};
+const ResearchRunSummary = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  /** The session container (kind "session") this run's trace lives under. */
+  containerId: Schema.mutableKey(Schema.String),
+  sessionSlug: Schema.mutableKey(Schema.String),
+  prompt: Schema.mutableKey(Schema.String),
+  status: Schema.mutableKey(Schema.Literals(["running", "completed", "error"])),
+  startedAt: Schema.mutableKey(Schema.String),
+  completedAt: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  error: Schema.mutableKey(Schema.NullOr(Schema.String))
+})
+type ResearchRunSummary = typeof ResearchRunSummary.Type
 
-type ArtifactSnapshot = {
-	scoutReports: number;
-	finalReports: number;
-};
+const ArtifactSnapshot = Schema.Struct({
+  scoutReports: Schema.mutableKey(Schema.Number),
+  finalReports: Schema.mutableKey(Schema.Number)
+})
+type ArtifactSnapshot = typeof ArtifactSnapshot.Type
 
 type WorkingMemoryLoaderDeclaration = LoaderDeclaration & {
 	kind: "working-memory";
@@ -269,16 +283,23 @@ export class SimpleResearchKernelStore {
 				const { containerId } = session;
 				if (session === firstTrace) return [{ containerId, count: scoutReports.length }];
 				const sessionDir = this.sessionDirForTrace(session);
-				try {
-					return [{ containerId, count: sessionDir ? this.listScoutReportFiles(sessionDir).length : 0 }];
-				} catch (error) {
-					// A historical count is optional. The main artifact read above stays strict.
-					if (!(error instanceof Error && "syscall" in error && error.syscall === "scandir")) {
-						throw error;
-					}
-					console.warn(`Could not count scout reports for research session ${containerId}: ${error.message}`);
-					return [];
-				}
+				// A historical count is optional: an unreadable folder is skipped. The main artifact read above stays strict.
+				return runSync(
+					attempt("count scout reports", () => [
+						{ containerId, count: sessionDir ? this.listScoutReportFiles(sessionDir).length : 0 }
+					]).pipe(
+						Effect.catchIf(
+							(failure) => {
+								const error = failure.cause;
+								return error instanceof Error && "syscall" in error && error.syscall === "scandir";
+							},
+							(failure) =>
+								Console.warn(
+									`Could not count scout reports for research session ${containerId}: ${(failure.cause as Error).message}`
+								).pipe(Effect.as([]))
+						)
+					)
+				);
 			}),
 			latestReport: this.latestReportText
 		};
@@ -286,7 +307,7 @@ export class SimpleResearchKernelStore {
 
 	async startResearchRun(
 		prompt: string,
-		options: { variant?: string } = {}
+		options: { variant?: string | undefined } = {}
 	): Promise<ResearchRunSummary> {
 		const id = randomUUID();
 		const sessionSlug = `research-${safeSlug(prompt)}-${id.slice(0, 8)}`.slice(0, 90);
@@ -345,7 +366,7 @@ export class SimpleResearchKernelStore {
 			})
 			.then(() => {
 				const artifactError = this.validateCompletedRun(sessionDir, artifactSnapshot);
-				if (artifactError) throw new Error(artifactError);
+				if (artifactError) return Promise.reject(new RunArtifactError({ message: artifactError }));
 				run.status = "completed";
 				run.completedAt = new Date().toISOString();
 				this.markSessionContainer(container.id, "done", run.completedAt);
@@ -530,10 +551,11 @@ export class SimpleResearchKernelStore {
 
 	private resolveSessionPath(sessionDir: string, requestedPath: string): string {
 		const fullPath = resolve(sessionDir, requestedPath);
-		if (fullPath !== sessionDir && !fullPath.startsWith(`${sessionDir}/`)) {
-			throw new Error(`Path escapes the research session: ${requestedPath}`);
-		}
-		return fullPath;
+		return runSync(
+			fullPath !== sessionDir && !fullPath.startsWith(`${sessionDir}/`)
+				? Effect.fail(new SessionPathError({ message: `Path escapes the research session: ${requestedPath}` }))
+				: Effect.succeed(fullPath)
+		);
 	}
 
 	private writeArtifact(dir: string, title: string, content: string): string {

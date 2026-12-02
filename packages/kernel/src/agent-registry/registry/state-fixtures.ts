@@ -20,25 +20,27 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Schema } from "effect"
 
 export const FIXTURES_DIR_NAME = "state/fixtures";
 
-export interface AgentStateFixture {
-	/** Filename sans `.json` — the wire id and the default label. */
-	id: string;
-	/** The fixture's `label`, defaulting to the id. */
-	label: string;
-	/** Overlay onto manifest variable defaults for the preview SpawnContext. */
-	variables: Record<string, unknown>;
-	/**
+export const AgentStateFixture = Schema.Struct({
+  /** Filename sans `.json` — the wire id and the default label. */
+  id: Schema.mutableKey(Schema.String),
+  /** The fixture's `label`, defaulting to the id. */
+  label: Schema.mutableKey(Schema.String),
+  /** Overlay onto manifest variable defaults for the preview SpawnContext. */
+  variables: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))),
+  /**
 	 * True when the fixture file carries a `state` key at all — `null` is a
 	 * legal fixture state, so presence cannot be read off the value.
 	 */
-	hasState: boolean;
-	state: unknown;
-	/** Absolute path of the fixture file. */
-	filePath: string;
-}
+  hasState: Schema.mutableKey(Schema.Boolean),
+  state: Schema.mutableKey(Schema.Unknown),
+  /** Absolute path of the fixture file. */
+  filePath: Schema.mutableKey(Schema.String)
+})
+export type AgentStateFixture = typeof AgentStateFixture.Type
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);

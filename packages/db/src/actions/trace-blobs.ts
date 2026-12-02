@@ -4,6 +4,8 @@ import type { KernelDatabase } from "../client";
 import { traceBlobs } from "../schema/trace-blobs";
 import type { NewTraceBlob, TraceBlob } from "../types";
 
+// Port note: these actions stay async. Each awaits one drizzle query and has no failure of its own.
+
 /**
  * Content address for trace blob bytes: "b1-" + sha256hex of the raw bytes.
  * The kernel capture code hashes payloads with this before storing them.

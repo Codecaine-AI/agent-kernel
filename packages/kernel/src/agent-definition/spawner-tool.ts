@@ -23,6 +23,35 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 
 import type { AgentRecord } from "../subagents/types";
+import { Data, Effect, Schema } from "effect";
+
+import { runSync } from "../lib/run";
+
+/** An agent or spawner tool definition that breaks its contract, or a spawner tool run before the kernel bound it. */
+export class AgentDefinitionError extends Data.TaggedError("AgentDefinitionError")<{ readonly message: string }> {}
+
+/** `spawns` must be a non-empty list of agent names, or exactly ["*"]. */
+const checkSpawns = (toolName: string, spawns: unknown): Effect.Effect<void, AgentDefinitionError> => {
+	if (
+		!Array.isArray(spawns) ||
+		spawns.length === 0 ||
+		spawns.some((name) => typeof name !== "string" || name.length === 0)
+	) {
+		return Effect.fail(
+			new AgentDefinitionError({
+				message: `defineSpawnerTool("${toolName}"): \`spawns\` must be a non-empty array of agent names, or ["*"] for a deliberately general spawner`,
+			}),
+		);
+	}
+	if (spawns.includes(SPAWNER_WILDCARD) && spawns.length > 1) {
+		return Effect.fail(
+			new AgentDefinitionError({
+				message: `defineSpawnerTool("${toolName}"): the "*" wildcard cannot be mixed with named agents — declare either specific names or exactly ["*"]`,
+			}),
+		);
+	}
+	return Effect.void;
+};
 
 /** Wildcard entry granting dispatch of any catalog agent — a loud opt-in. */
 export const SPAWNER_WILDCARD = "*";
@@ -34,18 +63,19 @@ export const SPAWNER_WILDCARD = "*";
  */
 export const SPAWNER_TOOL_MARKER = "__agentKernelSpawner" as const;
 
-export interface SpawnerDispatchOptions {
-	/** Queue on the background lane instead of awaiting completion. */
-	background?: boolean;
-	/** Human description stored on the agent record. */
-	description?: string;
-	/** Display label stamped onto the spawned run. */
-	displayLabel?: string;
-	/** Prompt variables forwarded to the spawned agent. */
-	variables?: Record<string, unknown>;
-	/** Working directory override; defaults to the parent session's cwd. */
-	workingDir?: string;
-}
+export const SpawnerDispatchOptions = Schema.Struct({
+  /** Queue on the background lane instead of awaiting completion. */
+  background: Schema.mutableKey(Schema.optional(Schema.Boolean)),
+  /** Human description stored on the agent record. */
+  description: Schema.mutableKey(Schema.optional(Schema.String)),
+  /** Display label stamped onto the spawned run. */
+  displayLabel: Schema.mutableKey(Schema.optional(Schema.String)),
+  /** Prompt variables forwarded to the spawned agent. */
+  variables: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))),
+  /** Working directory override; defaults to the parent session's cwd. */
+  workingDir: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type SpawnerDispatchOptions = typeof SpawnerDispatchOptions.Type
 
 /**
  * Handle returned by a background dispatch. The record behind a queued
@@ -97,7 +127,7 @@ export interface SpawnerToolContext<TRuntime = unknown> {
 	/** The app runtime handle passed to `createKernel({ toolRuntime })`. */
 	toolRuntime?: TRuntime;
 	/** Abort signal of the enclosing tool call. */
-	signal?: AbortSignal;
+	signal?: AbortSignal | undefined;
 }
 
 export interface SpawnerToolDeclaration<
@@ -142,20 +172,7 @@ export function defineSpawnerTool<
 	TRuntime = unknown,
 >(decl: SpawnerToolDeclaration<TParams, TRuntime>): SpawnerToolDefinition<TParams> {
 	const spawns = decl.spawns;
-	if (
-		!Array.isArray(spawns) ||
-		spawns.length === 0 ||
-		spawns.some((name) => typeof name !== "string" || name.length === 0)
-	) {
-		throw new Error(
-			`defineSpawnerTool("${decl.name}"): \`spawns\` must be a non-empty array of agent names, or ["*"] for a deliberately general spawner`,
-		);
-	}
-	if (spawns.includes(SPAWNER_WILDCARD) && spawns.length > 1) {
-		throw new Error(
-			`defineSpawnerTool("${decl.name}"): the "*" wildcard cannot be mixed with named agents — declare either specific names or exactly ["*"]`,
-		);
-	}
+	runSync(checkSpawns(decl.name, spawns));
 
 	return {
 		name: decl.name,
@@ -168,11 +185,13 @@ export function defineSpawnerTool<
 			prepareArguments: decl.prepareArguments,
 		}),
 		executionMode: decl.executionMode ?? "sequential",
-		async execute() {
-			throw new Error(
-				`Spawner tool "${decl.name}" was not bound by the kernel — spawner tools only execute inside kernel-spawned sessions`,
-			);
-		},
+		// The unbound placeholder: its only outcome is the failure.
+		execute: () =>
+			Promise.reject(
+				new AgentDefinitionError({
+					message: `Spawner tool "${decl.name}" was not bound by the kernel — spawner tools only execute inside kernel-spawned sessions`,
+				}),
+			),
 		[SPAWNER_TOOL_MARKER]: {
 			spawns: [...spawns],
 			execute: decl.execute as SpawnerToolMeta["execute"],

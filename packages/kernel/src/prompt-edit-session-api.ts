@@ -45,12 +45,16 @@ import type {
 	RejectPromptEditProposalResult,
 	UndoAcceptedProposalResult,
 } from "./prompt-edit-session/service";
+import { Schema } from "effect"
 
-export interface CreateKernelPromptEditSessionApiOptions {
-	prefix?: string;
-	/** Overrides the service's write gate when provided. */
-	allowWrites?: boolean;
-}
+// Port note: the Elysia handlers here stay the HTTP edge. Each awaits a Promise facade and maps its result to a status; the Effects run behind the facades.
+
+export const CreateKernelPromptEditSessionApiOptions = Schema.Struct({
+  prefix: Schema.mutableKey(Schema.optional(Schema.String)),
+  /** Overrides the service's write gate when provided. */
+  allowWrites: Schema.mutableKey(Schema.optional(Schema.Boolean))
+})
+export type CreateKernelPromptEditSessionApiOptions = typeof CreateKernelPromptEditSessionApiOptions.Type
 
 function normalizePrefix(prefix: string): string {
 	if (prefix === "/") return "";

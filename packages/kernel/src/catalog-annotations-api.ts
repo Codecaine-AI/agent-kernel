@@ -30,12 +30,16 @@ import type {
 	KernelCatalogAnnotationWriteResult,
 	KernelCatalogService,
 } from "./catalog-service";
+import { Schema } from "effect"
 
-export interface CreateKernelCatalogAnnotationsApiOptions {
-	prefix?: string;
-	/** Overrides the service's write gate when provided. */
-	allowWrites?: boolean;
-}
+// Port note: the Elysia handlers here stay the HTTP edge. Each awaits a Promise facade and maps its result to a status; the Effects run behind the facades.
+
+export const CreateKernelCatalogAnnotationsApiOptions = Schema.Struct({
+  prefix: Schema.mutableKey(Schema.optional(Schema.String)),
+  /** Overrides the service's write gate when provided. */
+  allowWrites: Schema.mutableKey(Schema.optional(Schema.Boolean))
+})
+export type CreateKernelCatalogAnnotationsApiOptions = typeof CreateKernelCatalogAnnotationsApiOptions.Type
 
 function normalizePrefix(prefix: string): string {
 	if (prefix === "/") return "";

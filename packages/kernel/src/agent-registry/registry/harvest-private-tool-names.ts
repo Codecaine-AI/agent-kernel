@@ -1,5 +1,8 @@
 import type { AgentPrivateTools } from "../../agent-definition";
 import { getSpawnerToolMeta } from "../../agent-definition/spawner-tool";
+import { Schema } from "effect"
+
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
 
 interface StubPi {
 	registerTool(tool: {
@@ -12,23 +15,25 @@ interface StubPi {
 }
 
 /** One full tool declaration harvested from a tools.ts registration. */
-export interface HarvestedToolDefinition {
-	name: string;
-	label: string;
-	description: string;
-	/** Plain-JSON parameters schema (TypeBox objects serialize to this). */
-	parameters: Record<string, unknown>;
-}
+export const HarvestedToolDefinition = Schema.Struct({
+  name: Schema.mutableKey(Schema.String),
+  label: Schema.mutableKey(Schema.String),
+  description: Schema.mutableKey(Schema.String),
+  /** Plain-JSON parameters schema (TypeBox objects serialize to this). */
+  parameters: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))
+})
+export type HarvestedToolDefinition = typeof HarvestedToolDefinition.Type
 
 /** Boot-time harvest of an agent's tools.ts registrations. */
-export interface HarvestedPrivateTools {
-	/** All private tool names, in registration order. */
-	names: string[];
-	/** Full declarations (name/label/description/parameters), same order. */
-	definitions: HarvestedToolDefinition[];
-	/** Spawner tool name → declared `spawns` allowlist (D77). */
-	spawnerTools: Record<string, string[]>;
-}
+export const HarvestedPrivateTools = Schema.Struct({
+  /** All private tool names, in registration order. */
+  names: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  /** Full declarations (name/label/description/parameters), same order. */
+  definitions: Schema.mutableKey(Schema.mutable(Schema.Array(HarvestedToolDefinition))),
+  /** Spawner tool name → declared `spawns` allowlist (D77). */
+  spawnerTools: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))))
+})
+export type HarvestedPrivateTools = typeof HarvestedPrivateTools.Type
 
 function plainParameters(value: unknown): Record<string, unknown> {
 	if (value === null || typeof value !== "object") return {};

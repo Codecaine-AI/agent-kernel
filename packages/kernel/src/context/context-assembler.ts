@@ -19,6 +19,8 @@ import {
 	type LoadedInput,
 } from "./types";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 function errorResult(err: unknown): LoaderResult {
 	return {
 		status: "error",

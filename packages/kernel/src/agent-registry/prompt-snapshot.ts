@@ -29,6 +29,9 @@ import {
 	renderedPromptPathFor,
 	resolvePromptEntry,
 } from "./registry/bundle-layout";
+import { Data, Effect, Schema } from "effect";
+
+import { attempt, runSync } from "../lib/run";
 
 /** Marks the file as generated and names the command that regenerates it. */
 export const RENDERED_SNAPSHOT_HEADER =
@@ -44,74 +47,80 @@ export function promptSnapshotFor(document: PromptDocument): string {
 	return renderedPromptSnapshot(renderXmlMarkdown(document));
 }
 
-export interface PromptSnapshotResult {
-	/** The bundle directory (the agent.json's parent). */
-	agentDir: string;
-	/** The prompt.json that was read. */
-	promptFile: string;
-	/** The markdown file that was (re)written. */
-	renderedFile: string;
-	/** Which bundle form the prompt resolved to. */
-	form: "file" | "folder";
-	/** Content address of the document, `pk1-<sha256>`. */
-	hash: string;
-	/** True when the markdown on disk differed from the freshly rendered bytes. */
-	changed: boolean;
-	/** True when prompt.json itself was rewritten into canonical bytes. */
-	canonicalized: boolean;
-}
+export const PromptSnapshotResult = Schema.Struct({
+  /** The bundle directory (the agent.json's parent). */
+  agentDir: Schema.mutableKey(Schema.String),
+  /** The prompt.json that was read. */
+  promptFile: Schema.mutableKey(Schema.String),
+  /** The markdown file that was (re)written. */
+  renderedFile: Schema.mutableKey(Schema.String),
+  /** Which bundle form the prompt resolved to. */
+  form: Schema.mutableKey(Schema.Literals(["file", "folder"])),
+  /** Content address of the document, `pk1-<sha256>`. */
+  hash: Schema.mutableKey(Schema.String),
+  /** True when the markdown on disk differed from the freshly rendered bytes. */
+  changed: Schema.mutableKey(Schema.Boolean),
+  /** True when prompt.json itself was rewritten into canonical bytes. */
+  canonicalized: Schema.mutableKey(Schema.Boolean)
+})
+export type PromptSnapshotResult = typeof PromptSnapshotResult.Type
 
-export interface RefreshPromptSnapshotOptions {
-	/**
+export const RefreshPromptSnapshotOptions = Schema.Struct({
+  /**
 	 * Also rewrite prompt.json in canonical bytes, so a hand edit normalizes
 	 * back to the form the hash is computed over. Default true.
 	 */
-	canonicalize?: boolean;
-	/** Report what would change without writing anything. Default false. */
-	dryRun?: boolean;
-}
+  canonicalize: Schema.mutableKey(Schema.optional(Schema.Boolean)),
+  /** Report what would change without writing anything. Default false. */
+  dryRun: Schema.mutableKey(Schema.optional(Schema.Boolean))
+})
+export type RefreshPromptSnapshotOptions = typeof RefreshPromptSnapshotOptions.Type
 
-/**
- * Regenerate the markdown snapshot for one bundle directory. Throws when the
- * bundle has no prompt.json in either form, or when the document fails the
- * PromptDocument shape check.
- */
-export function refreshBundlePromptSnapshot(
+/** A bundle whose prompt.json is missing or fails the PromptDocument shape check. */
+export class PromptSnapshotError extends Data.TaggedError("PromptSnapshotError")<{
+	readonly agentDir: string;
+	readonly message: string;
+}> {}
+
+const refreshSnapshot = Effect.fnUntraced(function* (
 	agentDir: string,
-	opts: RefreshPromptSnapshotOptions = {},
-): PromptSnapshotResult {
+	opts: RefreshPromptSnapshotOptions,
+) {
 	const entry = resolvePromptEntry(agentDir);
 	if (!entry.path || !entry.form) {
-		throw new Error(
-			`no prompt.json in ${agentDir} (looked for prompt.json and prompt/prompt.json)`,
-		);
+		return yield* new PromptSnapshotError({
+			agentDir,
+			message: `no prompt.json in ${agentDir} (looked for prompt.json and prompt/prompt.json)`,
+		});
 	}
 	const promptFile = entry.path;
-	const raw = readFileSync(promptFile, "utf8");
-	const parsed = JSON.parse(raw) as unknown;
+	const raw = yield* attempt("read prompt.json", () => readFileSync(promptFile, "utf8"));
+	const parsed: unknown = yield* attempt("parse prompt.json", () => JSON.parse(raw));
 	const shape = validatePromptDocumentShape(parsed);
 	if (!shape.valid) {
-		throw new Error(
-			`invalid prompt.json at ${promptFile}:\n  - ${shape.errors.join("\n  - ")}`,
-		);
+		return yield* new PromptSnapshotError({
+			agentDir,
+			message: `invalid prompt.json at ${promptFile}:\n  - ${shape.errors.join("\n  - ")}`,
+		});
 	}
 	const document = parsed as PromptDocument;
 
 	const canonicalize = opts.canonicalize ?? true;
 	const canonical = canonicalizePrompt(document);
 	const canonicalized = canonicalize && canonical !== raw;
-	if (canonicalized && !opts.dryRun) writeFileSync(promptFile, canonical, "utf8");
+	if (canonicalized && !opts.dryRun) {
+		yield* attempt("write prompt.json", () => writeFileSync(promptFile, canonical, "utf8"));
+	}
 
 	const renderedFile = renderedPromptPathFor(promptFile);
 	const next = promptSnapshotFor(document);
-	let previous: string | null = null;
-	try {
-		previous = readFileSync(renderedFile, "utf8");
-	} catch {
-		previous = null;
-	}
+	const previous = yield* attempt("read the snapshot", () => readFileSync(renderedFile, "utf8")).pipe(
+		Effect.orElseSucceed(() => null),
+	);
 	const changed = previous !== next;
-	if (changed && !opts.dryRun) writeFileSync(renderedFile, next, "utf8");
+	if (changed && !opts.dryRun) {
+		yield* attempt("write the snapshot", () => writeFileSync(renderedFile, next, "utf8"));
+	}
 
 	return {
 		agentDir,
@@ -122,6 +131,18 @@ export function refreshBundlePromptSnapshot(
 		changed,
 		canonicalized,
 	};
+});
+
+/**
+ * Regenerate the markdown snapshot for one bundle directory. Throws
+ * PromptSnapshotError when the bundle has no prompt.json in either form, or
+ * when the document fails the PromptDocument shape check.
+ */
+export function refreshBundlePromptSnapshot(
+	agentDir: string,
+	opts: RefreshPromptSnapshotOptions = {},
+): PromptSnapshotResult {
+	return runSync(refreshSnapshot(agentDir, opts));
 }
 
 /**

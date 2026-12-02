@@ -22,7 +22,7 @@ function throwingSink(): TraceWriterSink {
 }
 
 function recordingLogger() {
-	const warnings: Array<{ message: string; data?: Record<string, unknown> }> = [];
+	const warnings: Array<{ message: string; data?: Record<string, unknown> | undefined }> = [];
 	return {
 		warnings,
 		logger: {
@@ -69,7 +69,7 @@ describe("spawnAgent terminal bookkeeping", () => {
 	const source = readFileSync(join(import.meta.dir, "../spawn-agent.ts"), "utf8");
 
 	test("success path guards trace end before marking the run and session done", () => {
-		const successPath = source.slice(source.indexOf("const result = sub.readResult()"), source.indexOf("} catch (err)"));
+		const successPath = source.slice(source.indexOf("const result = subscription.readResult()"), source.indexOf("Effect.onError("));
 
 		expect(successPath).toContain("safeEmitAgentRunEnd(traceWriter, ids, name, \"ok\"");
 		expect(successPath.indexOf("safeEmitAgentRunEnd")).toBeLessThan(successPath.indexOf("updateAgentRunStatus"));
@@ -78,12 +78,13 @@ describe("spawnAgent terminal bookkeeping", () => {
 		expect(successPath).toContain('updatePiAgentSessionStatus(db, session.sessionId, "ended"');
 	});
 
-	test("error path guards trace end, writes terminal statuses, and rethrows the original error", () => {
-		const errorPath = source.slice(source.indexOf("} catch (err)"), source.indexOf("} finally {"));
+	test("error path guards trace end, writes terminal statuses, and keeps the original error", () => {
+		const errorPath = source.slice(source.indexOf("const recordFailure = "), source.indexOf("return yield* Effect.gen("));
 
 		expect(errorPath).toContain("safeEmitAgentRunEnd(");
 		expect(errorPath.indexOf("safeEmitAgentRunEnd")).toBeLessThan(errorPath.indexOf("updateAgentRunStatus"));
 		expect(errorPath).toContain('updatePiAgentSessionStatus(db, session.sessionId, "error"');
-		expect(errorPath).toContain("throw err;");
+		// onError runs the bookkeeping and leaves the failure in place; the runner rejects with the original error.
+		expect(source).toContain("Effect.onError((cause) => recordFailure(rejectionOf(cause)))");
 	});
 });

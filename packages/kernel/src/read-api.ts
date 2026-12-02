@@ -9,15 +9,19 @@
  * looks like); the kernel only owns the routing + query normalization.
  */
 import { Elysia } from "elysia";
+import { Schema } from "effect"
 
-export interface KernelTraceReadQuery {
-	after?: string | null;
-	limit?: number;
-	/** List filters (trace-sessions only): container kind and trace tags. */
-	kind?: string;
-	engine?: string;
-	runId?: string;
-}
+// Port note: the Elysia handlers here stay the HTTP edge. Each awaits a Promise facade and maps its result to a status; the Effects run behind the facades.
+
+export const KernelTraceReadQuery = Schema.Struct({
+  after: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.String))),
+  limit: Schema.mutableKey(Schema.optional(Schema.Number)),
+  /** List filters (trace-sessions only): container kind and trace tags. */
+  kind: Schema.mutableKey(Schema.optional(Schema.String)),
+  engine: Schema.mutableKey(Schema.optional(Schema.String)),
+  runId: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type KernelTraceReadQuery = typeof KernelTraceReadQuery.Type
 
 /**
  * Blob bytes + serving metadata for the content-addressed blob route. `data`
@@ -57,11 +61,12 @@ export interface KernelTraceReadService<TDetail = unknown, TList = unknown> {
 	) => Promise<unknown | null | undefined>;
 }
 
-export interface CreateKernelTraceReadApiOptions {
-	prefix?: string;
-	maxLimit?: number;
-	defaultLimit?: number;
-}
+export const CreateKernelTraceReadApiOptions = Schema.Struct({
+  prefix: Schema.mutableKey(Schema.optional(Schema.String)),
+  maxLimit: Schema.mutableKey(Schema.optional(Schema.Number)),
+  defaultLimit: Schema.mutableKey(Schema.optional(Schema.Number))
+})
+export type CreateKernelTraceReadApiOptions = typeof CreateKernelTraceReadApiOptions.Type
 
 export function parseKernelTraceLimit(
 	value: string | number | null | undefined,

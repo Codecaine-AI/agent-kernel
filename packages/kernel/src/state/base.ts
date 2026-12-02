@@ -20,18 +20,20 @@ import type {
 	StateModule,
 } from "./types";
 import { applyWindow } from "./window";
+import { Schema } from "effect"
 
 /** Base state: bookkeeping only. The working picture is the transcript. */
-export interface BaseState {
-	kind: "base";
-	/** Completed turns in the current kernel run. */
-	turns: number;
-	userMessages: number;
-	toolCalls: number;
-	toolErrors: number;
-	/** seq of the last event folded in — the resume/debug marker. */
-	lastEventSeq: number;
-}
+export const BaseState = Schema.Struct({
+  kind: Schema.mutableKey(Schema.Literal("base")),
+  /** Completed turns in the current kernel run. */
+  turns: Schema.mutableKey(Schema.Number),
+  userMessages: Schema.mutableKey(Schema.Number),
+  toolCalls: Schema.mutableKey(Schema.Number),
+  toolErrors: Schema.mutableKey(Schema.Number),
+  /** seq of the last event folded in — the resume/debug marker. */
+  lastEventSeq: Schema.mutableKey(Schema.Number)
+})
+export type BaseState = typeof BaseState.Type
 
 export function emptyBaseState(): BaseState {
 	return {

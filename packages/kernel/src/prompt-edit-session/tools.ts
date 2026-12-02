@@ -19,12 +19,16 @@ import { formatPromptEditRequestsBlock } from "./render";
 import { parsePromptEditOps } from "./compile-ops";
 import type { PromptEditSession } from "./session";
 import type { PromptEditProposeFailure } from "./types";
+import { Schema } from "effect"
 
-export interface PromptEditToolResult {
-	isError?: boolean;
-	text: string;
-	details: Record<string, unknown>;
-}
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
+export const PromptEditToolResult = Schema.Struct({
+  isError: Schema.mutableKey(Schema.optional(Schema.Boolean)),
+  text: Schema.mutableKey(Schema.String),
+  details: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))
+})
+export type PromptEditToolResult = typeof PromptEditToolResult.Type
 
 export const PROMPT_EDIT_TOOL_NAMES = [
 	"read_prompt",

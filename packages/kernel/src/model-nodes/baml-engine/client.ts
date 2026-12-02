@@ -6,20 +6,28 @@
  */
 import { createHash } from "node:crypto";
 
+import { Effect } from "effect";
+
+import { runSync } from "../../lib/run";
 import { KernelNodeError } from "../types";
 
 export type BamlCallable = (...args: unknown[]) => unknown;
 
-/** `obj[name]` bound to `obj`; throws KernelNodeError("unknown-function") when it is not a function. */
-export function callableAt(obj: unknown, name: string): BamlCallable {
+/** `obj[name]` bound to `obj`; fails with KernelNodeError("unknown-function") when it is not a function. */
+export const bamlCallable = (obj: unknown, name: string): Effect.Effect<BamlCallable, KernelNodeError> => {
 	const member =
 		obj !== null && (typeof obj === "object" || typeof obj === "function")
 			? (obj as Record<string, unknown>)[name]
 			: undefined;
 	if (typeof member !== "function") {
-		throw new KernelNodeError("unknown-function", `"${name}" is not a generated BAML function`);
+		return Effect.fail(new KernelNodeError("unknown-function", `"${name}" is not a generated BAML function`));
 	}
-	return (...args) => (member as BamlCallable).apply(obj, args);
+	return Effect.succeed((...args) => (member as BamlCallable).apply(obj, args));
+};
+
+/** `obj[name]` bound to `obj`; throws KernelNodeError("unknown-function") when it is not a function. */
+export function callableAt(obj: unknown, name: string): BamlCallable {
+	return runSync(bamlCallable(obj, name));
 }
 
 /**

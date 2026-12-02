@@ -205,7 +205,10 @@ describe("createContainerReadService", () => {
 				kind: row.kind,
 				appKey: [row.id],
 				createdAt: `2026-10-07T12:00:0${i}.000Z`,
-				traceTags: { engine: row.engine, run_id: row.run },
+				traceTags: {
+					...(row.engine !== undefined && { engine: row.engine }),
+					...(row.run !== undefined && { run_id: row.run }),
+				},
 			});
 		}
 		const service = createContainerReadService({ db });

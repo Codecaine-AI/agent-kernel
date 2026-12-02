@@ -11,13 +11,13 @@ import type { TraceWriterSink } from "../../subagents/types";
 export type { LifecycleEmitter, KernelLoggerLike };
 
 export interface ResolveLifecycleEmitterOptions {
-	traceWriter?: TraceWriterSink;
+	traceWriter?: TraceWriterSink | undefined;
 	/**
 	 * Envelope identity for the spawn being traced. When omitted, identity is
 	 * read from the ambient run context (currentTraceIds semantics).
 	 */
 	ids?: TraceEventIds;
-	logger?: KernelLoggerLike;
+	logger?: KernelLoggerLike | undefined;
 }
 
 export function resolveLifecycleEmitter(

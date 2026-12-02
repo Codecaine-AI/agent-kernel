@@ -23,6 +23,8 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { Console, Data, Effect } from "effect";
+
 import {
 	canonicalizePrompt,
 	renderXmlMarkdown,
@@ -52,35 +54,54 @@ export function renderedSnapshot(doc: PromptDocument): string {
 	return renderedPromptSnapshot(renderXmlMarkdown(doc));
 }
 
-async function migrateOne(agentDir: string): Promise<void> {
+/** A legacy prompt.ts that exports no PromptDocument, or a catalog root that does not exist. */
+class MigrationError extends Data.TaggedError("MigrationError")<{ readonly message: string }> {}
+
+/** An import, a read or a write of the migration that failed. */
+class MigrationStepFailed extends Data.TaggedError("MigrationStepFailed")<{ readonly cause: unknown }> {}
+
+const migrateOne = Effect.fnUntraced(function* (agentDir: string) {
 	const promptTs = join(agentDir, "prompt.ts");
 
 	if (existsSync(promptTs)) {
-		const mod = (await import(pathToFileURL(promptTs).href)) as {
+		const mod = (yield* Effect.tryPromise({
+			try: () => import(pathToFileURL(promptTs).href),
+			catch: (cause) => new MigrationStepFailed({ cause }),
+		})) as {
 			prompt?: PromptDocument;
 			default?: PromptDocument;
 		};
 		const doc = mod.prompt ?? mod.default;
 		if (!doc || (doc as { kind?: unknown }).kind !== "prompt") {
-			throw new Error(`prompt.ts does not export a PromptDocument: ${promptTs}`);
+			return yield* new MigrationError({ message: `prompt.ts does not export a PromptDocument: ${promptTs}` });
 		}
 		const target = resolvePromptEntry(agentDir).path ?? join(agentDir, "prompt.json");
 		writeFileSync(target, canonicalizePrompt(doc), "utf8");
-		console.log(`wrote ${relative(repoRoot, target)} (from prompt.ts)`);
+		yield* Console.log(`wrote ${relative(repoRoot, target)} (from prompt.ts)`);
 	}
 
-	const result = refreshBundlePromptSnapshot(agentDir);
-	console.log(
+	const result = yield* Effect.try({
+		try: () => refreshBundlePromptSnapshot(agentDir),
+		catch: (cause) => new MigrationStepFailed({ cause }),
+	});
+	yield* Console.log(
 		`${result.changed || result.canonicalized ? "wrote" : "ok"} ` +
 			`${relative(repoRoot, result.renderedFile)} (${result.form} form, ${result.hash})`,
 	);
-}
+});
 
-if (import.meta.main) {
+const migrate = Effect.gen(function* () {
 	for (const root of catalogRoots) {
-		if (!existsSync(root)) throw new Error(`catalog root not found: ${root}`);
+		if (!existsSync(root)) return yield* new MigrationError({ message: `catalog root not found: ${root}` });
 		for (const agentDir of collectBundleDirs(root)) {
-			await migrateOne(agentDir);
+			yield* migrateOne(agentDir);
 		}
 	}
+});
+
+// The one runner of the script: a failure rejects, so bun prints it and exits 1, as before.
+if (import.meta.main) {
+	await Effect.runPromise(
+		migrate.pipe(Effect.catchTag("MigrationStepFailed", (failure) => Effect.die(failure.cause))),
+	);
 }

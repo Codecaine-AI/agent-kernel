@@ -2,12 +2,16 @@ import { asc, eq } from "drizzle-orm";
 import type { KernelDatabase } from "../client";
 import { agentRuns, type RunStatus } from "../schema/agent-runs";
 import type { AgentRun, NewAgentRun } from "../types";
+import { invariant } from "../lib/invariant";
+
+// Port note: these actions stay async. Each awaits one drizzle query and has no failure of its own.
 
 export async function createAgentRun(
   db: KernelDatabase,
   data: NewAgentRun,
 ): Promise<AgentRun> {
   const [row] = await db.insert(agentRuns).values(data).returning();
+  invariant(row, "an insert with returning() gives back the agent run row");
   return row;
 }
 
@@ -43,6 +47,7 @@ export async function upsertAgentRun(
       },
     })
     .returning();
+  invariant(row, "an insert with returning() gives back the agent run row");
   return row;
 }
 
@@ -56,7 +61,7 @@ export async function updateAgentRunStatus(
   status: RunStatus,
   opts?: {
     endedAt?: string;
-    outboundEventId?: string;
+    outboundEventId?: string | undefined;
     usageInputTokens?: number;
     usageOutputTokens?: number;
     usageCacheRead?: number;
@@ -90,6 +95,7 @@ export async function updateAgentRunStatus(
     })
     .where(eq(agentRuns.id, runId))
     .returning();
+  invariant(row, "an insert with returning() gives back the agent run row");
   return row;
 }
 
@@ -108,6 +114,7 @@ export async function updateAgentRunInboundEvent(
     .set({ inboundEventId })
     .where(eq(agentRuns.id, runId))
     .returning();
+  invariant(row, "an insert with returning() gives back the agent run row");
   return row;
 }
 

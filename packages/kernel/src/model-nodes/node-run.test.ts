@@ -153,7 +153,7 @@ describe("runModelNode", () => {
 
 	test("ids are allocated before the start write; the engine runs only after the claim committed", async () => {
 		let started: NodeIds | undefined;
-		let seenInsideEngine: { runStatus?: string; sessionKind?: string; inbound?: string | null; startType?: string } = {};
+		let seenInsideEngine: { runStatus?: string | undefined; sessionKind?: string | undefined; inbound?: string | null | undefined; startType?: string | undefined } = {};
 		const parent = await temp.seedParentRun();
 		const result = await runModelNode(
 			contextFor(temp.db),

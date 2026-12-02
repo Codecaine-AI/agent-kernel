@@ -3,6 +3,11 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { AgentContextResolver } from "../context";
 import type { StateModule, WindowPolicy } from "../state/types";
 import { validateAgentManifestShape } from "./agent-manifest-schema";
+import { Schema } from "effect"
+import { Effect } from "effect";
+
+import { runSync } from "../lib/run";
+import { AgentDefinitionError } from "./spawner-tool";
 
 export {
 	AGENT_MANIFEST_SCHEMA_ID,
@@ -25,14 +30,16 @@ export {
 	type SpawnerToolMeta,
 } from "./spawner-tool";
 
-export interface AgentVariableDeclaration {
-	default?: unknown;
-	description?: string;
-	optional?: boolean;
-	required?: boolean;
-}
+export const AgentVariableDeclaration = Schema.Struct({
+  default: Schema.mutableKey(Schema.optional(Schema.Unknown)),
+  description: Schema.mutableKey(Schema.optional(Schema.String)),
+  optional: Schema.mutableKey(Schema.optional(Schema.Boolean)),
+  required: Schema.mutableKey(Schema.optional(Schema.Boolean))
+})
+export type AgentVariableDeclaration = typeof AgentVariableDeclaration.Type
 
-export type AgentExtensionsConfig = true | string[] | false;
+export const AgentExtensionsConfig = Schema.Union([Schema.Literal(true), Schema.mutable(Schema.Array(Schema.String)), Schema.Literal(false)])
+export type AgentExtensionsConfig = typeof AgentExtensionsConfig.Type
 
 /**
  * Optional `state` block in agent.json. Declaring a window policy activates
@@ -49,13 +56,14 @@ export type AgentPrivateTools<TRuntime = unknown> = (
 	runtime?: TRuntime,
 ) => void | Promise<void>;
 
-export interface AgentVariantDefinition {
-	model?: string;
-	thinking?: string;
-	maxTurns?: number;
-	runInBackground?: boolean;
-	displayLabel?: string;
-}
+export const AgentVariantDefinition = Schema.Struct({
+  model: Schema.mutableKey(Schema.optional(Schema.String)),
+  thinking: Schema.mutableKey(Schema.optional(Schema.String)),
+  maxTurns: Schema.mutableKey(Schema.optional(Schema.Number)),
+  runInBackground: Schema.mutableKey(Schema.optional(Schema.Boolean)),
+  displayLabel: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type AgentVariantDefinition = typeof AgentVariantDefinition.Type
 
 /**
  * The agent manifest — the pure-data contents of an agent directory's
@@ -70,7 +78,8 @@ export interface AgentVariantDefinition {
  * "any": standalone-safe; sidecars must load under plain Node (doctor
  * verifies this).
  */
-export type AgentHost = "app" | "any";
+export const AgentHost = Schema.Literals(["app", "any"])
+export type AgentHost = typeof AgentHost.Type
 
 export interface AgentManifest {
 	$schema?: string;
@@ -134,12 +143,15 @@ export function normalizeAgentManifest(
  */
 export function defineAgent(manifest: AgentManifest): NormalizedAgentManifest {
 	const shape = validateAgentManifestShape(manifest);
-	if (!shape.valid) {
-		throw new Error(
-			`defineAgent: invalid agent manifest\n  - ${shape.errors.join("\n  - ")}`,
-		);
-	}
-	return normalizeAgentManifest(manifest);
+	return runSync(
+		shape.valid
+			? Effect.sync(() => normalizeAgentManifest(manifest))
+			: Effect.fail(
+					new AgentDefinitionError({
+						message: `defineAgent: invalid agent manifest\n  - ${shape.errors.join("\n  - ")}`,
+					}),
+				),
+	);
 }
 
 export function defineContext<TResolver extends AgentContextResolver>(

@@ -82,7 +82,7 @@ describe("openKernelDatabaseReadOnly", () => {
       loop_path: null,
     };
 
-    const [listed] = await listContainersForKernel(db, "kern-1");
+    const listed = (await listContainersForKernel(db, "kern-1"))[0]!;
     expect(listed).toMatchObject({ id: "c1", appKey: ["req-1"], ...untagged });
     expect(await getContainer(db, "c1")).toEqual(listed);
     expect(await listChildContainers(db, "c1")).toEqual([]);

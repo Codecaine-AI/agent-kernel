@@ -30,38 +30,39 @@ import type {
 } from "../types";
 import { isSqliteBusyError } from "../upgrade";
 import type { UsageDelta } from "./usage";
+import { Effect, Schedule } from "effect";
+import { attempt, type ForeignFailure, runPromise } from "../lib/run";
 
 /** The transaction handle `db.transaction` passes to its (synchronous) callback. */
 export type KernelTx = Parameters<Parameters<KernelDatabase["transaction"]>[0]>[0];
 
-/** SQLITE_BUSY on BEGIN IMMEDIATE is retried with these waits, outside the transaction. */
-const BUSY_RETRY_DELAYS_MS = [50, 100, 200, 400, 800] as const;
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+/**
+ * SQLITE_BUSY on BEGIN IMMEDIATE is retried 5 times, outside the
+ * transaction, with waits of 50, 100, 200, 400 and 800 ms.
+ */
+const BUSY_RETRY = {
+  schedule: Schedule.exponential("50 millis"),
+  times: 5,
+  while: (failure: ForeignFailure) => isSqliteBusyError(failure.cause),
+};
 
 /**
  * Run a synchronous callback in one `BEGIN IMMEDIATE` transaction. Any throw
- * inside rolls everything back and rejects. SQLITE_BUSY is retried 5 times
- * (50, 100, 200, 400, 800 ms); a rolled-back attempt left nothing behind, so
- * rerunning it is safe. The rest parameter rejects promise-returning
- * callbacks at compile time.
+ * inside rolls everything back and rejects with that error. SQLITE_BUSY is
+ * retried 5 times (50, 100, 200, 400, 800 ms); a rolled-back attempt left
+ * nothing behind, so rerunning it is safe. The rest parameter rejects
+ * promise-returning callbacks at compile time.
  */
-export async function runImmediateTransaction<T>(
+export function runImmediateTransaction<T>(
   db: KernelDatabase,
   fn: (tx: KernelTx) => T,
   ..._syncOnly: T extends PromiseLike<unknown> ? [never] : []
 ): Promise<T> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return db.transaction(fn, { behavior: "immediate" });
-    } catch (error) {
-      const delay = BUSY_RETRY_DELAYS_MS[attempt];
-      if (!isSqliteBusyError(error) || delay === undefined) throw error;
-      await sleep(delay);
-    }
-  }
+  return runPromise(
+    attempt("BEGIN IMMEDIATE transaction", () =>
+      db.transaction(fn, { behavior: "immediate" }),
+    ).pipe(Effect.retry(BUSY_RETRY)),
+  );
 }
 
 /**

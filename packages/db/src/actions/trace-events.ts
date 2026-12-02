@@ -4,6 +4,9 @@ import type { KernelDatabase } from "../client";
 import { traceEvents } from "../schema/trace-events";
 import type { TraceEventRow } from "../types";
 import { runImmediateTransaction, traceEventToRow } from "./tx-local";
+import { Schema } from "effect"
+
+// Port note: these actions stay async. Each awaits one drizzle query and has no failure of its own.
 
 /**
  * Idempotent batch insert keyed by event_id (INSERT OR IGNORE) — replaying
@@ -24,11 +27,12 @@ export async function insertTraceEventsBatch(
   return inserted.length;
 }
 
-export interface ListTraceEventsOptions {
-  typeFilter?: string[];
-  after?: string;
-  limit?: number;
-}
+export const ListTraceEventsOptions = Schema.Struct({
+  typeFilter: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
+  after: Schema.mutableKey(Schema.optional(Schema.String)),
+  limit: Schema.mutableKey(Schema.optional(Schema.Number))
+})
+export type ListTraceEventsOptions = typeof ListTraceEventsOptions.Type
 
 export async function listTraceEventsForContainer(
   db: KernelDatabase,

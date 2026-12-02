@@ -19,31 +19,35 @@ import type {
 	TraceTags,
 	TurnUsage,
 } from "@codecaine-ai/agent-kernel-protocol";
+import { Data, Schema } from "effect"
 
 export type { AbstainReason, ConfidenceSource, Decision, ThresholdApplied };
 
-export type JsonPrimitive = string | number | boolean | null;
+export const JsonPrimitive = Schema.NullOr(Schema.Union([Schema.String, Schema.Number, Schema.Boolean]))
+export type JsonPrimitive = typeof JsonPrimitive.Type
 export type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
 export type JsonObject = { [key: string]: JsonValue };
 
 // ── scope shared by every node ────────────────────────────────────────────────
 
-export type NodeTrigger = "post-run" | "judge" | "parent-tool" | "system" | "operator";
+export const NodeTrigger = Schema.Literals(["post-run", "judge", "parent-tool", "system", "operator"])
+export type NodeTrigger = typeof NodeTrigger.Type
 
-export interface NodeIds {
-	containerId: string;
-	/** call/decision only; "" for steps and gates. */
-	sessionId: string;
-	/** call/decision: the node's own run. step/gate: the parent run or "". */
-	runId: string;
-	parentRunId?: string;
-}
+export const NodeIds = Schema.Struct({
+  containerId: Schema.mutableKey(Schema.String),
+  /** call/decision only; "" for steps and gates. */
+  sessionId: Schema.mutableKey(Schema.String),
+  /** call/decision: the node's own run. step/gate: the parent run or "". */
+  runId: Schema.mutableKey(Schema.String),
+  parentRunId: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type NodeIds = typeof NodeIds.Type
 
 export interface NodeScopeOptions {
 	/** Defaults to the parent run's container, then the ambient RunContext container. Required if neither exists. */
 	containerId?: string;
 	/** The run this node describes. Must exist in this kernel's DB (FK). Defaults to the ambient RunContext run. */
-	parentRunId?: string;
+	parentRunId?: string | undefined;
 	parentToolUseId?: string;
 	displayLabel?: string;
 	/** Trace tags sent as `X-Trace-*` headers on the engine request. Defaults to the ambient RunContext tags. */
@@ -55,15 +59,8 @@ export interface NodeScopeOptions {
 	onNodeStarted?: (ids: NodeIds) => void;
 }
 
-export type KernelNodeErrorCode =
-	| "no-db"
-	| "no-container"
-	| "unknown-parent-run"
-	| "no-engine"
-	| "unknown-function"
-	| "invalid-request"
-	| "row-write-failed"
-	| "in-flight-elsewhere";
+export const KernelNodeErrorCode = Schema.Literals(["no-db", "no-container", "unknown-parent-run", "no-engine", "unknown-function", "invalid-request", "row-write-failed", "in-flight-elsewhere"])
+export type KernelNodeErrorCode = typeof KernelNodeErrorCode.Type
 
 export interface KernelNodeErrorOptions {
 	cause?: unknown;
@@ -75,19 +72,23 @@ export interface KernelNodeErrorOptions {
 	executionError?: unknown;
 }
 
-export class KernelNodeError extends Error {
+export class KernelNodeError extends Data.TaggedError("KernelNodeError")<{
 	readonly code: KernelNodeErrorCode;
+	readonly message: string;
+	readonly cause?: unknown;
 	readonly value?: unknown;
 	readonly gateResult?: GateResult;
 	readonly executionError?: unknown;
-
+}> {
 	constructor(code: KernelNodeErrorCode, message?: string, options: KernelNodeErrorOptions = {}) {
-		super(message ?? code, options.cause !== undefined ? { cause: options.cause } : undefined);
-		this.name = "KernelNodeError";
-		this.code = code;
-		if ("value" in options) this.value = options.value;
-		if (options.gateResult !== undefined) this.gateResult = options.gateResult;
-		if ("executionError" in options) this.executionError = options.executionError;
+		super({
+			code,
+			message: message ?? code,
+			...(options.cause !== undefined && { cause: options.cause }),
+			...("value" in options && { value: options.value }),
+			...(options.gateResult !== undefined && { gateResult: options.gateResult }),
+			...("executionError" in options && { executionError: options.executionError }),
+		});
 	}
 }
 
@@ -117,28 +118,30 @@ export interface KernelCallOptions extends NodeScopeOptions {
 	reasoning?: "low" | "medium" | "high";
 }
 
-export interface CallManifest {
-	$schema: "agent-kernel/call-v1";
-	name: string;
-	description: string;
-	model?: string;
-	/** Reserved, ignored in v1. */
-	exposeAsTool?: boolean;
-}
+export const CallManifest = Schema.Struct({
+  $schema: Schema.mutableKey(Schema.Literal("agent-kernel/call-v1")),
+  name: Schema.mutableKey(Schema.String),
+  description: Schema.mutableKey(Schema.String),
+  model: Schema.mutableKey(Schema.optional(Schema.String)),
+  /** Reserved, ignored in v1. */
+  exposeAsTool: Schema.mutableKey(Schema.optional(Schema.Boolean))
+})
+export type CallManifest = typeof CallManifest.Type
 
-export interface ResolvedRoute {
-	/** "codex-lb/gpt-5.6-sol" */
-	modelRef: string;
-	provider: string;
-	modelId: string;
-	/** Pi api id, e.g. "openai-responses". */
-	api: string;
-	baseUrl: string;
-	/** Never persisted; listed in `secrets`. */
-	apiKey?: string;
-	headers: Record<string, string>;
-	reasoning: "low" | "medium" | "high";
-}
+export const ResolvedRoute = Schema.Struct({
+  /** "codex-lb/gpt-5.6-sol" */
+  modelRef: Schema.mutableKey(Schema.String),
+  provider: Schema.mutableKey(Schema.String),
+  modelId: Schema.mutableKey(Schema.String),
+  /** Pi api id, e.g. "openai-responses". */
+  api: Schema.mutableKey(Schema.String),
+  baseUrl: Schema.mutableKey(Schema.String),
+  /** Never persisted; listed in `secrets`. */
+  apiKey: Schema.mutableKey(Schema.optional(Schema.String)),
+  headers: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.String))),
+  reasoning: Schema.mutableKey(Schema.Literals(["low", "medium", "high"]))
+})
+export type ResolvedRoute = typeof ResolvedRoute.Type
 
 export interface EngineAttempt {
 	transport: "baml-http" | "pi";
@@ -157,14 +160,8 @@ export interface EngineAttempt {
 	response: { status: number; headers: Record<string, string>; body: unknown } | { sse: unknown[] } | null;
 }
 
-export type CallFailure =
-	| { kind: "parse"; message: string; rawOutput: string }
-	| { kind: "http"; status: number; rawResponse?: string }
-	| { kind: "timeout" }
-	| { kind: "aborted" }
-	| { kind: "finish_reason"; finishReason?: string; rawOutput: string }
-	| { kind: "route"; message: string }
-	| { kind: "other"; message: string };
+export const CallFailure = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("parse")), message: Schema.mutableKey(Schema.String), rawOutput: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("http")), status: Schema.mutableKey(Schema.Number), rawResponse: Schema.mutableKey(Schema.optional(Schema.String)) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("timeout")) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("aborted")) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("finish_reason")), finishReason: Schema.mutableKey(Schema.optional(Schema.String)), rawOutput: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("route")), message: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("other")), message: Schema.mutableKey(Schema.String) })])
+export type CallFailure = typeof CallFailure.Type
 
 export interface PiTransportRequest {
 	systemPrompt?: string;
@@ -220,45 +217,48 @@ export interface CallEngine<C> {
 	invoke<K extends FnName<C>>(req: CallEngineInvokeRequest<C, K>): Promise<CallEngineOutcome<C, K>>;
 }
 
-export class KernelCallError extends Error {
+export class KernelCallError extends Data.TaggedError("KernelCallError")<{
 	readonly runId: string;
 	/** Its message never contains prompts or raw output. */
 	readonly failure: CallFailure;
-
+	readonly message: string;
+}> {
 	constructor(functionName: string, runId: string, failure: CallFailure) {
-		super(`${functionName} failed: ${failure.kind}`);
-		this.name = "KernelCallError";
-		this.runId = runId;
-		this.failure = failure;
+		super({ runId, failure, message: `${functionName} failed: ${failure.kind}` });
 	}
 }
 
 // ── kernel.decide ─────────────────────────────────────────────────────────────
 
-export interface BoolQuestion {
-	type: "bool";
-	instructions: string;
-	criteria: { true: string; false: string };
-	passAt?: number;
-	failAt?: number;
-}
-export interface ChoiceQuestion {
-	type: "choice";
-	instructions: string;
-	criteria: Record<string, string>;
-	minTop?: number;
-	minMargin?: number;
-}
-export interface ScoreQuestion {
-	type: "score";
-	instructions: string;
-	criteria: string[];
-	abstainBelow?: number;
-}
-export type DecisionQuestion = BoolQuestion | ChoiceQuestion | ScoreQuestion;
+export const BoolQuestion = Schema.Struct({
+  type: Schema.mutableKey(Schema.Literal("bool")),
+  instructions: Schema.mutableKey(Schema.String),
+  criteria: Schema.mutableKey(Schema.Struct({ true: Schema.mutableKey(Schema.String), false: Schema.mutableKey(Schema.String) })),
+  passAt: Schema.mutableKey(Schema.optional(Schema.Number)),
+  failAt: Schema.mutableKey(Schema.optional(Schema.Number))
+})
+export type BoolQuestion = typeof BoolQuestion.Type
+export const ChoiceQuestion = Schema.Struct({
+  type: Schema.mutableKey(Schema.Literal("choice")),
+  instructions: Schema.mutableKey(Schema.String),
+  criteria: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.String))),
+  minTop: Schema.mutableKey(Schema.optional(Schema.Number)),
+  minMargin: Schema.mutableKey(Schema.optional(Schema.Number))
+})
+export type ChoiceQuestion = typeof ChoiceQuestion.Type
+export const ScoreQuestion = Schema.Struct({
+  type: Schema.mutableKey(Schema.Literal("score")),
+  instructions: Schema.mutableKey(Schema.String),
+  criteria: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  abstainBelow: Schema.mutableKey(Schema.optional(Schema.Number))
+})
+export type ScoreQuestion = typeof ScoreQuestion.Type
+export const DecisionQuestion = Schema.Union([BoolQuestion, ChoiceQuestion, ScoreQuestion])
+export type DecisionQuestion = typeof DecisionQuestion.Type
 export type DecisionState = JsonObject | string;
 
-export type DecisionEngineId = "jev" | "openai-decisions" | "pi-ai" | "baml";
+export const DecisionEngineId = Schema.Literals(["jev", "openai-decisions", "pi-ai", "baml"])
+export type DecisionEngineId = typeof DecisionEngineId.Type
 
 export interface KernelDecideOptions<Q extends Record<string, DecisionQuestion>> extends NodeScopeOptions {
 	questions: Q;
@@ -272,18 +272,8 @@ export interface KernelDecideOptions<Q extends Record<string, DecisionQuestion>>
 	maxRetries?: number;
 }
 
-export type EngineErrorKind =
-	| "aborted"
-	| "timeout"
-	| "auth"
-	| "too-large"
-	| "unknown-model"
-	| "invalid-request"
-	| "rate-limit"
-	| "refusal"
-	| "provider"
-	| "not-configured"
-	| "malformed-answer";
+export const EngineErrorKind = Schema.Literals(["aborted", "timeout", "auth", "too-large", "unknown-model", "invalid-request", "rate-limit", "refusal", "provider", "not-configured", "malformed-answer"])
+export type EngineErrorKind = typeof EngineErrorKind.Type
 
 export interface DecisionOutcome<Q extends Record<string, DecisionQuestion>> {
 	decisionName: string;
@@ -351,51 +341,53 @@ export interface EngineRequest {
 	/** Pi rejects a server Retry-After above this (it does not shorten it). */
 	maxRetryDelayMs?: number;
 }
-export interface EngineAnswer {
-	type: "bool" | "choice" | "score";
-	probability?: number;
-	choice?: string;
-	score?: number;
-	distribution?: Record<string, number>;
-	confidence?: number;
-}
-export interface EngineResult {
-	ok: boolean;
-	engine: DecisionEngineId;
-	api: string;
-	provider: string;
-	requestedModel: string;
-	resolvedModel: string;
-	answers: Record<string, EngineAnswer>;
-	usage?: { inputTokens: number; outputTokens: number };
-	latencyMs: number;
-	attempts: number;
-	startedAtMs: number;
-	error?: { kind: EngineErrorKind; message: string; httpStatus?: number };
-	/** Already scrubbed by the engine. */
-	wireRequest?: unknown;
-	wireResponse?: unknown;
-	/** Credential values captured from outbound request headers; used for the kernel's second scrub pass; never persisted. */
-	secrets: string[];
-}
+export const EngineAnswer = Schema.Struct({
+  type: Schema.mutableKey(Schema.Literals(["bool", "choice", "score"])),
+  probability: Schema.mutableKey(Schema.optional(Schema.Number)),
+  choice: Schema.mutableKey(Schema.optional(Schema.String)),
+  score: Schema.mutableKey(Schema.optional(Schema.Number)),
+  distribution: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.Number)))),
+  confidence: Schema.mutableKey(Schema.optional(Schema.Number))
+})
+export type EngineAnswer = typeof EngineAnswer.Type
+export const EngineResult = Schema.Struct({
+  ok: Schema.mutableKey(Schema.Boolean),
+  engine: Schema.mutableKey(DecisionEngineId),
+  api: Schema.mutableKey(Schema.String),
+  provider: Schema.mutableKey(Schema.String),
+  requestedModel: Schema.mutableKey(Schema.String),
+  resolvedModel: Schema.mutableKey(Schema.String),
+  answers: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(EngineAnswer))),
+  usage: Schema.mutableKey(Schema.optional(Schema.Struct({ inputTokens: Schema.mutableKey(Schema.Number), outputTokens: Schema.mutableKey(Schema.Number) }))),
+  latencyMs: Schema.mutableKey(Schema.Number),
+  attempts: Schema.mutableKey(Schema.Number),
+  startedAtMs: Schema.mutableKey(Schema.Number),
+  error: Schema.mutableKey(Schema.optional(Schema.Struct({ kind: Schema.mutableKey(EngineErrorKind), message: Schema.mutableKey(Schema.String), httpStatus: Schema.mutableKey(Schema.optional(Schema.Number)) }))),
+  /** Already scrubbed by the engine. */
+  wireRequest: Schema.mutableKey(Schema.optional(Schema.Unknown)),
+  wireResponse: Schema.mutableKey(Schema.optional(Schema.Unknown)),
+  /** Credential values captured from outbound request headers; used for the kernel's second scrub pass; never persisted. */
+  secrets: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type EngineResult = typeof EngineResult.Type
 /** Never rejects. */
 export interface DecisionEngine {
 	classify(request: EngineRequest): Promise<EngineResult>;
 }
 
-export class KernelDecideValidationError extends Error {
+export class KernelDecideValidationError extends Data.TaggedError("KernelDecideValidationError")<{
 	readonly issues: string[];
-
+	readonly message: string;
+}> {
 	constructor(issues: string[]) {
-		super(`invalid decision request: ${issues.length} issue${issues.length === 1 ? "" : "s"}`);
-		this.name = "KernelDecideValidationError";
-		this.issues = issues;
+		super({ issues, message: `invalid decision request: ${issues.length} issue${issues.length === 1 ? "" : "s"}` });
 	}
 }
 
 // ── kernel.step / kernel.gate ─────────────────────────────────────────────────
 
-export type StepAttributeValue = string | number | boolean | null;
+export const StepAttributeValue = Schema.NullOr(Schema.Union([Schema.String, Schema.Number, Schema.Boolean]))
+export type StepAttributeValue = typeof StepAttributeValue.Type
 
 export interface StepSpan {
 	readonly spanId: string;
@@ -408,7 +400,7 @@ export interface StepSpan {
 
 export interface KernelStepOptions<T = unknown> {
 	containerId?: string;
-	parentRunId?: string;
+	parentRunId?: string | undefined;
 	/** Start facts; never prompts or outputs. */
 	attributes?: Record<string, StepAttributeValue>;
 	/** Deterministic spanId → event dedupe only. */
@@ -417,7 +409,8 @@ export interface KernelStepOptions<T = unknown> {
 	summarize?: (result: T) => JsonValue;
 }
 
-export type GateStepOutcome = boolean | { result: "pass" | "fail" | "abstain"; value?: JsonPrimitive; reason?: string };
+export const GateStepOutcome = Schema.Union([Schema.Boolean, Schema.Struct({ result: Schema.mutableKey(Schema.Literals(["pass", "fail", "abstain"])), value: Schema.mutableKey(Schema.optional(JsonPrimitive)), reason: Schema.mutableKey(Schema.optional(Schema.String)) })])
+export type GateStepOutcome = typeof GateStepOutcome.Type
 
 export type GateCheckSpec =
 	| {
@@ -438,14 +431,15 @@ export type GateCheckSpec =
 
 export interface KernelGateOptions {
 	containerId?: string;
-	parentRunId?: string;
+	parentRunId?: string | undefined;
 	requestId?: string;
 	/** Default "never": every check runs and is traced. */
 	stopOn?: "never" | "fail";
 	signal?: AbortSignal;
 }
 
-export type CheckResult = "pass" | "fail" | "abstain" | "skipped";
+export const CheckResult = Schema.Literals(["pass", "fail", "abstain", "skipped"])
+export type CheckResult = typeof CheckResult.Type
 
 export interface GateCheckResult {
 	name: string;
@@ -476,16 +470,14 @@ export interface GateResult {
 	durationMs: number;
 }
 
-export class KernelGateError extends Error {
+export class KernelGateError extends Data.TaggedError("KernelGateError")<{
 	readonly gateResult: GateResult;
-	override readonly cause: unknown;
-
+	readonly cause: unknown;
+	readonly message: string;
+}> {
 	constructor(gateResult: GateResult, cause: unknown) {
 		const code = cause instanceof KernelNodeError ? cause.code : "error";
-		super(`gate ${gateResult.gateName} failed: ${code}`);
-		this.name = "KernelGateError";
-		this.gateResult = gateResult;
-		this.cause = cause;
+		super({ gateResult, cause, message: `gate ${gateResult.gateName} failed: ${code}` });
 	}
 }
 

@@ -107,7 +107,7 @@ export interface TurnUsage {
 export interface AgentSessionStartData {
   agent_type: string;
   model: string;
-  model_alias?: string;
+  model_alias?: string | undefined;
 }
 
 export interface AgentSessionEndData {
@@ -115,24 +115,24 @@ export interface AgentSessionEndData {
   input_tokens?: number;
   output_tokens?: number;
   cost?: number;
-  error_message?: string;
+  error_message?: string | undefined;
 }
 
 export interface AgentRunStartData {
   run_id: string;
   agent_name: string;
-  parent_run_id?: string;
+  parent_run_id?: string | undefined;
   container_id?: string;
-  phase?: string; // "spec" | "plan" | "build"
-  parent_tool_use_id?: string;
-  display_label?: string;
+  phase?: string | undefined; // "spec" | "plan" | "build"
+  parent_tool_use_id?: string | undefined;
+  display_label?: string | undefined;
 }
 
 export interface AgentRunEndData {
   run_id: string;
   agent_name: string;
   status: "ok" | "error";
-  error_message?: string;
+  error_message?: string | undefined;
   /** Usage rolled up across the run's turns (populated from Phase 2). */
   usage?: TurnUsage;
 }
@@ -152,23 +152,23 @@ export interface RunSteeredData {
 // ─── Pi Lifecycle ───────────────────────────────────────────────────────────
 
 export interface PiAgentStartData {
-  prompt_summary?: string;
+  prompt_summary?: string | undefined;
 }
 
 export interface PiAgentEndData {
   status: "ok" | "error";
-  error_message?: string;
-  input_tokens?: number;
-  output_tokens?: number;
+  error_message?: string | undefined;
+  input_tokens?: number | undefined;
+  output_tokens?: number | undefined;
 }
 
 export interface PiTurnStartData {
-  turn_number?: number;
+  turn_number?: number | undefined;
 }
 
 export interface PiTurnEndData {
-  turn_number?: number;
-  stop_reason?: string;
+  turn_number?: number | undefined;
+  stop_reason?: string | undefined;
   /** Token usage for this model call (populated from Phase 2). */
   usage?: TurnUsage;
   /** trace_blobs hash of the raw provider response (model-node turns). */
@@ -348,7 +348,7 @@ export interface AssistantMessageData {
 export interface ToolCallStartData {
   tool_use_id: string;
   tool_name: string;
-  tool_input?: Record<string, unknown>;
+  tool_input?: Record<string, unknown> | undefined;
   /** "spawner" when the tool is a declared agent-dispatch tool (D77). */
   toolKind?: "spawner";
   /** Agent names the spawner tool may dispatch; ["*"] means any (D77). */
@@ -362,8 +362,8 @@ export interface ToolCallStartData {
 export interface ToolCallEndData {
   tool_use_id: string;
   tool_name: string;
-  tool_output?: string;
-  duration_ms?: number;
+  tool_output?: string | undefined;
+  duration_ms?: number | undefined;
   /** True when the tool result was marked as an error by the tool. */
   is_error?: boolean;
   /** "spawner" when the tool is a declared agent-dispatch tool (D77). */
@@ -380,12 +380,12 @@ export interface ToolCallEndData {
 
 export interface PreToolHookData {
   tool_name: string;
-  tool_input?: Record<string, unknown>;
+  tool_input?: Record<string, unknown> | undefined;
 }
 
 export interface PostToolHookData {
   tool_name: string;
-  tool_output?: string;
+  tool_output?: string | undefined;
 }
 
 // ─── Phase Transitions ──────────────────────────────────────────────────────
@@ -560,8 +560,8 @@ export interface GateCheckRecord {
     result: "pass" | "fail" | "abstain";
     run_id: string;
     probability?: number;
-    pass_at?: number;
-    fail_at?: number;
+    pass_at?: number | undefined;
+    fail_at?: number | undefined;
     abstain_reason?: string;
   }>;
 }
@@ -578,14 +578,14 @@ export interface GateEndData {
 // ─── System ─────────────────────────────────────────────────────────────────
 
 export interface ErrorData {
-  error_type?: string;
-  error_message?: string;
-  stack_trace?: string;
+  error_type?: string | undefined;
+  error_message?: string | undefined;
+  stack_trace?: string | undefined;
 }
 
 export interface WarningData {
   message: string;
-  warning_type?: string;
+  warning_type?: string | undefined;
 }
 
 // ─── Union of all event data types ──────────────────────────────────────────

@@ -15,22 +15,23 @@ import { createModelNodeContext } from "../context";
 import { runModelNode } from "../node-run";
 import { KernelNodeError } from "../types";
 import { fakeNodeSpec } from "./fake-node";
+import { invariant } from "../../lib/invariant";
 
 const [dbPath, kernelId, containerId, requestId, markerDir] = process.argv.slice(2);
-if (!dbPath || !kernelId || !containerId || !requestId || !markerDir) {
-	throw new Error("usage: node-run-child <dbPath> <kernelId> <containerId> <requestId> <markerDir>");
-}
+invariant(
+	dbPath && kernelId && containerId && requestId && markerDir,
+	"usage: node-run-child <dbPath> <kernelId> <containerId> <requestId> <markerDir>",
+);
 
-globalThis.fetch = (async () => {
-	throw new Error("network disabled in model-node tests");
-}) as unknown as typeof fetch;
+// A fetch with no network rejects, as fetch does.
+globalThis.fetch = (() => Promise.reject(new Error("network disabled in model-node tests"))) as unknown as typeof fetch;
 const handle = openKernelDatabase({ path: dbPath });
 const ctx = createModelNodeContext({ kernelId, db: handle.db });
 
 async function waitForRelease(): Promise<void> {
 	const deadline = Date.now() + 30_000;
 	while (!existsSync(join(markerDir!, "release"))) {
-		if (Date.now() > deadline) throw new Error("child: release never came");
+		invariant(Date.now() <= deadline, "child: release never came");
 		await Bun.sleep(10);
 	}
 }

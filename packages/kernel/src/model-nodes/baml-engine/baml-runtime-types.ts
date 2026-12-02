@@ -1,3 +1,5 @@
+import { Schema } from "effect"
+
 /**
  * Structural types for the parts of `@boundaryml/baml` the adapter touches.
  *
@@ -10,16 +12,18 @@
  * the fields the failure mapping reads.
  */
 
-export interface BamlUsageLike {
-	readonly inputTokens: number | null;
-	readonly outputTokens: number | null;
-	readonly cachedInputTokens: number | null;
-}
+export const BamlUsageLike = Schema.Struct({
+  inputTokens: Schema.NullOr(Schema.Number),
+  outputTokens: Schema.NullOr(Schema.Number),
+  cachedInputTokens: Schema.NullOr(Schema.Number)
+})
+export type BamlUsageLike = typeof BamlUsageLike.Type
 
-export interface BamlTimingLike {
-	readonly startTimeUtcMs: number;
-	readonly durationMs: number | null;
-}
+export const BamlTimingLike = Schema.Struct({
+  startTimeUtcMs: Schema.Number,
+  durationMs: Schema.NullOr(Schema.Number)
+})
+export type BamlTimingLike = typeof BamlTimingLike.Type
 
 export interface BamlHttpBodyLike {
 	text(): string;

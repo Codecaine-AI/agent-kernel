@@ -14,6 +14,9 @@ import type {
 	SubagentType,
 	TraceWriterSink,
 } from "./types";
+import { invariant } from "../lib/invariant";
+
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
 
 const DEFAULT_MAX_CONCURRENT = 4;
 const DEFAULT_SUBAGENT_LINK_CUSTOM_TYPE = "agent-kernel:subagent-link";
@@ -30,25 +33,25 @@ export interface AgentSpawnResult {
 }
 
 export interface AgentSpawnOptions {
-	workingDir?: string;
+	workingDir?: string | undefined;
 	/** Primary grouping identity forwarded to the spawn pipeline. */
-	containerId?: string;
+	containerId?: string | undefined;
 	/** What opened the run — the manager forwards "parent-tool" for subagents. */
 	trigger?: RunTrigger;
 	/** Session working directory for Pi session storage. */
-	sessionDir?: string;
-	piSessionsDir?: string;
-	variables?: Record<string, unknown>;
-	parentRunId?: string;
-	parentPiSessionUuid?: string;
-	phase?: string;
-	displayLabel?: string;
-	parentToolUseId?: string;
+	sessionDir?: string | undefined;
+	piSessionsDir?: string | undefined;
+	variables?: Record<string, unknown> | undefined;
+	parentRunId?: string | undefined;
+	parentPiSessionUuid?: string | undefined;
+	phase?: string | undefined;
+	displayLabel?: string | undefined;
+	parentToolUseId?: string | undefined;
 	signal?: AbortSignal;
 	onToolActivity?: (activity: { type: "start" | "end"; toolName: string }) => void;
-	onTextDelta?: (delta: string) => void;
+	onTextDelta?: ((delta: string) => void) | undefined;
 	onSessionCreated?: (session: AgentSpawnResult["session"]) => void;
-	onTurnEnd?: (turnCount: number) => void;
+	onTurnEnd?: ((turnCount: number) => void) | undefined;
 	/** Fired by the spawn pipeline as soon as the run's identity exists. */
 	onRunStarted?: (info: { runId: string; containerId: string }) => void;
 	/** The parent run's trace tags. `{}` means no tags: the pipeline must not read the ambient run's. */
@@ -86,12 +89,12 @@ interface SpawnArgs {
 export class AgentManager {
 	private agents = new Map<string, AgentRecord>();
 	private cleanupInterval: ReturnType<typeof setInterval>;
-	private onComplete?: OnAgentComplete;
-	private onStart?: OnAgentStart;
+	private onComplete?: OnAgentComplete | undefined;
+	private onStart?: OnAgentStart | undefined;
 	private maxConcurrent: number;
 	private spawnAgent: SpawnAgentAdapter;
 	private subagentLinkCustomType: string;
-	private traceWriter?: TraceWriterSink;
+	private traceWriter?: TraceWriterSink | undefined;
 	/** run_steered emissions waiting for the run's trace identity. */
 	private deferredSteerEvents = new Map<
 		string,
@@ -116,9 +119,7 @@ export class AgentManager {
 		onStart?: OnAgentStart,
 		deps?: AgentManagerDeps,
 	) {
-		if (!deps?.spawnAgent) {
-			throw new Error("AgentManager requires a spawnAgent adapter");
-		}
+		invariant(deps?.spawnAgent, "AgentManager requires a spawnAgent adapter");
 		this.onComplete = onComplete;
 		this.onStart = onStart;
 		this.maxConcurrent = maxConcurrent;

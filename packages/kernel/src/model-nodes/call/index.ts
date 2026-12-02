@@ -36,7 +36,7 @@ import { traceTagHeaders, type CallEndData } from "@codecaine-ai/agent-kernel-pr
 import type { ModelRegistry } from "@earendil-works/pi-coding-agent";
 
 import { jsonBlob, textBlob } from "../blobs";
-import { resolveModelAlias, type CallNodeContext } from "../context";
+import { contextDb, resolveModelAlias, type CallNodeContext } from "../context";
 import {
 	requestFingerprint,
 	runModelNode,
@@ -54,7 +54,7 @@ import {
 } from "../pi-models";
 import { sumNodeUsage } from "../pricing";
 import { mergeSecrets, redactDeep, redactText } from "../redact";
-import { resolveNodeScope } from "../scope";
+import { nodeScope } from "../scope";
 import {
 	DEFAULT_CALL_REASONING,
 	DEFAULT_CALL_TIMEOUT_MS,
@@ -72,14 +72,24 @@ import {
 	type PiTransport,
 } from "../types";
 import { attemptsToEvents } from "./attempts-to-events";
+import { Effect, Schema } from "effect";
 
-type Reasoning = "low" | "medium" | "high";
+import { ForeignFailure, fromPromise, runPromise, runSync } from "../../lib/run";
+
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
+const Reasoning = Schema.Literals(["low", "medium", "high"])
+type Reasoning = typeof Reasoning.Type
 const REASONING_LEVELS: readonly string[] = ["low", "medium", "high"];
 
 /** Stands in for the arguments when the route fails: the credential set that would scrub them is unknown or refused. */
 const ROUTE_FAILURE_INPUT = { omitted: "arguments are not recorded when the route fails" } as const;
 /** call_start's input until the completion records the final one on call_end. */
-type PendingInput = { pending: true; redacted?: unknown };
+const PendingInput = Schema.Struct({
+  pending: Schema.mutableKey(Schema.Literal(true)),
+  redacted: Schema.mutableKey(Schema.optional(Schema.Unknown))
+})
+type PendingInput = typeof PendingInput.Type
 
 /** What one call node resolves to; KernelCallError is thrown after the completion committed. */
 type CallOutcome = { ok: true; value: unknown } | { ok: false; error: KernelCallError };
@@ -91,34 +101,44 @@ export function createCall<TCalls>(ctx: CallNodeContext<TCalls>): KernelCallFn<T
 	const calls = ctx.calls;
 	if (calls) validateCallsConfig(calls);
 
-	return async <K extends FnName<TCalls>>(
+	return <K extends FnName<TCalls>>(
 		name: K,
 		args: CallArgs<TCalls, K>,
 		opts: KernelCallOptions = {},
-	): Promise<KernelCallResult<TCalls, K>> => {
+	): Promise<KernelCallResult<TCalls, K>> => runPromise(callNode(ctx, calls, name, args, opts));
+}
+
+/** One kernel.call: validate, resolve scope and route, then run the node and give its value. */
+const callNode = Effect.fnUntraced(function* <TCalls, K extends FnName<TCalls>>(
+	ctx: CallNodeContext<TCalls>,
+	calls: KernelCallsConfig<TCalls> | undefined,
+	name: K,
+	args: CallArgs<TCalls, K>,
+	opts: KernelCallOptions,
+): Effect.fn.Return<KernelCallResult<TCalls, K>, KernelNodeError | KernelCallError | ForeignFailure> {
 		// 1. Validate: nothing is written on any of these failures.
-		if (!calls) throw new KernelNodeError("no-engine", "kernel.call requires config.calls with a CallEngine");
+		if (!calls) return yield* new KernelNodeError("no-engine", "kernel.call requires config.calls with a CallEngine");
 		const { engine } = calls;
 		if (!engine.functionNames().includes(name)) {
-			throw new KernelNodeError("unknown-function", `${name} is not a function of the configured call engine`);
+			return yield* new KernelNodeError("unknown-function", `${name} is not a function of the configured call engine`);
 		}
 		const timeoutMs = opts.timeoutMs ?? calls.defaultTimeoutMs ?? DEFAULT_CALL_TIMEOUT_MS;
 		if (!isPositiveFinite(timeoutMs)) {
-			throw new KernelNodeError("invalid-request", `${name}: timeoutMs must be a positive finite number`);
+			return yield* new KernelNodeError("invalid-request", `${name}: timeoutMs must be a positive finite number`);
 		}
 		const reasoning = opts.reasoning ?? calls.reasoning ?? DEFAULT_CALL_REASONING;
 		if (!REASONING_LEVELS.includes(reasoning)) {
-			throw new KernelNodeError("invalid-request", `${name}: reasoning must be low, medium or high`);
+			return yield* new KernelNodeError("invalid-request", `${name}: reasoning must be low, medium or high`);
 		}
 		const modelRef = opts.model ?? engine.manifest(name)?.model ?? ctx.models.defaults.call;
 		if (!modelRef) {
-			throw new KernelNodeError(
+			return yield* new KernelNodeError(
 				"invalid-request",
 				`${name}: no model; pass opts.model, set the manifest model, or set models.defaults.call`,
 			);
 		}
-		const db = ctx.db();
-		const scope = await resolveNodeScope(
+		const db = yield* contextDb(ctx);
+		const scope = yield* nodeScope(
 			{
 				...(opts.containerId !== undefined && { containerId: opts.containerId }),
 				...(opts.parentRunId !== undefined && { parentRunId: opts.parentRunId }),
@@ -133,7 +153,7 @@ export function createCall<TCalls>(ctx: CallNodeContext<TCalls>): KernelCallFn<T
 
 		// 2. Model and route. A route failure is recorded below, not thrown here.
 		const model = resolveModelAlias(modelRef, ctx.models.aliases);
-		const route = await resolveRoute(ctx, model, reasoning, traceHeaders);
+		const route = yield* resolveRoute(ctx, model, reasoning, traceHeaders);
 		const preflight = route.ok ? route.secrets : [];
 		const promptHash = engine.promptHash(name);
 		// The claim's placeholder input; the final input lands on call_end (see the header).
@@ -147,9 +167,8 @@ export function createCall<TCalls>(ctx: CallNodeContext<TCalls>): KernelCallFn<T
 		);
 		const provider = route.ok ? route.route.provider : splitModelRef(model)?.provider;
 
-		let outcome: CallOutcome;
-		try {
-			const result = await runModelNode<CallOutcome>(ctx, {
+		const result = yield* fromPromise("runModelNode", () =>
+			runModelNode<CallOutcome>(ctx, {
 				kind: "call",
 				name,
 				scope,
@@ -192,24 +211,29 @@ export function createCall<TCalls>(ctx: CallNodeContext<TCalls>): KernelCallFn<T
 						promptHash,
 						...(opts.signal !== undefined && { callerSignal: opts.signal }),
 					}),
-				async replay({ db: replayDb, ids, events }) {
-					const end = events.find((event) => event.type === "call_end")?.eventData as CallEndData | undefined;
-					const hash = end?.status === "ok" ? end.output_blob_hash : undefined;
-					const blob = hash ? await getTraceBlob(replayDb, hash) : null;
-					if (!blob) {
-						throw new KernelNodeError("row-write-failed", `call ${name}: run ${ids.runId} has no stored output to replay`);
-					}
-					return { ok: true, value: JSON.parse(Buffer.from(blob.data).toString("utf8")) as unknown };
-				},
-			});
-			outcome = result.outcome;
-		} catch (error) {
-			throw withCallValue(error);
-		}
-		if (!outcome.ok) throw outcome.error;
+				replay: ({ db: replayDb, ids, events }) =>
+					Effect.gen(function* () {
+						const end = events.find((event) => event.type === "call_end")?.eventData as CallEndData | undefined;
+						const hash = end?.status === "ok" ? end.output_blob_hash : undefined;
+						const blob = hash ? yield* fromPromise("getTraceBlob", () => getTraceBlob(replayDb, hash)) : null;
+						if (!blob) {
+							return yield* new KernelNodeError(
+								"row-write-failed",
+								`call ${name}: run ${ids.runId} has no stored output to replay`,
+							);
+						}
+						const outcome: CallOutcome = {
+							ok: true,
+							value: JSON.parse(Buffer.from(blob.data).toString("utf8")) as unknown,
+						};
+						return outcome;
+					}),
+			}),
+		).pipe(Effect.mapError(withCallValue));
+		const outcome = result.outcome;
+		if (!outcome.ok) return yield* outcome.error;
 		return outcome.value as KernelCallResult<TCalls, K>;
-	};
-}
+});
 
 interface ExecuteCallInput<TCalls, K extends FnName<TCalls>> {
 	engine: CallEngine<TCalls>;
@@ -455,32 +479,34 @@ function stopReasonOf(failure: CallFailure): string {
 	return "error";
 }
 
-/** Trace headers join the route headers, which the BAML transport sends. */
-async function resolveRoute<TCalls>(
+/** Trace headers join the route headers, which the BAML transport sends. A route failure is a value, never a failure. */
+function resolveRoute<TCalls>(
 	ctx: CallNodeContext<TCalls>,
 	model: string,
 	reasoning: Reasoning,
 	traceHeaders: Record<string, string>,
-): Promise<CallRoute> {
-	try {
+): Effect.Effect<CallRoute> {
+	return fromPromise("resolve the call route", async (): Promise<CallRoute> => {
 		const registry = await ctx.piModels().registry();
 		const result = await resolveCallRoute(registry, model, reasoning);
 		if (!result.ok) return result;
 		return { ...result, route: { ...result.route, headers: { ...result.route.headers, ...traceHeaders } }, registry };
-	} catch {
+	}).pipe(
 		// Pi's runtime errors can quote credential stores; the reason stays a constant (§4.7).
-		return { ok: false, failure: { kind: "route", message: ROUTE_FAILURE_MESSAGES["models-unavailable"] } };
-	}
+		Effect.orElseSucceed(
+			(): CallRoute => ({ ok: false, failure: { kind: "route", message: ROUTE_FAILURE_MESSAGES["models-unavailable"] } }),
+		),
+	);
 }
 
 /**
  * runModelNode attaches the internal outcome to a completion-write failure;
  * the caller gets the call's value instead (§4.6: `error.value`).
  */
-function withCallValue(error: unknown): unknown {
-	if (!(error instanceof KernelNodeError) || error.code !== "row-write-failed" || !isCallOutcome(error.value)) {
-		return error;
-	}
+function withCallValue(failure: ForeignFailure): KernelNodeError | ForeignFailure {
+	const error = failure.cause;
+	if (!(error instanceof KernelNodeError)) return failure;
+	if (error.code !== "row-write-failed" || !isCallOutcome(error.value)) return error;
 	const outcome = error.value;
 	return new KernelNodeError("row-write-failed", error.message, {
 		cause: error.cause,
@@ -492,17 +518,25 @@ function isCallOutcome(value: unknown): value is CallOutcome {
 	return value !== null && typeof value === "object" && typeof (value as { ok?: unknown }).ok === "boolean";
 }
 
+/** Throws KernelNodeError for an invalid `config.calls` (createKernel's sync API). */
 function validateCallsConfig<TCalls>(calls: KernelCallsConfig<TCalls>): void {
+	runSync(callsConfigProblem(calls));
+}
+
+const callsConfigProblem = <TCalls>(calls: KernelCallsConfig<TCalls>): Effect.Effect<void, KernelNodeError> => {
 	if (!calls.engine || typeof calls.engine.invoke !== "function") {
-		throw new KernelNodeError("invalid-request", "config.calls.engine must be a CallEngine");
+		return Effect.fail(new KernelNodeError("invalid-request", "config.calls.engine must be a CallEngine"));
 	}
 	if (calls.defaultTimeoutMs !== undefined && !isPositiveFinite(calls.defaultTimeoutMs)) {
-		throw new KernelNodeError("invalid-request", "config.calls.defaultTimeoutMs must be a positive finite number");
+		return Effect.fail(
+			new KernelNodeError("invalid-request", "config.calls.defaultTimeoutMs must be a positive finite number"),
+		);
 	}
 	if (calls.reasoning !== undefined && !REASONING_LEVELS.includes(calls.reasoning)) {
-		throw new KernelNodeError("invalid-request", "config.calls.reasoning must be low, medium or high");
+		return Effect.fail(new KernelNodeError("invalid-request", "config.calls.reasoning must be low, medium or high"));
 	}
-}
+	return Effect.void;
+};
 
 function isPositiveFinite(value: number): boolean {
 	return Number.isFinite(value) && value > 0;

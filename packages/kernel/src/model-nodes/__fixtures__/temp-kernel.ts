@@ -120,9 +120,8 @@ export async function createTempKernel<TCalls = unknown>(
 export function disableNetwork(): () => void {
 	const realFetch = globalThis.fetch;
 	globalThis.fetch = Object.assign(
-		async () => {
-			throw new Error("network disabled in model-node tests");
-		},
+		// A fetch with no network rejects, as fetch does.
+		() => Promise.reject(new Error("network disabled in model-node tests")),
 		{ preconnect: () => {} },
 	) as unknown as typeof fetch;
 	return () => {

@@ -2,7 +2,9 @@
   "extends": "../../tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
-    "rootDir": "src"
+    "rootDir": "src",
+    // TypeScript 7 includes no @types by default: name bun so bun:sqlite and node: imports resolve.
+    "types": ["bun"]
   },
   "include": ["src/**/*"]
 }

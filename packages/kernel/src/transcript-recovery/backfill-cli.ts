@@ -11,16 +11,18 @@
  *     [--any-container-id]
  */
 import { runBackfill } from "./backfill";
+import { Schema } from "effect"
 
-interface CliArgs {
-  jsonlDir: string;
-  dbPath: string;
-  batchSize?: number;
-  bindingType: string;
-  lifecycleType?: string;
-  subagentType?: string;
-  anyContainerId: boolean;
-}
+const CliArgs = Schema.Struct({
+  jsonlDir: Schema.mutableKey(Schema.String),
+  dbPath: Schema.mutableKey(Schema.String),
+  batchSize: Schema.mutableKey(Schema.optional(Schema.Number)),
+  bindingType: Schema.mutableKey(Schema.String),
+  lifecycleType: Schema.mutableKey(Schema.optional(Schema.String)),
+  subagentType: Schema.mutableKey(Schema.optional(Schema.String)),
+  anyContainerId: Schema.mutableKey(Schema.Boolean)
+})
+type CliArgs = typeof CliArgs.Type
 
 function usage(): never {
   console.error(

@@ -1,5 +1,9 @@
 import type { KernelSessionManagerLike, ResumeToolResultInput } from "../types";
 import { findAskCallEntryId } from "./ask-call-entry-lookup";
+import { Effect } from "effect";
+
+import { runSync } from "../../lib/run";
+import { SpawnAgentError } from "../errors";
 
 function hasRealToolResultOnBranch(
 	manager: Pick<KernelSessionManagerLike, "getBranch">,
@@ -17,19 +21,19 @@ function hasRealToolResultOnBranch(
 	return false;
 }
 
-export function appendResumeToolResult(
+export const resumeToolResult = Effect.fnUntraced(function* (
 	manager: KernelSessionManagerLike,
 	r: ResumeToolResultInput,
-): void {
+): Effect.fn.Return<void, SpawnAgentError> {
 	if (hasRealToolResultOnBranch(manager, r.toolUseId)) return;
 	if (r.contentBlocks && r.contentBlocks.length === 0) {
-		throw new Error("kernel resume: contentBlocks must be non-empty when provided");
+		return yield* new SpawnAgentError({ message: "kernel resume: contentBlocks must be non-empty when provided" });
 	}
 	const askCallEntryId = findAskCallEntryId(manager, r.toolUseId);
 	if (!askCallEntryId) {
-		throw new Error(
-			`kernel resume: no assistant entry found carrying ask toolCall ${r.toolUseId}`,
-		);
+		return yield* new SpawnAgentError({
+			message: `kernel resume: no assistant entry found carrying ask toolCall ${r.toolUseId}`,
+		});
 	}
 	manager.branch(askCallEntryId);
 	manager.appendMessage({
@@ -40,6 +44,11 @@ export function appendResumeToolResult(
 		isError: false,
 		timestamp: Date.now(),
 	});
+});
+
+/** resumeToolResult as a sync API: throws SpawnAgentError. */
+export function appendResumeToolResult(manager: KernelSessionManagerLike, r: ResumeToolResultInput): void {
+	runSync(resumeToolResult(manager, r));
 }
 
 export const _test_appendResumeToolResult = appendResumeToolResult;

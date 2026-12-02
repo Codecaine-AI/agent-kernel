@@ -7,6 +7,10 @@ import {
   type PromptRevisionSource,
 } from "../schema/prompt-revisions";
 import type { PromptRevision } from "../types";
+import { Schema } from "effect"
+import { invariant } from "../lib/invariant";
+
+// Port note: these actions stay async. Each awaits one drizzle query and has no failure of its own.
 
 export interface UpsertPromptRevisionInput {
   /** "pk1-<sha256>" of the canonicalized PromptDocument. */
@@ -42,6 +46,7 @@ export async function upsertPromptRevision(
     .from(promptRevisions)
     .where(eq(promptRevisions.hash, input.hash))
     .limit(1);
+  invariant(existing, "a revision whose insert conflicted on its hash is already stored");
   return existing;
 }
 
@@ -72,21 +77,22 @@ export async function listPromptRevisionsForAgent(
  * revision they ran (pi_agent_sessions.prompt_hash, frozen at session
  * creation), so per-revision run stats are one join.
  */
-export interface PromptRevisionStats {
+export const PromptRevisionStats = Schema.Struct({
   /** Runs executed against sessions carrying this prompt hash. */
-  runs: number;
+  runs: Schema.mutableKey(Schema.Number),
   /** Sum of input + output tokens across those runs. */
-  totalTokens: number;
+  totalTokens: Schema.mutableKey(Schema.Number),
   /** Average input + output tokens per run (0 when there are no runs). */
-  avgTokens: number;
+  avgTokens: Schema.mutableKey(Schema.Number),
   /**
    * Sum of run cost estimates. NULL when no run has a cost estimate (cost
    * data is optional — it depends on a kernel-config price table).
    */
-  cost: number | null;
+  cost: Schema.mutableKey(Schema.NullOr(Schema.Number)),
   /** Runs that ended in status 'error', 'turn-limit', or 'aborted'. */
-  failures: number;
-}
+  failures: Schema.mutableKey(Schema.Number)
+})
+export type PromptRevisionStats = typeof PromptRevisionStats.Type
 
 /**
  * Aggregate agent_runs joined to pi_agent_sessions on prompt_hash:

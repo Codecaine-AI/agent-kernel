@@ -60,6 +60,9 @@ import type {
 	PromptEditSessionStatus,
 	PromptEditThreadReply,
 } from "./types";
+import { invariant } from "../lib/invariant";
+
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
 
 export interface CreatePromptEditSessionOptions {
 	/** Name of the agent whose prompt is being edited (registry name). */
@@ -71,7 +74,7 @@ export interface CreatePromptEditSessionOptions {
 	baseHash?: string;
 	requests: PromptEditRequestInput[];
 	/** Optional operator instruction accompanying the batch. */
-	instruction?: string;
+	instruction?: string | undefined;
 	/** Declared prompt variables (agent.json `variables` keys) for validation. */
 	declaredVariables?: Iterable<string>;
 	/**
@@ -83,7 +86,7 @@ export interface CreatePromptEditSessionOptions {
 		| string
 		| undefined
 		| Promise<string | undefined>;
-	sessionId?: string;
+	sessionId?: string | undefined;
 	now?: () => string;
 	generateTransactionId?: () => string;
 }
@@ -104,7 +107,7 @@ export interface PromptEditSession {
 	readonly id: string;
 	readonly targetAgent: string;
 	readonly baseHash: string;
-	readonly instruction?: string;
+	readonly instruction?: string | undefined;
 	status(): PromptEditSessionStatus;
 	requests(): readonly PromptEditRequestEntry[];
 	proposals(): readonly PromptEditProposal[];
@@ -190,7 +193,7 @@ export function createPromptEditSession(
 	 * only charged for NEW errors, so a pre-existing invalid prompt cannot
 	 * deadlock the retry loop. */
 	const baselineErrorKeys = new Set(
-		validatePrompt(baseDocument, { declaredVariables })
+		validatePrompt(baseDocument, declaredVariables === undefined ? {} : { declaredVariables })
 			.diagnostics.filter((diagnostic) => diagnostic.severity === "error")
 			.map(diagnosticKey),
 	);
@@ -236,7 +239,7 @@ export function createPromptEditSession(
 			updated = { ...entry, ...patch };
 			return updated;
 		});
-		if (!updated) throw new Error(`prompt-edit-session: no entry ${alias}`);
+		invariant(updated, `prompt-edit-session: no entry ${alias}`);
 		return updated;
 	}
 
@@ -322,7 +325,7 @@ export function createPromptEditSession(
 			return { ok: false, failure: { kind: "compile", errors: compiled.errors } };
 		}
 
-		const validation = validatePrompt(compiled.doc, { declaredVariables });
+		const validation = validatePrompt(compiled.doc, declaredVariables === undefined ? {} : { declaredVariables });
 		const newErrors = validation.diagnostics.filter(
 			(diagnostic) =>
 				diagnostic.severity === "error" &&

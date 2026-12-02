@@ -38,11 +38,17 @@ import type {
 	KernelExtensionContext,
 	SpawnOptions,
 } from "./types";
+import { Data, Effect } from "effect";
+
+import { ForeignFailure, fromPromise, runPromise } from "../lib/run";
+
+/** A spawner tool asked for an agent it may not dispatch, or one the catalog does not have. */
+export class SpawnerDispatchError extends Data.TaggedError("SpawnerDispatchError")<{ readonly message: string }> {}
 
 export interface SpawnerBindingDeps<TRuntime = unknown> {
 	agentManager: AgentManager;
 	/** The app runtime handle (createKernel `toolRuntime`), forwarded to ctx. */
-	toolRuntime?: TRuntime;
+	toolRuntime?: TRuntime | undefined;
 	/**
 	 * Catalog membership check — the kernel passes `registry.tryGet(...)`.
 	 * When present, dispatching an agent that does not exist throws the same
@@ -68,22 +74,22 @@ function createScopedDispatch(
 	const { agentManager } = deps;
 	const kernelPi = site.pi as unknown as KernelExtensionAPI;
 	const kernelCtx = site.ctx as unknown as KernelExtensionContext;
-	return (async (
+	const dispatch = Effect.fnUntraced(function* (
 		agentName: string,
 		prompt: string,
-		opts: SpawnerDispatchOptions = {},
-	): Promise<AgentRecord | SpawnerBackgroundHandle> => {
+		opts: SpawnerDispatchOptions,
+	): Effect.fn.Return<AgentRecord | SpawnerBackgroundHandle, SpawnerDispatchError | ForeignFailure> {
 		if (!spawnAllowed(meta.spawns, agentName)) {
-			throw new Error(
-				`Spawner tool "${site.toolName}" is not allowed to dispatch agent "${agentName}" — declared spawns: [${meta.spawns
+			return yield* new SpawnerDispatchError({
+				message: `Spawner tool "${site.toolName}" is not allowed to dispatch agent "${agentName}" — declared spawns: [${meta.spawns
 					.map((name) => `"${name}"`)
 					.join(", ")}]`,
-			);
+			});
 		}
 		if (deps.hasAgent && !deps.hasAgent(agentName)) {
-			throw new Error(
-				`Spawner tool "${site.toolName}" cannot dispatch unknown agent "${agentName}" — no such agent in the catalog`,
-			);
+			return yield* new SpawnerDispatchError({
+				message: `Spawner tool "${site.toolName}" cannot dispatch unknown agent "${agentName}" — no such agent in the catalog`,
+			});
 		}
 		// Capture the parent's run identity NOW: dispatch executes inside the
 		// tool call where the async-local RunContext is live. Passing these
@@ -128,14 +134,13 @@ function createScopedDispatch(
 			};
 			return handle;
 		}
-		return agentManager.spawnAndWait(
-			kernelPi,
-			kernelCtx,
-			agentName,
-			prompt,
-			spawnOptions,
+		return yield* fromPromise("spawnAndWait", () =>
+			agentManager.spawnAndWait(kernelPi, kernelCtx, agentName, prompt, spawnOptions),
 		);
-	}) as SpawnerDispatch;
+	});
+	// The dispatch runs synchronously up to its first spawn, so the parent's RunContext is still live.
+	return ((agentName: string, prompt: string, opts: SpawnerDispatchOptions = {}) =>
+		runPromise(dispatch(agentName, prompt, opts))) as SpawnerDispatch;
 }
 
 /**

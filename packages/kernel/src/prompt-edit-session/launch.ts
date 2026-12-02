@@ -56,6 +56,8 @@ import {
 import { PROMPT_EDITOR_AGENT_NAME } from "./types";
 import type { PromptEditRequestInput } from "./types";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 export interface LaunchPromptEditSessionOptions {
 	/** The kernel's agent registry (`await kernel.registry()` / buildRegistry). */
 	registry: Pick<AgentRegistry, "tryGet">;

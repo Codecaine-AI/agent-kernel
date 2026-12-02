@@ -19,6 +19,7 @@ import type {
 	EngineResult,
 	ScoreQuestion,
 } from "../../types";
+import { invariant } from "../../../lib/invariant";
 
 export const FAKE_REF = "fake-decide/fake-jev";
 
@@ -89,7 +90,7 @@ export function answeringEngine(answers: Record<string, EngineAnswer>, extra: Pa
 
 export function countRows(db: KernelDatabase, table: string): number {
 	const [row] = db.all<{ n: number }>(sql`SELECT count(*) AS n FROM ${sql.identifier(table)}`);
-	if (typeof row?.n !== "number") throw new Error(`count(${table}) returned no number`);
+	invariant(typeof row?.n === "number", `count(${table}) returned no number`);
 	return row.n;
 }
 

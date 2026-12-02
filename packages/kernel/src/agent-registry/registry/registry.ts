@@ -15,7 +15,11 @@
  * The file form always wins when both are present; `doctor` reports the
  * shadowed folder so migration shims stay visible.
  *
- * Boot fails with an AggregateError of per-agent RegistryErrors.
+ * Boot fails with an AggregateError of per-agent RegistryErrors (the
+ * AgentRegistryValidationError of the Effect, translated at the edge).
+ *
+ * Loading and validation are Effects that fail with RegistryError. The
+ * exported API stays Promise and sync; it runs them through lib/run.ts.
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -50,33 +54,50 @@ import type {
 	AgentRegistry,
 	CatalogRootSpec,
 } from "./types";
-import { RegistryError } from "./types";
+import {
+	AgentNotFoundError,
+	AgentRegistryValidationError,
+	CatalogRootError,
+	RegistryError,
+} from "./types";
 import { validateVariables } from "./validate-variables";
+import { Effect, Schema } from "effect";
+
+import { attempt, ForeignFailure, fromPromise, runPromise, runSync } from "../../lib/run";
 
 interface LoadOne {
 	def: AgentDefinition | null;
 	error: RegistryError | null;
 }
 
-function loadManifest(manifestFile: string): NormalizedAgentManifest {
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(readFileSync(manifestFile, "utf8"));
-	} catch (err) {
-		const msg = err instanceof Error ? err.message : String(err);
-		throw new RegistryError(manifestFile, [
-			`invalid agent.json (parse error): ${msg}`,
-		]);
-	}
+const messageOf = (error: unknown): string => {
+	const cause = error instanceof ForeignFailure ? error.cause : error;
+	return cause instanceof Error ? cause.message : String(cause);
+};
+
+/** Any failure of one agent's load, as the RegistryError of its manifest. */
+const asRegistryError = (manifestFile: string) => (error: unknown): RegistryError =>
+	error instanceof RegistryError ? error : new RegistryError(manifestFile, [messageOf(error)]);
+
+/** Read and parse a JSON file of a bundle. A read or parse failure is a RegistryError. */
+const readJson = (manifestFile: string, file: string, label: string): Effect.Effect<unknown, RegistryError> =>
+	attempt(`read ${label}`, (): unknown => JSON.parse(readFileSync(file, "utf8"))).pipe(
+		Effect.mapError(
+			(failure) => new RegistryError(manifestFile, [`invalid ${label} (parse error): ${messageOf(failure)}`]),
+		),
+	);
+
+const loadManifest = Effect.fnUntraced(function* (manifestFile: string) {
+	const parsed = yield* readJson(manifestFile, manifestFile, "agent.json");
 	const shape = validateAgentManifestShape(parsed);
 	if (!shape.valid) {
-		throw new RegistryError(
+		return yield* new RegistryError(
 			manifestFile,
 			shape.errors.map((error) => `invalid agent.json: ${error}`),
 		);
 	}
 	return normalizeAgentManifest(parsed as AgentManifest);
-}
+});
 
 interface LoadedPromptJson {
 	document: PromptDocument;
@@ -86,48 +107,38 @@ interface LoadedPromptJson {
 /**
  * Load and shape-validate the bundle's `prompt.json` (the canonical prompt
  * artifact per D70) — `<dir>/prompt.json` first, then `<dir>/prompt/prompt.json`.
- * Throws RegistryError on a missing file, unparseable JSON, or a document that
- * fails the PromptDocument shape check.
+ * Fails with RegistryError on a missing file, unparseable JSON, or a document
+ * that fails the PromptDocument shape check.
  */
-function loadPromptJson(
+const loadPromptJson = Effect.fnUntraced(function* (
 	manifestFile: string,
 	layout: AgentBundleLayout = resolveBundleLayout(dirname(manifestFile)),
-): LoadedPromptJson {
+): Effect.fn.Return<LoadedPromptJson, RegistryError> {
 	const promptFile = layout.prompt.path;
 	if (!promptFile) {
-		throw new RegistryError(manifestFile, [
+		return yield* new RegistryError(manifestFile, [
 			"missing prompt.json: an agent directory must contain a canonical PromptDocument at " +
 				`${join(layout.dir, "prompt.json")} or ${join(layout.dir, "prompt", "prompt.json")}`,
 		]);
 	}
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(readFileSync(promptFile, "utf8"));
-	} catch (err) {
-		const msg = err instanceof Error ? err.message : String(err);
-		throw new RegistryError(manifestFile, [
-			`invalid prompt.json (parse error): ${msg}`,
-		]);
-	}
+	const parsed = yield* readJson(manifestFile, promptFile, "prompt.json");
 	const shape = validatePromptDocumentShape(parsed);
 	if (!shape.valid) {
-		throw new RegistryError(
+		return yield* new RegistryError(
 			manifestFile,
 			shape.errors.map((error) => `invalid prompt.json: ${error}`),
 		);
 	}
 	return { document: parsed as PromptDocument, promptFile };
-}
+});
+
+/** Import a sidecar module of a bundle. */
+const importSidecar = (modulePath: string) =>
+	fromPromise("import sidecar", () => import(pathToFileURL(modulePath).href) as Promise<Record<string, unknown>>);
 
 /** context sidecar (context.ts | context/index.ts): default export or named `context`, { loaders, assemble }. */
-async function importContextSidecar(
-	contextModulePath: string,
-	manifestFile: string,
-): Promise<AgentContextResolver> {
-	const imported = (await import(pathToFileURL(contextModulePath).href)) as {
-		default?: unknown;
-		context?: unknown;
-	};
+const importContextSidecar = Effect.fnUntraced(function* (contextModulePath: string, manifestFile: string) {
+	const imported = yield* importSidecar(contextModulePath);
 	const candidate = (imported.default ?? imported.context) as
 		| Partial<AgentContextResolver>
 		| undefined;
@@ -136,44 +147,32 @@ async function importContextSidecar(
 		!Array.isArray(candidate.loaders) ||
 		typeof candidate.assemble !== "function"
 	) {
-		throw new RegistryError(manifestFile, [
+		return yield* new RegistryError(manifestFile, [
 			`context.ts must export (default or named "context") an object with loaders[] and assemble(): ${contextModulePath}`,
 		]);
 	}
 	return candidate as AgentContextResolver;
-}
+});
 
 /** tools.ts sidecar: default export or named `tools`, a register function. */
-async function importToolsSidecar(
-	toolsModulePath: string,
-	manifestFile: string,
-): Promise<AgentPrivateTools> {
-	const imported = (await import(pathToFileURL(toolsModulePath).href)) as {
-		default?: unknown;
-		tools?: unknown;
-	};
+const importToolsSidecar = Effect.fnUntraced(function* (toolsModulePath: string, manifestFile: string) {
+	const imported = yield* importSidecar(toolsModulePath);
 	const candidate = imported.default ?? imported.tools;
 	if (typeof candidate !== "function") {
-		throw new RegistryError(manifestFile, [
+		return yield* new RegistryError(manifestFile, [
 			`tools.ts must export (default or named "tools") a register function: ${toolsModulePath}`,
 		]);
 	}
 	return candidate as AgentPrivateTools;
-}
+});
 
 /**
  * state.ts sidecar: default export or named `state`, an object with
  * seed/update/render. The kernel never looks inside the state itself — the
  * only structural requirement enforced here is the three functions.
  */
-async function importStateSidecar(
-	stateModulePath: string,
-	manifestFile: string,
-): Promise<StateModule> {
-	const imported = (await import(pathToFileURL(stateModulePath).href)) as {
-		default?: unknown;
-		state?: unknown;
-	};
+const importStateSidecar = Effect.fnUntraced(function* (stateModulePath: string, manifestFile: string) {
+	const imported = yield* importSidecar(stateModulePath);
 	const candidate = (imported.default ?? imported.state) as
 		| Partial<StateModule>
 		| undefined;
@@ -183,18 +182,18 @@ async function importStateSidecar(
 		typeof candidate.update !== "function" ||
 		typeof candidate.render !== "function"
 	) {
-		throw new RegistryError(manifestFile, [
+		return yield* new RegistryError(manifestFile, [
 			`state.ts must export (default or named "state") an object with seed(), update() and render(): ${stateModulePath}`,
 		]);
 	}
 	return candidate as StateModule;
-}
+});
 
-function expandToolProfiles(
+const expandToolProfiles = Effect.fnUntraced(function* (
 	manifest: NormalizedAgentManifest,
 	toolProfiles: Record<string, string[]>,
 	manifestFile: string,
-): string[] {
+): Effect.fn.Return<string[], RegistryError> {
 	const expanded: string[] = [];
 	const unknown: string[] = [];
 	for (const profileName of manifest.toolProfiles) {
@@ -207,7 +206,7 @@ function expandToolProfiles(
 	}
 	if (unknown.length > 0) {
 		const known = Object.keys(toolProfiles).sort();
-		throw new RegistryError(
+		return yield* new RegistryError(
 			manifestFile,
 			unknown.map(
 				(name) =>
@@ -216,27 +215,22 @@ function expandToolProfiles(
 		);
 	}
 	return expanded;
-}
+});
 
 /** Derived prompt state: rendered body, content hash, non-fatal warnings. */
-export interface AgentPromptState {
-	body: string;
-	promptHash: string;
-	warnings: string[];
-}
+export const AgentPromptState = Schema.Struct({
+  body: Schema.mutableKey(Schema.String),
+  promptHash: Schema.mutableKey(Schema.String),
+  warnings: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type AgentPromptState = typeof AgentPromptState.Type
 
-/**
- * Validate a PromptDocument against a manifest and compute the derived
- * prompt state. Shared by registry boot (loadOne) and the catalog write
- * path (reloadAgentPrompt / lab save), so a document accepted by a save is
- * exactly a document the next boot accepts. Throws RegistryError when the
- * document fails prompt validation or references undeclared variables.
- */
-export function buildAgentPromptState(
+/** buildAgentPromptState as an Effect: fails with RegistryError. */
+export const agentPromptState = Effect.fnUntraced(function* (
 	manifest: NormalizedAgentManifest,
 	document: PromptDocument,
 	manifestFile: string,
-): AgentPromptState {
+): Effect.fn.Return<AgentPromptState, RegistryError> {
 	const promptValidation = validatePrompt(document, {
 		declaredVariables: Object.keys(manifest.variables),
 	});
@@ -244,7 +238,7 @@ export function buildAgentPromptState(
 		(diagnostic) => diagnostic.severity === "error",
 	);
 	if (errors.length > 0) {
-		throw new RegistryError(
+		return yield* new RegistryError(
 			manifestFile,
 			errors.map((diagnostic) => `${diagnostic.code}: ${diagnostic.message}`),
 		);
@@ -254,7 +248,7 @@ export function buildAgentPromptState(
 	const promptHash = hashPrompt(document);
 	const result = validateVariables(body, manifest.variables);
 	if (result.missingDeclarations.length > 0) {
-		throw new RegistryError(
+		return yield* new RegistryError(
 			manifestFile,
 			result.missingDeclarations.map(
 				(v) => `undeclared variable reference: {{${v}}}`,
@@ -271,39 +265,58 @@ export function buildAgentPromptState(
 		),
 	];
 	return { body, promptHash, warnings };
+});
+
+/**
+ * Validate a PromptDocument against a manifest and compute the derived
+ * prompt state. Shared by registry boot (loadOne) and the catalog write
+ * path (reloadAgentPrompt / lab save), so a document accepted by a save is
+ * exactly a document the next boot accepts. Throws RegistryError when the
+ * document fails prompt validation or references undeclared variables.
+ */
+export function buildAgentPromptState(
+	manifest: NormalizedAgentManifest,
+	document: PromptDocument,
+	manifestFile: string,
+): AgentPromptState {
+	return runSync(agentPromptState(manifest, document, manifestFile));
 }
 
-async function loadOne(
+const promptFileMtime = (promptFile: string) =>
+	attempt("stat prompt.json", () => statSync(promptFile).mtimeMs);
+
+/** Load one agent bundle. Every failure of it, of any kind, becomes its RegistryError. */
+const loadOne = (
 	manifestFile: string,
 	toolProfiles: Record<string, string[]>,
 	catalogListed: boolean,
-): Promise<LoadOne> {
-	const agentDir = dirname(manifestFile);
-	const bundleLayout = resolveBundleLayout(agentDir);
-	try {
-		const manifest = loadManifest(manifestFile);
-		const profileTools = expandToolProfiles(manifest, toolProfiles, manifestFile);
-		const { document: promptDocument, promptFile } = loadPromptJson(
+): Effect.Effect<LoadOne> =>
+	Effect.gen(function* () {
+		const agentDir = dirname(manifestFile);
+		const bundleLayout = resolveBundleLayout(agentDir);
+		const manifest = yield* loadManifest(manifestFile);
+		const profileTools = yield* expandToolProfiles(manifest, toolProfiles, manifestFile);
+		const { document: promptDocument, promptFile } = yield* loadPromptJson(
 			manifestFile,
 			bundleLayout,
 		);
-		const promptState = buildAgentPromptState(manifest, promptDocument, manifestFile);
+		const promptState = yield* agentPromptState(manifest, promptDocument, manifestFile);
 
-		const promptFileMtimeMs = statSync(promptFile).mtimeMs;
+		const promptFileMtimeMs = yield* promptFileMtime(promptFile);
 		const contextModulePath = bundleLayout.context.path;
 		const toolsModulePath = bundleLayout.tools.path;
 		const contextResolver = contextModulePath
-			? await importContextSidecar(contextModulePath, manifestFile)
+			? yield* importContextSidecar(contextModulePath, manifestFile)
 			: null;
 		const privateTools = toolsModulePath
-			? await importToolsSidecar(toolsModulePath, manifestFile)
+			? yield* importToolsSidecar(toolsModulePath, manifestFile)
 			: null;
 		const stateModulePath = bundleLayout.state.path;
 		const stateModule = stateModulePath
-			? await importStateSidecar(stateModulePath, manifestFile)
+			? yield* importStateSidecar(stateModulePath, manifestFile)
 			: null;
 		const harvested = privateTools
-			? await harvestPrivateToolsFromRegister(privateTools)
+			? yield* fromPromise("harvest private tools", () => harvestPrivateToolsFromRegister(privateTools))
 			: { names: [], definitions: [], spawnerTools: {} };
 		const privateToolNames = harvested.names;
 		const privateToolDefinitions = harvested.definitions;
@@ -328,42 +341,37 @@ async function loadOne(
 			promptHash: promptState.promptHash,
 		};
 
-		return {
-			def: {
-				name: manifest.name,
-				catalogListed,
-				parsed,
-				manifest,
-				promptDocument,
-				promptHash: promptState.promptHash,
-				promptFile,
-				renderedPromptFile: renderedPromptPathFor(promptFile),
-				promptFileMtimeMs,
-				bundleLayout,
-				contextResolver,
-				contextModulePath,
-				privateTools,
-				privateToolNames,
-				privateToolDefinitions,
-				spawnerTools,
-				toolsModulePath,
-				stateModule,
-				stateModulePath,
-				stateConfig: manifest.state ?? null,
-				coreTools,
-				manifestFile,
-				warnings: promptState.warnings,
-			},
-			error: null,
+		const def: AgentDefinition = {
+			name: manifest.name,
+			catalogListed,
+			parsed,
+			manifest,
+			promptDocument,
+			promptHash: promptState.promptHash,
+			promptFile,
+			renderedPromptFile: renderedPromptPathFor(promptFile),
+			promptFileMtimeMs,
+			bundleLayout,
+			contextResolver,
+			contextModulePath,
+			privateTools,
+			privateToolNames,
+			privateToolDefinitions,
+			spawnerTools,
+			toolsModulePath,
+			stateModule,
+			stateModulePath,
+			stateConfig: manifest.state ?? null,
+			coreTools,
+			manifestFile,
+			warnings: promptState.warnings,
 		};
-	} catch (err) {
-		if (err instanceof RegistryError) {
-			return { def: null, error: err };
-		}
-		const msg = err instanceof Error ? err.message : String(err);
-		return { def: null, error: new RegistryError(manifestFile, [msg]) };
-	}
-}
+		return { def, error: null };
+	}).pipe(
+		// A throw of a sidecar or of prompt-kit is that agent's error too, as before.
+		Effect.catchDefect((defect) => Effect.fail(asRegistryError(manifestFile)(defect))),
+		Effect.catch((error) => Effect.succeed({ def: null, error: asRegistryError(manifestFile)(error) })),
+	);
 
 export interface BuildRegistryOptions {
 	/**
@@ -373,23 +381,38 @@ export interface BuildRegistryOptions {
 	 */
 	roots: CatalogRootSpec[];
 	/** Named tool bundles referenced by manifest `toolProfiles` (D76/4b). */
-	toolProfiles?: Record<string, string[]>;
+	toolProfiles?: Record<string, string[]> | undefined;
 }
 
-export async function buildRegistry(
-	opts: BuildRegistryOptions,
-): Promise<AgentRegistry> {
+/**
+ * Discover, load and validate every agent of the catalog roots. Rejects with
+ * CatalogRootError for no root or a missing root, and with an AggregateError
+ * of the per-agent RegistryErrors when any agent fails.
+ */
+export function buildRegistry(opts: BuildRegistryOptions): Promise<AgentRegistry> {
+	return runPromise(loadRegistry(opts), (error) =>
+		error instanceof AgentRegistryValidationError ? new AggregateError(error.errors, error.message) : error,
+	);
+}
+
+const loadRegistry = Effect.fn("buildRegistry")(function* (opts: BuildRegistryOptions) {
 	const roots = opts.roots.map((root) =>
 		typeof root === "string"
 			? { path: root, listed: true }
 			: { path: root.path, listed: root.listed ?? true },
 	);
 	if (roots.length === 0) {
-		throw new Error("buildRegistry requires at least one catalog root");
+		return yield* new CatalogRootError({
+			root: null,
+			message: "buildRegistry requires at least one catalog root",
+		});
 	}
 	for (const root of roots) {
 		if (!existsSync(root.path)) {
-			throw new Error(`agent catalog root not found at ${root.path}`);
+			return yield* new CatalogRootError({
+				root: root.path,
+				message: `agent catalog root not found at ${root.path}`,
+			});
 		}
 	}
 
@@ -404,11 +427,7 @@ export async function buildRegistry(
 	const loaded: AgentDefinition[] = [];
 
 	for (const { manifestFile, catalogListed } of manifestFiles) {
-		const { def, error } = await loadOne(
-			manifestFile,
-			toolProfiles,
-			catalogListed,
-		);
+		const { def, error } = yield* loadOne(manifestFile, toolProfiles, catalogListed);
 		if (def) loaded.push(def);
 		if (error) errors.push(error);
 	}
@@ -425,12 +444,12 @@ export async function buildRegistry(
 		if (group.length > 1) {
 			const paths = group.map((d) => d.manifestFile).join(", ");
 			errors.push(
-				new RegistryError(group[0].manifestFile, [
+				new RegistryError(group[0]!.manifestFile, [
 					`name collision: '${name}' declared by multiple agent manifests: ${paths}`,
 				]),
 			);
 		} else {
-			defs.set(name, group[0]);
+			defs.set(name, group[0]!);
 		}
 	}
 
@@ -456,11 +475,26 @@ export async function buildRegistry(
 	}
 
 	if (errors.length > 0) {
-		throw new AggregateError(
+		return yield* new AgentRegistryValidationError({
 			errors,
-			`Agent registry validation failed (${errors.length} agent(s))`,
-		);
+			message: `Agent registry validation failed (${errors.length} agent(s))`,
+		});
 	}
+
+	return registryOf(defs, roots, toolProfiles);
+});
+
+function registryOf(
+	defs: Map<string, AgentDefinition>,
+	roots: ReadonlyArray<{ path: string; listed: boolean }>,
+	toolProfiles: Record<string, string[]>,
+): AgentRegistry {
+	const lookup = (name: string): Effect.Effect<AgentDefinition, AgentNotFoundError> => {
+		const def = defs.get(name);
+		return def
+			? Effect.succeed(def)
+			: Effect.fail(new AgentNotFoundError({ name, message: `Agent not found in registry: ${name}` }));
+	};
 
 	// Shared prompt hot-swap: the single place a cached definition takes on a
 	// re-read prompt.json (document, hash, rendered body, warnings, mtime), so
@@ -490,12 +524,134 @@ export async function buildRegistry(
 		return next;
 	}
 
+	const reloadPrompt = Effect.fnUntraced(function* (name: string) {
+		const current = yield* lookup(name);
+		const { document, promptFile } = yield* loadPromptJson(current.manifestFile);
+		const state = yield* agentPromptState(current.manifest, document, current.manifestFile);
+		const mtimeMs = yield* promptFileMtime(promptFile);
+		return hotSwapPrompt(current, document, promptFile, state, mtimeMs);
+	});
+
+	const refreshPrompt = Effect.fnUntraced(function* (name: string) {
+		const current = yield* lookup(name);
+
+		// stat first: an unchanged mtime answers without touching file
+		// contents, so read-path callers can refresh on every request.
+		const stat = yield* Effect.result(promptFileMtime(current.promptFile));
+		if (stat._tag === "Failure") {
+			return {
+				def: current,
+				changed: false,
+				error: new RegistryError(current.manifestFile, [
+					`prompt.json stat failed: ${messageOf(stat.failure)}`,
+				]),
+			};
+		}
+		const mtimeMs = stat.success;
+		if (mtimeMs === current.promptFileMtimeMs) {
+			return { def: current, changed: false, error: null };
+		}
+
+		return yield* Effect.gen(function* () {
+			const { document, promptFile } = yield* loadPromptJson(current.manifestFile);
+			const state = yield* agentPromptState(current.manifest, document, current.manifestFile);
+			if (state.promptHash === current.promptHash) {
+				// Formatting-only rewrite: same canonical document, new bytes.
+				// Remember the mtime so the next check stays a bare stat.
+				const next: AgentDefinition = { ...current, promptFileMtimeMs: mtimeMs };
+				defs.set(name, next);
+				return { def: next, changed: false, error: null };
+			}
+			return {
+				def: hotSwapPrompt(current, document, promptFile, state, mtimeMs),
+				changed: true,
+				error: null,
+			};
+		}).pipe(
+			// A failing document (e.g. a mid-edit half-written file) keeps the
+			// cached entry — and its mtime, so the next call retries the read.
+			Effect.catchDefect((defect) => Effect.fail(asRegistryError(current.manifestFile)(defect))),
+			Effect.catch((error) =>
+				Effect.succeed({ def: current, changed: false, error: asRegistryError(current.manifestFile)(error) }),
+			),
+		);
+	});
+
+	const reloadManifest = Effect.fnUntraced(function* (name: string) {
+		const current = yield* lookup(name);
+
+		// Re-read + re-validate the manifest from disk (shape check first).
+		const manifest = yield* loadManifest(current.manifestFile);
+		if (manifest.name !== current.name) {
+			return yield* new RegistryError(current.manifestFile, [
+				`manifest.name: hot-reload cannot rename an agent (was "${current.name}", got "${manifest.name}")`,
+			]);
+		}
+
+		// Re-expand tool profiles against the boot-time profile map, then
+		// re-validate the prompt against the (possibly changed) declared
+		// variables. Both fail with RegistryError — the cached entry is left
+		// untouched because we only swap defs after all checks pass.
+		const profileTools = yield* expandToolProfiles(manifest, toolProfiles, current.manifestFile);
+		const promptState = yield* agentPromptState(
+			manifest,
+			current.promptDocument,
+			current.manifestFile,
+		);
+
+		// Re-validate spawner targets against the current catalog (D77):
+		// non-wildcard targets must still resolve to a registered agent.
+		const spawnerViolations: string[] = [];
+		for (const [toolName, spawns] of Object.entries(current.spawnerTools)) {
+			for (const target of spawns) {
+				if (target === SPAWNER_WILDCARD) continue;
+				if (!defs.has(target)) {
+					spawnerViolations.push(
+						`spawner tool "${toolName}" targets unknown agent "${target}"`,
+					);
+				}
+			}
+		}
+		if (spawnerViolations.length > 0) {
+			return yield* new RegistryError(current.manifestFile, spawnerViolations);
+		}
+
+		// Prompt/context/tools bindings survive: private tool names + core
+		// tools recompute from the new manifest, keeping the harvested set.
+		const tools = [
+			...new Set([...manifest.coreTools, ...profileTools, ...current.privateToolNames]),
+		];
+		const next: AgentDefinition = {
+			...current,
+			manifest,
+			coreTools: manifest.coreTools,
+			stateConfig: manifest.state ?? null,
+			promptHash: promptState.promptHash,
+			parsed: {
+				...current.parsed,
+				config: {
+					...current.parsed.config,
+					description: manifest.description,
+					model: manifest.model,
+					tools,
+					disallowedTools: manifest.disallowedTools,
+					extensions: manifest.extensions,
+					variables: manifest.variables,
+					maxTurns: manifest.maxTurns,
+					runInBackground: manifest.runInBackground,
+					thinking: manifest.thinking,
+				},
+				body: promptState.body,
+				promptHash: promptState.promptHash,
+			},
+			warnings: promptState.warnings,
+		};
+		defs.set(name, next);
+		return next;
+	});
+
 	return {
-		get(name: string): AgentDefinition {
-			const def = defs.get(name);
-			if (!def) throw new Error(`Agent not found in registry: ${name}`);
-			return def;
-		},
+		get: (name: string): AgentDefinition => runSync(lookup(name)),
 		tryGet(name: string): AgentDefinition | null {
 			return defs.get(name) ?? null;
 		},
@@ -506,150 +662,9 @@ export async function buildRegistry(
 			return [...defs.values()];
 		},
 		roots: () => roots.map((root) => root.path),
-		reloadAgentPrompt(name: string): AgentDefinition {
-			const current = defs.get(name);
-			if (!current) throw new Error(`Agent not found in registry: ${name}`);
-			const { document, promptFile } = loadPromptJson(current.manifestFile);
-			const state = buildAgentPromptState(
-				current.manifest,
-				document,
-				current.manifestFile,
-			);
-			return hotSwapPrompt(
-				current,
-				document,
-				promptFile,
-				state,
-				statSync(promptFile).mtimeMs,
-			);
-		},
-		refreshAgentPromptFromDisk(name: string) {
-			const current = defs.get(name);
-			if (!current) throw new Error(`Agent not found in registry: ${name}`);
-
-			// stat first: an unchanged mtime answers without touching file
-			// contents, so read-path callers can refresh on every request.
-			let mtimeMs: number;
-			try {
-				mtimeMs = statSync(current.promptFile).mtimeMs;
-			} catch (err) {
-				const msg = err instanceof Error ? err.message : String(err);
-				return {
-					def: current,
-					changed: false,
-					error: new RegistryError(current.manifestFile, [
-						`prompt.json stat failed: ${msg}`,
-					]),
-				};
-			}
-			if (mtimeMs === current.promptFileMtimeMs) {
-				return { def: current, changed: false, error: null };
-			}
-
-			try {
-				const { document, promptFile } = loadPromptJson(current.manifestFile);
-				const state = buildAgentPromptState(
-					current.manifest,
-					document,
-					current.manifestFile,
-				);
-				if (state.promptHash === current.promptHash) {
-					// Formatting-only rewrite: same canonical document, new bytes.
-					// Remember the mtime so the next check stays a bare stat.
-					const next: AgentDefinition = { ...current, promptFileMtimeMs: mtimeMs };
-					defs.set(name, next);
-					return { def: next, changed: false, error: null };
-				}
-				return {
-					def: hotSwapPrompt(current, document, promptFile, state, mtimeMs),
-					changed: true,
-					error: null,
-				};
-			} catch (err) {
-				// A failing document (e.g. a mid-edit half-written file) keeps the
-				// cached entry — and its mtime, so the next call retries the read.
-				const error =
-					err instanceof RegistryError
-						? err
-						: new RegistryError(current.manifestFile, [
-								err instanceof Error ? err.message : String(err),
-							]);
-				return { def: current, changed: false, error };
-			}
-		},
-		reloadAgentManifest(name: string): AgentDefinition {
-			const current = defs.get(name);
-			if (!current) throw new Error(`Agent not found in registry: ${name}`);
-
-			// Re-read + re-validate the manifest from disk (shape check first).
-			const manifest = loadManifest(current.manifestFile);
-			if (manifest.name !== current.name) {
-				throw new RegistryError(current.manifestFile, [
-					`manifest.name: hot-reload cannot rename an agent (was "${current.name}", got "${manifest.name}")`,
-				]);
-			}
-
-			// Re-expand tool profiles against the boot-time profile map, then
-			// re-validate the prompt against the (possibly changed) declared
-			// variables. Both throw RegistryError on failure — the cached entry
-			// is left untouched because we only swap defs after all checks pass.
-			const profileTools = expandToolProfiles(manifest, toolProfiles, current.manifestFile);
-			const promptState = buildAgentPromptState(
-				manifest,
-				current.promptDocument,
-				current.manifestFile,
-			);
-
-			// Re-validate spawner targets against the current catalog (D77):
-			// non-wildcard targets must still resolve to a registered agent.
-			const spawnerViolations: string[] = [];
-			for (const [toolName, spawns] of Object.entries(current.spawnerTools)) {
-				for (const target of spawns) {
-					if (target === SPAWNER_WILDCARD) continue;
-					if (!defs.has(target)) {
-						spawnerViolations.push(
-							`spawner tool "${toolName}" targets unknown agent "${target}"`,
-						);
-					}
-				}
-			}
-			if (spawnerViolations.length > 0) {
-				throw new RegistryError(current.manifestFile, spawnerViolations);
-			}
-
-			// Prompt/context/tools bindings survive: private tool names + core
-			// tools recompute from the new manifest, keeping the harvested set.
-			const tools = [
-				...new Set([...manifest.coreTools, ...profileTools, ...current.privateToolNames]),
-			];
-			const next: AgentDefinition = {
-				...current,
-				manifest,
-				coreTools: manifest.coreTools,
-				stateConfig: manifest.state ?? null,
-				promptHash: promptState.promptHash,
-				parsed: {
-					...current.parsed,
-					config: {
-						...current.parsed.config,
-						description: manifest.description,
-						model: manifest.model,
-						tools,
-						disallowedTools: manifest.disallowedTools,
-						extensions: manifest.extensions,
-						variables: manifest.variables,
-						maxTurns: manifest.maxTurns,
-						runInBackground: manifest.runInBackground,
-						thinking: manifest.thinking,
-					},
-					body: promptState.body,
-					promptHash: promptState.promptHash,
-				},
-				warnings: promptState.warnings,
-			};
-			defs.set(name, next);
-			return next;
-		},
+		reloadAgentPrompt: (name: string): AgentDefinition => runSync(reloadPrompt(name)),
+		refreshAgentPromptFromDisk: (name: string) => runSync(refreshPrompt(name)),
+		reloadAgentManifest: (name: string): AgentDefinition => runSync(reloadManifest(name)),
 	};
 }
 

@@ -1,160 +1,158 @@
 import type { TraceEvent } from "@codecaine-ai/agent-kernel-protocol";
+import { Schema } from "effect"
 
-export interface PiTextBlock {
-  type: "text";
-  text: string;
-}
+export const PiTextBlock = Schema.Struct({
+  type: Schema.mutableKey(Schema.Literal("text")),
+  text: Schema.mutableKey(Schema.String)
+})
+export type PiTextBlock = typeof PiTextBlock.Type
 
-export interface PiToolCallBlock {
-  type: "toolCall";
-  id: string;
-  name: string;
-  arguments: string;
-}
+export const PiToolCallBlock = Schema.Struct({
+  type: Schema.mutableKey(Schema.Literal("toolCall")),
+  id: Schema.mutableKey(Schema.String),
+  name: Schema.mutableKey(Schema.String),
+  arguments: Schema.mutableKey(Schema.String)
+})
+export type PiToolCallBlock = typeof PiToolCallBlock.Type
 
-export interface PiThinkingBlock {
-  type: "thinking";
-  thinking: string;
-  thinkingSignature?: string;
-}
+export const PiThinkingBlock = Schema.Struct({
+  type: Schema.mutableKey(Schema.Literal("thinking")),
+  thinking: Schema.mutableKey(Schema.String),
+  thinkingSignature: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type PiThinkingBlock = typeof PiThinkingBlock.Type
 
-export type PiContentBlock = PiTextBlock | PiToolCallBlock | PiThinkingBlock;
+export const PiContentBlock = Schema.Union([PiTextBlock, PiToolCallBlock, PiThinkingBlock])
+export type PiContentBlock = typeof PiContentBlock.Type
 
 /**
  * A call a tool made while it ran (a codemode script's `ctx.executeTool()`),
  * as Pi records it on the calling tool's result (`NestedToolCallRecord`).
  * Ids are `<callerId>/<n>`; the record carries no parent field and no result.
  */
-export interface PiNestedToolCallRecord {
-  id: string;
-  name: string;
+export const PiNestedToolCallRecord = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  name: Schema.mutableKey(Schema.String),
   /** Omitted when over Pi's size limits; `argumentsBytes` then gives their size. */
-  arguments?: Record<string, unknown>;
-  argumentsBytes?: number;
+  arguments: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))),
+  argumentsBytes: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** `unfinished`: still running when the calling tool finished. */
-  status: "ok" | "error" | "unfinished";
-  durationMs?: number;
+  status: Schema.mutableKey(Schema.Literals(["ok", "error", "unfinished"])),
+  durationMs: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** Error text, truncated. */
-  error?: string;
-}
+  error: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type PiNestedToolCallRecord = typeof PiNestedToolCallRecord.Type
 
 /** Bounded record of every nested call one model-issued tool call made, at any depth. */
-export interface PiNestedToolCalls {
-  calls: PiNestedToolCallRecord[];
+export const PiNestedToolCalls = Schema.Struct({
+  calls: Schema.mutableKey(Schema.mutable(Schema.Array(PiNestedToolCallRecord))),
   /** False when calls were dropped, arguments omitted, or calls had not finished. */
-  complete: boolean;
-}
+  complete: Schema.mutableKey(Schema.Boolean)
+})
+export type PiNestedToolCalls = typeof PiNestedToolCalls.Type
 
-export interface PiMessage {
+export const PiMessage = Schema.Struct({
   /** "system": Pi 1.0 persists the system prompt as a leading transcript entry; it maps to no event. */
-  role: "user" | "assistant" | "toolResult" | "system";
-  content: PiContentBlock[];
-  timestamp: number;
-  usage?: {
-    input: number;
-    output: number;
-    cacheRead: number;
-    cacheWrite: number;
-    totalTokens: number;
-    cost?: {
-      input: number;
-      output: number;
-      cacheRead: number;
-      cacheWrite: number;
-      total: number;
-    };
-  };
-  api?: string;
-  provider?: string;
-  model?: string;
-  stopReason?: string;
-  responseId?: string;
-  toolCallId?: string;
-  toolName?: string;
-  isError?: boolean;
-  details?: Record<string, unknown>;
+  role: Schema.mutableKey(Schema.Literals(["user", "assistant", "toolResult", "system"])),
+  content: Schema.mutableKey(Schema.mutable(Schema.Array(PiContentBlock))),
+  timestamp: Schema.mutableKey(Schema.Number),
+  usage: Schema.mutableKey(Schema.optional(Schema.Struct({ input: Schema.mutableKey(Schema.Number), output: Schema.mutableKey(Schema.Number), cacheRead: Schema.mutableKey(Schema.Number), cacheWrite: Schema.mutableKey(Schema.Number), totalTokens: Schema.mutableKey(Schema.Number), cost: Schema.mutableKey(Schema.optional(Schema.Struct({ input: Schema.mutableKey(Schema.Number), output: Schema.mutableKey(Schema.Number), cacheRead: Schema.mutableKey(Schema.Number), cacheWrite: Schema.mutableKey(Schema.Number), total: Schema.mutableKey(Schema.Number) }))) }))),
+  api: Schema.mutableKey(Schema.optional(Schema.String)),
+  provider: Schema.mutableKey(Schema.optional(Schema.String)),
+  model: Schema.mutableKey(Schema.optional(Schema.String)),
+  stopReason: Schema.mutableKey(Schema.optional(Schema.String)),
+  responseId: Schema.mutableKey(Schema.optional(Schema.String)),
+  toolCallId: Schema.mutableKey(Schema.optional(Schema.String)),
+  toolName: Schema.mutableKey(Schema.optional(Schema.String)),
+  isError: Schema.mutableKey(Schema.optional(Schema.Boolean)),
+  details: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))),
   /** toolResult only: the calls this tool made to other tools. */
-  nestedCalls?: PiNestedToolCalls;
-}
+  nestedCalls: Schema.mutableKey(Schema.optional(PiNestedToolCalls))
+})
+export type PiMessage = typeof PiMessage.Type
 
-export interface PiSessionEvent {
-  type: "session";
-  version: number;
-  id: string;
-  timestamp: string;
-  cwd: string;
-}
+export const PiSessionEvent = Schema.Struct({
+  type: Schema.mutableKey(Schema.Literal("session")),
+  version: Schema.mutableKey(Schema.Number),
+  id: Schema.mutableKey(Schema.String),
+  timestamp: Schema.mutableKey(Schema.String),
+  cwd: Schema.mutableKey(Schema.String)
+})
+export type PiSessionEvent = typeof PiSessionEvent.Type
 
-export interface PiMessageEvent {
-  type: "message";
-  id: string;
-  parentId: string | null;
-  timestamp: string;
-  message: PiMessage;
-}
+export const PiMessageEvent = Schema.Struct({
+  type: Schema.mutableKey(Schema.Literal("message")),
+  id: Schema.mutableKey(Schema.String),
+  parentId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  timestamp: Schema.mutableKey(Schema.String),
+  message: Schema.mutableKey(PiMessage)
+})
+export type PiMessageEvent = typeof PiMessageEvent.Type
 
-export interface PiModelChangeEvent {
-  type: "model_change";
-  id: string;
-  parentId: string | null;
-  timestamp: string;
-  provider: string;
-  modelId: string;
-}
+export const PiModelChangeEvent = Schema.Struct({
+  type: Schema.mutableKey(Schema.Literal("model_change")),
+  id: Schema.mutableKey(Schema.String),
+  parentId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  timestamp: Schema.mutableKey(Schema.String),
+  provider: Schema.mutableKey(Schema.String),
+  modelId: Schema.mutableKey(Schema.String)
+})
+export type PiModelChangeEvent = typeof PiModelChangeEvent.Type
 
-export interface PiThinkingLevelChangeEvent {
-  type: "thinking_level_change";
-  id: string;
-  parentId: string | null;
-  timestamp: string;
-  thinkingLevel: string;
-}
+export const PiThinkingLevelChangeEvent = Schema.Struct({
+  type: Schema.mutableKey(Schema.Literal("thinking_level_change")),
+  id: Schema.mutableKey(Schema.String),
+  parentId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  timestamp: Schema.mutableKey(Schema.String),
+  thinkingLevel: Schema.mutableKey(Schema.String)
+})
+export type PiThinkingLevelChangeEvent = typeof PiThinkingLevelChangeEvent.Type
 
-export interface PiCustomEvent {
-  type: "custom";
-  customType: string;
-  data: Record<string, unknown>;
-  id: string;
-  parentId: string | null;
-  timestamp: string;
-}
+export const PiCustomEvent = Schema.Struct({
+  type: Schema.mutableKey(Schema.Literal("custom")),
+  customType: Schema.mutableKey(Schema.String),
+  data: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))),
+  id: Schema.mutableKey(Schema.String),
+  parentId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  timestamp: Schema.mutableKey(Schema.String)
+})
+export type PiCustomEvent = typeof PiCustomEvent.Type
 
-export interface PiSessionInfoEvent {
-  type: "session_info";
-  id: string;
-  parentId: string | null;
-  timestamp: string;
-}
+export const PiSessionInfoEvent = Schema.Struct({
+  type: Schema.mutableKey(Schema.Literal("session_info")),
+  id: Schema.mutableKey(Schema.String),
+  parentId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  timestamp: Schema.mutableKey(Schema.String)
+})
+export type PiSessionInfoEvent = typeof PiSessionInfoEvent.Type
 
-export type PiEvent =
-  | PiSessionEvent
-  | PiMessageEvent
-  | PiModelChangeEvent
-  | PiThinkingLevelChangeEvent
-  | PiCustomEvent
-  | PiSessionInfoEvent;
+export const PiEvent = Schema.Union([PiSessionEvent, PiMessageEvent, PiModelChangeEvent, PiThinkingLevelChangeEvent, PiCustomEvent, PiSessionInfoEvent])
+export type PiEvent = typeof PiEvent.Type
 
-export interface MapperContainerBindingMetadata {
-  containerId?: string;
-  runId?: string;
-  slug?: string;
-  dir?: string;
-  customType: string;
-  raw: Record<string, unknown>;
-}
+export const MapperContainerBindingMetadata = Schema.Struct({
+  containerId: Schema.mutableKey(Schema.optional(Schema.String)),
+  runId: Schema.mutableKey(Schema.optional(Schema.String)),
+  slug: Schema.mutableKey(Schema.optional(Schema.String)),
+  dir: Schema.mutableKey(Schema.optional(Schema.String)),
+  customType: Schema.mutableKey(Schema.String),
+  raw: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))
+})
+export type MapperContainerBindingMetadata = typeof MapperContainerBindingMetadata.Type
 
-export interface MapperSubagentLinkMetadata {
-  parentPiSessionId: string;
-  childPiSessionId: string;
-  toolCallId: string;
-  agentType: string;
-  description: string;
-}
+export const MapperSubagentLinkMetadata = Schema.Struct({
+  parentPiSessionId: Schema.mutableKey(Schema.String),
+  childPiSessionId: Schema.mutableKey(Schema.String),
+  toolCallId: Schema.mutableKey(Schema.String),
+  agentType: Schema.mutableKey(Schema.String),
+  description: Schema.mutableKey(Schema.String)
+})
+export type MapperSubagentLinkMetadata = typeof MapperSubagentLinkMetadata.Type
 
 export interface MapperResult {
   traceEvents: TraceEvent[];
   /** Non-fatal diagnostics raised while mapping (e.g. missing turn usage). */
-  warnings?: string[];
+  warnings?: string[] | undefined;
   metadata?: {
     /** Container/run identity discovered from a binding-marker JSONL event. */
     containerBinding?: MapperContainerBindingMetadata;
@@ -162,5 +160,5 @@ export interface MapperResult {
     piSessionUuid?: string;
     /** Parent-child sub-agent link data from a configured custom event. */
     subagentLink?: MapperSubagentLinkMetadata;
-  };
+  } | undefined;
 }

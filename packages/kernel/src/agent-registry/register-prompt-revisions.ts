@@ -13,6 +13,8 @@ import { readLatestPromptChange } from "@codecaine-ai/prompt-kit-server";
 import { flushPromptRevisions } from "../pending-prompt-revisions";
 import type { AgentDefinition, AgentRegistry } from "./registry/types";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 type DiskRevisionHistory = {
 	pending: Map<string, Promise<PromptRevision>>;
 	lastEditTime: number;

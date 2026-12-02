@@ -14,6 +14,8 @@ import type { BamlCallable } from "./client";
 import { bamlCallEnv } from "./log-level";
 import { routeSecrets, type EngineInvoke, type EngineRun } from "./outcome";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 /** Pi api id → BAML provider. Any other api is a route failure on this path. */
 export const BAML_PROVIDER_BY_PI_API: Readonly<Record<string, string>> = {
 	"openai-responses": "openai-responses",

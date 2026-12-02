@@ -14,12 +14,16 @@ import {
 	type UsageDelta,
 } from "@codecaine-ai/agent-kernel-db";
 import type { TurnUsage } from "@codecaine-ai/agent-kernel-protocol";
+import { Schema } from "effect"
 
-export interface RunUsageRecorderIdentity {
-	runId: string;
-	piSessionUuid: string;
-	containerId: string;
-}
+// Port note: flush and settle chain fire-and-forget writes on a Promise tail that logs its own failures. The Promise is the API; nothing here fails on its own.
+
+export const RunUsageRecorderIdentity = Schema.Struct({
+  runId: Schema.mutableKey(Schema.String),
+  piSessionUuid: Schema.mutableKey(Schema.String),
+  containerId: Schema.mutableKey(Schema.String)
+})
+export type RunUsageRecorderIdentity = typeof RunUsageRecorderIdentity.Type
 
 export interface RunUsageRecorderLoggerLike {
 	warn(message: string, data?: Record<string, unknown>): void;

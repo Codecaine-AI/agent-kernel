@@ -15,6 +15,8 @@ import type { BamlCallable } from "./client";
 import { bamlCallEnv } from "./log-level";
 import { routeSecrets, type EngineInvoke, type EngineRun } from "./outcome";
 
+// Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
+
 export const KERNEL_RENDER_CLIENT = "KernelRender";
 export const RENDER_BASE_URL = "http://render.invalid/v1";
 export const RENDER_API_KEY = "render-only";

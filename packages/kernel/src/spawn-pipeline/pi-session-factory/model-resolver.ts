@@ -1,8 +1,11 @@
-export interface ModelEntryLike {
-	id: string;
-	name?: string;
-	provider: string;
-}
+import { Schema } from "effect"
+
+export const ModelEntryLike = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  name: Schema.mutableKey(Schema.optional(Schema.String)),
+  provider: Schema.mutableKey(Schema.String)
+})
+export type ModelEntryLike = typeof ModelEntryLike.Type
 
 export interface ModelRegistryLike<TModel extends ModelEntryLike = ModelEntryLike> {
 	find(provider: string, modelId: string): TModel | undefined;

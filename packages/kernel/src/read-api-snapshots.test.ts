@@ -265,9 +265,9 @@ describe("GET /kernel/runs/:runId/turns/:turnNumber/context", () => {
 		const tiedSnapshot = createPiRequestSnapshotEvent(
 			{ containerId: CONTAINER_ID, runId },
 			makeSnapshotData({ turn_number: 0, prompt_hash: "tied-prompt" }),
-			{ eventId: "tie-a", timestamp: events[1001].timestamp },
+			{ eventId: "tie-a", timestamp: events[1001]!.timestamp },
 		);
-		const latestSnapshot = { ...events[1001], eventId: "tie-z" };
+		const latestSnapshot = { ...events[1001]!, eventId: "tie-z" };
 		const incompleteSnapshot = {
 			...latestSnapshot,
 			eventId: "tie-zz",
@@ -278,7 +278,7 @@ describe("GET /kernel/runs/:runId/turns/:turnNumber/context", () => {
 			{
 				...latestSnapshot,
 				eventId: "tie-zzz",
-				eventData: { ...latestSnapshot.eventData, message_refs: [null] },
+				eventData: { ...latestSnapshot.eventData, message_refs: [null] }!,
 			},
 		]);
 

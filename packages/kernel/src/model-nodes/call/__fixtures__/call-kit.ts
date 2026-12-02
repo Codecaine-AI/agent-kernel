@@ -21,6 +21,7 @@ import {
 	type FakePiModels,
 	type FakePiModelsOptions,
 } from "./fake-call-engine";
+import { invariant } from "../../../lib/invariant";
 
 /** The generated-client shape the kit's engine stands in for. */
 export interface TestClient {
@@ -33,7 +34,7 @@ export interface CallKitOptions {
 	transport?: "baml-http" | "pi";
 	manifests?: Partial<Record<"Extract" | "Summarize", CallManifest>>;
 	models?: { aliases?: Record<string, string>; prices?: ModelPriceTable; defaults?: { call?: string } };
-	pi?: FakePiModelsOptions;
+	pi?: FakePiModelsOptions | undefined;
 	logger?: ModelNodeLogger;
 	defaultTimeoutMs?: number;
 }
@@ -76,8 +77,8 @@ export async function createCallKit(opts: CallKitOptions = {}): Promise<CallKit>
 
 /** A stored blob's kind and UTF-8 text. */
 export async function readBlob(db: KernelDatabase, hash: string | null | undefined): Promise<{ kind: string; text: string }> {
-	if (!hash) throw new Error("no blob hash");
+	invariant(hash, "no blob hash");
 	const blob = await getTraceBlob(db, hash);
-	if (!blob) throw new Error(`blob ${hash} not stored`);
+	invariant(blob, `blob ${hash} not stored`);
 	return { kind: blob.kind, text: Buffer.from(blob.data).toString("utf8") };
 }

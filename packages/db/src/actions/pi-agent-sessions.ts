@@ -3,6 +3,9 @@ import type { KernelDatabase } from "../client";
 import { piAgentSessionSelection } from "../read-compat";
 import { piAgentSessions, type SessionStatus } from "../schema/pi-agent-sessions";
 import type { NewPiAgentSession, PiAgentSession } from "../types";
+import { invariant } from "../lib/invariant";
+
+// Port note: these actions stay async. Each awaits one drizzle query and has no failure of its own.
 
 export async function upsertPiAgentSession(
   db: KernelDatabase,
@@ -31,6 +34,7 @@ export async function upsertPiAgentSession(
       },
     })
     .returning();
+  invariant(row, "an insert with returning() gives back the pi agent session row");
   return row;
 }
 
@@ -49,6 +53,7 @@ export async function setParentSession(
     })
     .where(eq(piAgentSessions.id, childSessionId))
     .returning();
+  invariant(row, "an insert with returning() gives back the pi agent session row");
   return row;
 }
 
@@ -66,6 +71,7 @@ export async function updatePiAgentSessionStatus(
     })
     .where(eq(piAgentSessions.id, piSessionId))
     .returning();
+  invariant(row, "an insert with returning() gives back the pi agent session row");
   return row;
 }
 

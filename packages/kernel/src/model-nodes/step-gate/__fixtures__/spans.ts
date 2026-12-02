@@ -9,6 +9,7 @@ import { traceEvents, type KernelDatabase } from "@codecaine-ai/agent-kernel-db"
 
 import { runTraceDoctor } from "../../../doctor";
 import { KernelNodeError } from "../../types";
+import { invariant } from "../../../lib/invariant";
 
 export interface StoredSpanEvent {
 	eventId: string;
@@ -58,7 +59,7 @@ function toStored(row: typeof traceEvents.$inferSelect): StoredSpanEvent {
 
 export function countRows(db: KernelDatabase, table: string): number {
 	const [row] = db.all<{ n: number }>(sql`SELECT count(*) AS n FROM ${sql.identifier(table)}`);
-	if (typeof row?.n !== "number") throw new Error(`count(${table}) returned no number`);
+	invariant(typeof row?.n === "number", `count(${table}) returned no number`);
 	return row.n;
 }
 
@@ -97,7 +98,7 @@ export async function expectNodeError(promise: Promise<unknown>, code: KernelNod
 		expect((error as KernelNodeError).code).toBe(code);
 		return error as KernelNodeError;
 	}
-	throw new Error(`expected KernelNodeError(${code})`);
+	return expect.unreachable(`expected KernelNodeError(${code})`);
 }
 
 export async function expectDoctorOk(db: KernelDatabase): Promise<void> {

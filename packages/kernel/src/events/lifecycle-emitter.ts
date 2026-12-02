@@ -14,6 +14,7 @@ import type {
 	ContextInputResolvedInput,
 	SystemPromptResolvedInput,
 } from "./event-payloads";
+import { invariant } from "../lib/invariant";
 
 export interface KernelLoggerLike {
 	debug(message: string, data?: Record<string, unknown>): void;
@@ -31,7 +32,7 @@ export interface LifecycleEmitterOptions {
 	traceWriter: TraceWriterSink;
 	spawnSpanId: string;
 	parentEventId?: string;
-	logger?: KernelLoggerLike;
+	logger?: KernelLoggerLike | undefined;
 }
 
 export class LifecycleEmitter {
@@ -39,9 +40,7 @@ export class LifecycleEmitter {
 	private _lastEventId: string | null = null;
 
 	constructor(opts: LifecycleEmitterOptions) {
-		if (!opts.ids?.containerId) {
-			throw new Error("LifecycleEmitter requires ids.containerId");
-		}
+		invariant(opts.ids?.containerId, "LifecycleEmitter requires ids.containerId");
 		this.opts = opts;
 	}
 
@@ -56,7 +55,7 @@ export class LifecycleEmitter {
 
 	private factoryOpts(): {
 		spanId: string;
-		parentEventId?: string;
+		parentEventId?: string | undefined;
 	} {
 		return {
 			spanId: this.opts.spawnSpanId,
