@@ -4,6 +4,8 @@
     "jsx": "react-jsx",
     "types": ["bun", "react", "react-dom"],
     "noEmit": true,
+    // prompt-snapshots.test.ts imports the repo's scripts/render-prompts-to-json.ts.
+    "rootDir": "../..",
     // `paths` replaces the extended config's paths, so its React pins are repeated here,
     // relative to this file, beside the app's `@/` alias (design-system guide/code-structure.md).
     "paths": {
