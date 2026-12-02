@@ -16,6 +16,7 @@ import { containerTagColumns, hasSessionKindColumn } from "./upgrade";
 const { kind: _kind, ...piAgentSessionBaseColumns } =
   getTableColumns(piAgentSessions);
 
+// TODO(port:S-STRUCT) PiAgentSessionSelection stays a TypeScript type: it intersects `typeof piAgentSessionBaseColumns`, which is not a struct of this file.
 export type PiAgentSessionSelection = typeof piAgentSessionBaseColumns & {
   kind: SQL.Aliased<SessionKind>;
 };
@@ -38,6 +39,7 @@ export function piAgentSessionSelection(
 
 const containerColumns = getTableColumns(containers);
 
+// TODO(port:S-STRUCT) ContainerSelection stays a TypeScript type: it intersects `Omit<typeof containerColumns, TraceTagName>`, which is not a struct of this file.
 export type ContainerSelection = Omit<typeof containerColumns, TraceTagName> & {
   [Tag in TraceTagName]: SQL.Aliased<string | null>;
 };

@@ -154,6 +154,7 @@ export interface KernelSpawnOptions {
 	stateSink?: StateSink | null;
 }
 
+// TODO(port:S-STRUCT) KernelSpawnAgentResult stays a TypeScript type: it uses the imported type AgentSession.
 export interface KernelSpawnAgentResult {
 	responseText: string;
 	session: AgentSession;
@@ -236,6 +237,7 @@ export function createSpawnAgent(
 ): KernelSpawnAgent {
 	const log = adapters.logger ?? noopLogger;
 
+	// TODO(port:A-CALLBACK): callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 	return async function spawnAgent(
 		name: string,
 		prompt: string,

@@ -4,6 +4,7 @@ import {
 	type PromptRevision,
 } from "@codecaine-ai/agent-kernel-db";
 
+// TODO(port:A-FN): flushPromptRevisions: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /** Retry every pending row. Only a failure for the current operation is reported. */
 export async function flushPromptRevisions(
 	db: KernelDatabase,

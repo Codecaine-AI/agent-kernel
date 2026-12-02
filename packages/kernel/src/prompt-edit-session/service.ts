@@ -111,6 +111,7 @@ import type {
 	PromptEditTarget,
 	PromptEditThreadReply,
 } from "./types";
+import { Schema } from "effect"
 
 // ---------------------------------------------------------------------------
 // State shapes (the Phase 2 contract the lab UI consumes — mirrored
@@ -118,12 +119,10 @@ import type {
 // ---------------------------------------------------------------------------
 
 /** Human-review disposition of one request, overlaid on the session entry. */
-export type PromptEditReviewStatus =
-	| "pending"
-	| "applied"
-	| "rejected"
-	| "undone";
+export const PromptEditReviewStatus = Schema.Literals(["pending", "applied", "rejected", "undone"])
+export type PromptEditReviewStatus = typeof PromptEditReviewStatus.Type
 
+// TODO(port:S-STRUCT) PromptEditSessionRequestState stays a TypeScript type: it uses the imported type PromptEditTarget.
 /** One request entry as served to the review UI: session entry + review overlay. */
 export interface PromptEditSessionRequestState {
 	alias: string;
@@ -139,6 +138,7 @@ export interface PromptEditSessionRequestState {
 	review: PromptEditReviewStatus;
 }
 
+// TODO(port:S-STRUCT) PromptEditSessionProposalState stays a TypeScript type: it uses the imported type PromptStep.
 /** One staged proposal as served to the review UI (diff-ready renders). */
 export interface PromptEditSessionProposalState {
 	transactionId: string;
@@ -154,19 +154,21 @@ export interface PromptEditSessionProposalState {
 }
 
 /** Whether a live agent run is attached to the session. */
-export interface PromptEditSessionAgentState {
-	/** True when a spawn function was invoked for this session. */
-	spawned: boolean;
-	/** Set when the spawn function threw/rejected; the session stays usable. */
-	error?: string;
-	/** An agent turn is in flight right now (the lab's "working…" state). */
-	running: boolean;
-	/** Turns started so far: 1 is the session's own spawn, 2+ are reply re-runs. */
-	turns: number;
-	/** A reply arrived mid-turn and a follow-up turn is already scheduled. */
-	rerunPending: boolean;
-}
+export const PromptEditSessionAgentState = Schema.Struct({
+  /** True when a spawn function was invoked for this session. */
+  spawned: Schema.mutableKey(Schema.Boolean),
+  /** Set when the spawn function threw/rejected; the session stays usable. */
+  error: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  /** An agent turn is in flight right now (the lab's "working…" state). */
+  running: Schema.mutableKey(Schema.Boolean),
+  /** Turns started so far: 1 is the session's own spawn, 2+ are reply re-runs. */
+  turns: Schema.mutableKey(Schema.Number),
+  /** A reply arrived mid-turn and a follow-up turn is already scheduled. */
+  rerunPending: Schema.mutableKey(Schema.Boolean)
+})
+export type PromptEditSessionAgentState = typeof PromptEditSessionAgentState.Type
 
+// TODO(port:S-STRUCT) PromptEditSessionState stays a TypeScript type: it uses the imported type PromptEditSessionStatus.
 /** Full session state snapshot (GET session / SSE hello event). */
 export interface PromptEditSessionState {
 	sessionId: string;
@@ -191,6 +193,7 @@ export interface PromptEditSessionState {
 	agent: PromptEditSessionAgentState;
 }
 
+// TODO(port:S-STRUCT) PromptEditSessionSummary stays a TypeScript type: it uses the imported type PromptEditSessionStatus.
 /** One row of the session listing. */
 export interface PromptEditSessionSummary {
 	sessionId: string;
@@ -205,6 +208,7 @@ export interface PromptEditSessionSummary {
 	scope: string[] | null;
 }
 
+// TODO(port:S-ALIAS) PromptEditSessionStreamEvent stays a TypeScript type: it uses the imported type PromptEditSessionEvent.
 /** Everything the SSE stream carries: session events, service review events,
  * the hello snapshot, and the terminal dispose marker. */
 export type PromptEditSessionStreamEvent =
@@ -222,63 +226,53 @@ export type PromptEditSessionStreamListener = (
 
 /** Sidecar outcome piggybacked on accept/reject: the prompt write already
  * landed, so sidecar trouble is reported, never rolled back into a failure. */
-export interface PromptEditAnnotationOutcome {
-	annotationId: string;
-	/** agentRun attached (accept only; reject never attaches). */
-	attached: boolean;
-	/** Annotation resolved in the sidecar. */
-	resolved: boolean;
-	/** "not-in-sidecar" for extraRequests/agent notes, or an error detail. */
-	detail?: string;
-}
+export const PromptEditAnnotationOutcome = Schema.Struct({
+  annotationId: Schema.mutableKey(Schema.String),
+  /** agentRun attached (accept only; reject never attaches). */
+  attached: Schema.mutableKey(Schema.Boolean),
+  /** Annotation resolved in the sidecar. */
+  resolved: Schema.mutableKey(Schema.Boolean),
+  /** "not-in-sidecar" for extraRequests/agent notes, or an error detail. */
+  detail: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type PromptEditAnnotationOutcome = typeof PromptEditAnnotationOutcome.Type
 
-export type AcceptPromptEditProposalFailure =
-	| { kind: "writes_disabled" }
-	| { kind: "unknown_request"; alias: string }
-	| { kind: "no_staged_proposal"; alias: string }
-	| { kind: "already_applied"; alias: string }
-	| {
-			/** Accepts must consume proposals in staging order. */
-			kind: "out_of_order";
-			alias: string;
-			nextAlias: string;
-	  }
-	| {
-			/** savePrompt saw a different live hash — the saved prompt moved
+export const AcceptPromptEditProposalFailure = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("writes_disabled")) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("unknown_request")), alias: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("no_staged_proposal")), alias: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("already_applied")), alias: Schema.mutableKey(Schema.String) }), Schema.Struct({
+  /** Accepts must consume proposals in staging order. */
+  kind: Schema.mutableKey(Schema.Literal("out_of_order")),
+  alias: Schema.mutableKey(Schema.String),
+  nextAlias: Schema.mutableKey(Schema.String)
+}), Schema.Struct({
+  /** savePrompt saw a different live hash — the saved prompt moved
 			 * (lab save / out-of-band edit) since this session's last write.
 			 * Nothing was applied. */
-			kind: "stale_base";
-			expectedHash: string;
-			currentHash: string;
-	  }
-	| { kind: "save_failed"; errors: string[] };
+  kind: Schema.mutableKey(Schema.Literal("stale_base")),
+  expectedHash: Schema.mutableKey(Schema.String),
+  currentHash: Schema.mutableKey(Schema.String)
+}), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("save_failed")), errors: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) })])
+export type AcceptPromptEditProposalFailure = typeof AcceptPromptEditProposalFailure.Type
 
-export type AcceptPromptEditProposalResult =
-	| {
-			ok: true;
-			alias: string;
-			transactionId: string;
-			/** Canonical hash of the new revision. */
-			hash: string;
-			annotation: PromptEditAnnotationOutcome;
-	  }
-	| { ok: false; failure: AcceptPromptEditProposalFailure };
+export const AcceptPromptEditProposalResult = Schema.Union([Schema.Struct({
+  ok: Schema.mutableKey(Schema.Literal(true)),
+  alias: Schema.mutableKey(Schema.String),
+  transactionId: Schema.mutableKey(Schema.String),
+  /** Canonical hash of the new revision. */
+  hash: Schema.mutableKey(Schema.String),
+  annotation: Schema.mutableKey(PromptEditAnnotationOutcome)
+}), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), failure: Schema.mutableKey(AcceptPromptEditProposalFailure) })])
+export type AcceptPromptEditProposalResult = typeof AcceptPromptEditProposalResult.Type
 
-export type RejectPromptEditProposalFailure =
-	| { kind: "writes_disabled" }
-	| { kind: "unknown_request"; alias: string }
-	| { kind: "no_staged_proposal"; alias: string }
-	| { kind: "already_applied"; alias: string }
-	| {
-			/** Rejecting a non-latest staged proposal would require rebasing the
+export const RejectPromptEditProposalFailure = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("writes_disabled")) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("unknown_request")), alias: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("no_staged_proposal")), alias: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("already_applied")), alias: Schema.mutableKey(Schema.String) }), Schema.Struct({
+  /** Rejecting a non-latest staged proposal would require rebasing the
 			 * proposals staged after it — refused under sequential staging.
 			 * Reject latest-first, or accept through and undo. */
-			kind: "proposal_not_latest";
-			alias: string;
-			latestAlias: string;
-	  }
-	| { kind: "discard_failed"; message: string };
+  kind: Schema.mutableKey(Schema.Literal("proposal_not_latest")),
+  alias: Schema.mutableKey(Schema.String),
+  latestAlias: Schema.mutableKey(Schema.String)
+}), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("discard_failed")), message: Schema.mutableKey(Schema.String) })])
+export type RejectPromptEditProposalFailure = typeof RejectPromptEditProposalFailure.Type
 
+// TODO(port:S-ALIAS) RejectPromptEditProposalResult stays a TypeScript type: it uses the imported type PromptEditRequestEntry.
 export type RejectPromptEditProposalResult =
 	| {
 			ok: true;
@@ -289,24 +283,19 @@ export type RejectPromptEditProposalResult =
 	  }
 	| { ok: false; failure: RejectPromptEditProposalFailure };
 
-export type UndoAcceptedProposalFailure =
-	| { kind: "writes_disabled" }
-	| { kind: "unknown_request"; alias: string }
-	| { kind: "not_applied"; alias: string }
-	| {
-			/** Only the most recently applied proposal is undoable (chain
+export const UndoAcceptedProposalFailure = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("writes_disabled")) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("unknown_request")), alias: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("not_applied")), alias: Schema.mutableKey(Schema.String) }), Schema.Struct({
+  /** Only the most recently applied proposal is undoable (chain
 			 * symmetry with staging-order accepts). */
-			kind: "not_latest_applied";
-			alias: string;
-			lastAppliedAlias: string;
-	  }
-	| { kind: "stale_base"; expectedHash: string; currentHash: string }
-	| { kind: "save_failed"; errors: string[] };
+  kind: Schema.mutableKey(Schema.Literal("not_latest_applied")),
+  alias: Schema.mutableKey(Schema.String),
+  lastAppliedAlias: Schema.mutableKey(Schema.String)
+}), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("stale_base")), expectedHash: Schema.mutableKey(Schema.String), currentHash: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("save_failed")), errors: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) })])
+export type UndoAcceptedProposalFailure = typeof UndoAcceptedProposalFailure.Type
 
-export type UndoAcceptedProposalResult =
-	| { ok: true; alias: string; transactionId: string; hash: string }
-	| { ok: false; failure: UndoAcceptedProposalFailure };
+export const UndoAcceptedProposalResult = Schema.Union([Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(true)), alias: Schema.mutableKey(Schema.String), transactionId: Schema.mutableKey(Schema.String), hash: Schema.mutableKey(Schema.String) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), failure: Schema.mutableKey(UndoAcceptedProposalFailure) })])
+export type UndoAcceptedProposalResult = typeof UndoAcceptedProposalResult.Type
 
+// TODO(port:S-ALIAS) CreatePromptEditSessionFailure stays a TypeScript type: it uses the imported type LaunchPromptEditSessionFailure.
 /**
  * Everything that can stop a session from being created: the launch failures
  * plus the service-level concurrency refusal (see the header — one live
@@ -322,10 +311,12 @@ export type CreatePromptEditSessionFailure =
 			sessionId: string;
 	  };
 
+// TODO(port:S-ALIAS) CreatePromptEditSessionResult stays a TypeScript type: it uses PromptEditSessionState, which stays a TypeScript type.
 export type CreatePromptEditSessionResult =
 	| { ok: true; state: PromptEditSessionState }
 	| CreatePromptEditSessionFailure;
 
+// TODO(port:S-ALIAS) PromptEditSimpleResult stays a TypeScript type: it uses the imported type PromptEditRequestEntry.
 export type PromptEditSimpleResult =
 	| { ok: true; request: PromptEditRequestEntry }
 	| { ok: false; message: string };
@@ -334,6 +325,7 @@ export type PromptEditSimpleResult =
 // Service
 // ---------------------------------------------------------------------------
 
+// TODO(port:S-STRUCT) CreatePromptEditSessionInput stays a TypeScript type: it uses the imported type PromptEditRequestInput.
 export interface CreatePromptEditSessionInput {
 	instruction?: string;
 	/**
@@ -436,6 +428,7 @@ export interface CreatePromptEditSessionServiceOptions {
 	now?: () => string;
 }
 
+// TODO(port:S-STRUCT) AppliedProposalRecord stays a TypeScript type: it uses the imported type PromptStep.
 interface AppliedProposalRecord {
 	alias: string;
 	transactionId: string;
@@ -607,6 +600,7 @@ export function createPromptEditSessionService(
 		};
 	}
 
+	// TODO(port:A-CALLBACK): settleSidecar: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 	/** Attach the agentRun + resolve the annotation after an accept, or just
 	 * resolve after a reject. Tolerates ids that are not in the sidecar
 	 * (extraRequests, agent add_note entries) and reports — never throws. */
@@ -684,6 +678,10 @@ export function createPromptEditSessionService(
 		}
 	}
 
+	// TODO(port:A-CALLBACK): createSession: convertible: no await or throw in try, no runner in reach, no returned Promise
+	// TODO(port:A-CALLBACK): acceptProposal: convertible: no await or throw in try, no runner in reach, no returned Promise
+	// TODO(port:A-CALLBACK): rejectProposal: convertible: no await or throw in try, no runner in reach, no returned Promise
+	// TODO(port:A-CALLBACK): undoAccepted: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {
 		allowWrites,
 

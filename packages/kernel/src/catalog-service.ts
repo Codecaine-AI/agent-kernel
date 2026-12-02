@@ -77,24 +77,27 @@ import {
 	resolveWindowPolicy,
 	type RenderContext,
 } from "./state";
+import { Schema } from "effect"
 
 /** One row of `GET .../catalog/agents`. */
-export interface KernelCatalogAgentSummary {
-	name: string;
-	description: string;
-	/** The manifest model string, pre-alias (aliases resolve at spawn). */
-	model: string;
-	promptHash: string;
-	valid: boolean;
-}
+export const KernelCatalogAgentSummary = Schema.Struct({
+  name: Schema.mutableKey(Schema.String),
+  description: Schema.mutableKey(Schema.String),
+  /** The manifest model string, pre-alias (aliases resolve at spawn). */
+  model: Schema.mutableKey(Schema.String),
+  promptHash: Schema.mutableKey(Schema.String),
+  valid: Schema.mutableKey(Schema.Boolean)
+})
+export type KernelCatalogAgentSummary = typeof KernelCatalogAgentSummary.Type
 
 /** One declared context input with its preview-resolution outcome. */
-export interface KernelCatalogContextInput {
-	loaderKind: string;
-	inputRef: string;
-	status: "ok" | "empty" | "error";
-	bytes: number;
-}
+export const KernelCatalogContextInput = Schema.Struct({
+  loaderKind: Schema.mutableKey(Schema.String),
+  inputRef: Schema.mutableKey(Schema.String),
+  status: Schema.mutableKey(Schema.Literals(["ok", "empty", "error"])),
+  bytes: Schema.mutableKey(Schema.Number)
+})
+export type KernelCatalogContextInput = typeof KernelCatalogContextInput.Type
 
 /**
  * Preview of an agent's assembled context, built from the context.ts sidecar
@@ -103,17 +106,19 @@ export interface KernelCatalogContextInput {
  * true per-loader statuses. `renderedContext` is null when the preview cannot
  * be built (no loader catalog wired, or the resolver throws).
  */
-export interface KernelCatalogContextPreview {
-	modulePath: string | null;
-	inputs: KernelCatalogContextInput[];
-	renderedContext: string | null;
-}
+export const KernelCatalogContextPreview = Schema.Struct({
+  modulePath: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  inputs: Schema.mutableKey(Schema.mutable(Schema.Array(KernelCatalogContextInput))),
+  renderedContext: Schema.mutableKey(Schema.NullOr(Schema.String))
+})
+export type KernelCatalogContextPreview = typeof KernelCatalogContextPreview.Type
 
 /** One named state fixture (`state/fixtures/<id>.json` in the bundle). */
-export interface KernelCatalogFixtureSummary {
-	id: string;
-	label: string;
-}
+export const KernelCatalogFixtureSummary = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  label: Schema.mutableKey(Schema.String)
+})
+export type KernelCatalogFixtureSummary = typeof KernelCatalogFixtureSummary.Type
 
 /**
  * Rendered state document for one agent + fixture — the lab's State view.
@@ -121,22 +126,25 @@ export interface KernelCatalogFixtureSummary {
  * then `render` against an empty transcript) when the bundle ships one;
  * otherwise a pseudo-XML fallback pretty-printing the fixture's state value.
  */
-export interface KernelCatalogStatePreview {
-	fixtureId: string;
-	/** "state-module" when render() produced it; "fallback" is the pretty-print. */
-	source: "state-module" | "fallback";
-	renderedState: string;
-}
+export const KernelCatalogStatePreview = Schema.Struct({
+  fixtureId: Schema.mutableKey(Schema.String),
+  /** "state-module" when render() produced it; "fallback" is the pretty-print. */
+  source: Schema.mutableKey(Schema.Literals(["state-module", "fallback"])),
+  renderedState: Schema.mutableKey(Schema.String)
+})
+export type KernelCatalogStatePreview = typeof KernelCatalogStatePreview.Type
 
 /** One tool of an agent's runtime tool surface, as shown in the lab. */
-export interface KernelCatalogToolPreview {
-	name: string;
-	label: string;
-	description: string;
-	/** JSON-schema parameters object, as registered with the provider. */
-	parameters: Record<string, unknown>;
-}
+export const KernelCatalogToolPreview = Schema.Struct({
+  name: Schema.mutableKey(Schema.String),
+  label: Schema.mutableKey(Schema.String),
+  description: Schema.mutableKey(Schema.String),
+  /** JSON-schema parameters object, as registered with the provider. */
+  parameters: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))
+})
+export type KernelCatalogToolPreview = typeof KernelCatalogToolPreview.Type
 
+// TODO(port:S-STRUCT) KernelCatalogAgentDetail stays a TypeScript type: it uses the imported type PromptDocument.
 /** Response body of `GET .../catalog/agents/:name`. */
 export interface KernelCatalogAgentDetail {
 	contextFixtures?: Array<{ id: string; label: string; context: KernelCatalogContextPreview | null; tools?: KernelCatalogToolPreview[] | null }>;
@@ -160,18 +168,21 @@ export interface KernelCatalogAgentDetail {
 }
 
 /** Partial manifest patch accepted by `PUT .../catalog/agents/:name/manifest`. */
-export interface KernelCatalogManifestPatch {
-	description?: string;
-	model?: string;
-}
+export const KernelCatalogManifestPatch = Schema.Struct({
+  description: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  model: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type KernelCatalogManifestPatch = typeof KernelCatalogManifestPatch.Type
 
 /** One row of `GET .../catalog/agents/:name/revisions`. */
-export interface KernelCatalogRevisionSummary {
-	hash: string;
-	source: string;
-	createdAt: string;
-}
+export const KernelCatalogRevisionSummary = Schema.Struct({
+  hash: Schema.mutableKey(Schema.String),
+  source: Schema.mutableKey(Schema.String),
+  createdAt: Schema.mutableKey(Schema.String)
+})
+export type KernelCatalogRevisionSummary = typeof KernelCatalogRevisionSummary.Type
 
+// TODO(port:S-STRUCT) KernelCatalogRevisionDocument stays a TypeScript type: it uses the imported type PromptDocument.
 /** Response body of `GET .../revisions/:hash/document`. */
 export interface KernelCatalogRevisionDocument {
 	hash: string;
@@ -179,14 +190,11 @@ export interface KernelCatalogRevisionDocument {
 	document: PromptDocument;
 }
 
-export type KernelCatalogPromptSaveResult =
-	| { ok: true; hash: string }
-	| { ok: false; currentHash: string }
-	| { ok: false; errors: string[]; committed?: boolean; hash?: string };
+export const KernelCatalogPromptSaveResult = Schema.Union([Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(true)), hash: Schema.mutableKey(Schema.String) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), currentHash: Schema.mutableKey(Schema.String) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), errors: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))), committed: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)), hash: Schema.mutableKey(Schema.optionalKey(Schema.String)) })])
+export type KernelCatalogPromptSaveResult = typeof KernelCatalogPromptSaveResult.Type
 
-export type KernelCatalogManifestSaveResult =
-	| { ok: true; manifest: Record<string, unknown> }
-	| { ok: false; errors: string[] };
+export const KernelCatalogManifestSaveResult = Schema.Union([Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(true)), manifest: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), errors: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) })])
+export type KernelCatalogManifestSaveResult = typeof KernelCatalogManifestSaveResult.Type
 
 export interface KernelCatalogService extends KernelCatalogAnnotationOps {
 	/** Dev-mode write gate: the PUT route answers 403 when false. */
@@ -368,6 +376,7 @@ export function createKernelCatalogService(
 		}
 	}
 
+	// TODO(port:A-CALLBACK): flushPendingRevisions: convertible: no await or throw in try, no runner in reach, no returned Promise
 	async function flushPendingRevisions(name: string, db: KernelDatabase, currentHash?: string): Promise<void> {
 		const pending = pendingRevisions.get(name);
 		if (!pending) return;
@@ -377,6 +386,7 @@ export function createKernelCatalogService(
 		}
 	}
 
+	// TODO(port:A-CALLBACK): retryPendingRevisions: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 	/** Retry post-commit revision writes without making catalog reads fail. */
 	async function retryPendingRevisions(name: string): Promise<void> {
 		if (!pendingRevisions.has(name)) return;
@@ -388,6 +398,7 @@ export function createKernelCatalogService(
 		}
 	}
 
+	// TODO(port:A-CALLBACK): buildContextPreview: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 	/**
 	 * Assemble the agent's context.ts against defaults or a named fixture.
 	 * Without fixture session data, session-dependent loaders resolve "empty"/"error";
@@ -461,6 +472,14 @@ export function createKernelCatalogService(
 		}
 	}
 
+	// TODO(port:A-CALLBACK): listAgents: convertible: no await or throw in try, no runner in reach, no returned Promise
+	// TODO(port:A-CALLBACK): getAgentDetail: it uses `retryPendingRevisions` where the rule cannot yield an Effect, and a runner must not run inside an Effect
+	// TODO(port:A-CALLBACK): getStatePreview: convertible: no await or throw in try, no runner in reach, no returned Promise
+	// TODO(port:A-CALLBACK): savePrompt: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+	// TODO(port:A-CALLBACK): saveManifest: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+	// TODO(port:A-CALLBACK): listRevisions: it uses `retryPendingRevisions` where the rule cannot yield an Effect, and a runner must not run inside an Effect
+	// TODO(port:A-CALLBACK): getRevisionDocument: convertible: no await or throw in try, no runner in reach, no returned Promise
+	// TODO(port:A-CALLBACK): getRevisionStats: it returns `getPromptRevisionStats(opts.db(), hash)`, which may be a Promise
 	return {
 		allowWrites,
 
@@ -492,6 +511,7 @@ export function createKernelCatalogService(
 			if (!registry.tryGet(name)) return null;
 			await retryPendingRevisions(name);
 			const def = await syncAgentPromptFromDisk(tryDb(), registry, name);
+			// TODO(port:A-CALLBACK): map callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 			const contextFixtures = await Promise.all(discoverContextFixtures(def.bundleLayout.dir).map(async fixture => {
 				let tools: KernelCatalogToolPreview[] | null = null;
 				try { tools = await opts.toolsPreview?.(name, fixture.sessionData) ?? null; }

@@ -9,19 +9,21 @@
 
 import type { LoaderCatalog } from "./loaders/catalog";
 import type { LoaderDeclaration } from "./loaders/types";
+import { Schema } from "effect"
 
-export interface RuntimeState {
-	cwd: string;
-	/** Primary grouping identity for the spawn (container kind + key tree). */
-	containerId?: string;
-	platform?: string;
-	topic?: string;
-	phase?: string;
-	status?: string;
-	/** Session working directory (app-provided file layout root). */
-	sessionDir?: string;
-	priorSessions?: string[];
-}
+export const RuntimeState = Schema.Struct({
+  cwd: Schema.mutableKey(Schema.String),
+  /** Primary grouping identity for the spawn (container kind + key tree). */
+  containerId: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  platform: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  topic: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  phase: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  status: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  /** Session working directory (app-provided file layout root). */
+  sessionDir: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  priorSessions: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String))))
+})
+export type RuntimeState = typeof RuntimeState.Type
 
 export interface ContextLifecycleEmitter {
 	contextBuildStarted(input: {
@@ -44,6 +46,7 @@ export interface ContextLifecycleEmitter {
 	}): void;
 }
 
+// TODO(port:S-STRUCT) AppSessionData stays a TypeScript type: it mixes an index signature with named keys.
 export interface AppSessionData {
 	/** App-owned session/workflow snapshot. Kernel loaders treat it opaquely. */
 	[key: string]: any;
@@ -51,17 +54,20 @@ export interface AppSessionData {
 	_syntheticState?: Record<string, unknown>;
 }
 
-export interface SpawnContextCaller {
-	kind: "user" | "agent" | "system";
-	id: string;
-}
+export const SpawnContextCaller = Schema.Struct({
+  kind: Schema.mutableKey(Schema.Literals(["user", "agent", "system"])),
+  id: Schema.mutableKey(Schema.String)
+})
+export type SpawnContextCaller = typeof SpawnContextCaller.Type
 
-export interface SpawnContextPaths {
-	workingDir: string;
-	activeSessionDir: string;
-	priorSessionsDir?: string;
-}
+export const SpawnContextPaths = Schema.Struct({
+  workingDir: Schema.mutableKey(Schema.String),
+  activeSessionDir: Schema.mutableKey(Schema.String),
+  priorSessionsDir: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type SpawnContextPaths = typeof SpawnContextPaths.Type
 
+// TODO(port:S-STRUCT) SpawnContext stays a TypeScript type: it uses AppSessionData, which stays a TypeScript type.
 /**
  * Per-spawn context handed to loaders (via projection) and assemble().
  */
@@ -83,6 +89,7 @@ export interface SpawnContext {
 	sessionData?: AppSessionData | null;
 }
 
+// TODO(port:S-STRUCT) LoadedInput stays a TypeScript type: it uses the imported type LoaderDeclaration.
 export interface LoadedInput {
 	decl: LoaderDeclaration;
 	status: "ok" | "empty" | "error";
@@ -93,6 +100,7 @@ export interface LoadedInput {
 	fromCache: boolean;
 }
 
+// TODO(port:S-ALIAS) LoadedMap stays a TypeScript type: it uses LoadedInput, which stays a TypeScript type.
 export type LoadedMap = ReadonlyArray<LoadedInput>;
 
 /**
@@ -101,10 +109,11 @@ export type LoadedMap = ReadonlyArray<LoadedInput>;
  * "image/png"). Shape matches the pi ImageContent block minus the `type`
  * discriminant, which the injection layer adds.
  */
-export interface ContextImage {
-	data: string;
-	mimeType: string;
-}
+export const ContextImage = Schema.Struct({
+  data: Schema.mutableKey(Schema.String),
+  mimeType: Schema.mutableKey(Schema.String)
+})
+export type ContextImage = typeof ContextImage.Type
 
 export interface AgentContextResolver {
 	loaders: LoaderDeclaration[];
@@ -121,6 +130,7 @@ export interface AgentContextResolver {
 	): ReadonlyArray<ContextImage> | Promise<ReadonlyArray<ContextImage>>;
 }
 
+// TODO(port:S-STRUCT) BuildContextOptions stays a TypeScript type: it uses AgentContextResolver, which stays a TypeScript type.
 export interface BuildContextOptions {
 	resolver: AgentContextResolver;
 	spawnContext: SpawnContext;
@@ -128,13 +138,15 @@ export interface BuildContextOptions {
 	emitter: ContextLifecycleEmitter | null;
 }
 
-export interface InputsSummaryEntry {
-	loader_kind: string;
-	input_ref: string;
-	status: "ok" | "empty" | "error";
-	bytes: number;
-}
+export const InputsSummaryEntry = Schema.Struct({
+  loader_kind: Schema.mutableKey(Schema.String),
+  input_ref: Schema.mutableKey(Schema.String),
+  status: Schema.mutableKey(Schema.Literals(["ok", "empty", "error"])),
+  bytes: Schema.mutableKey(Schema.Number)
+})
+export type InputsSummaryEntry = typeof InputsSummaryEntry.Type
 
+// TODO(port:S-STRUCT) BuildContextResult stays a TypeScript type: it uses LoadedMap, which stays a TypeScript type.
 export interface BuildContextResult {
 	renderedContext: string;
 	loaded: LoadedMap;

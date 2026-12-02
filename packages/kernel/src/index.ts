@@ -64,18 +64,22 @@ import type { AgentConfig } from "./spawn-pipeline/types";
 import type { SessionBindingInput } from "./spawn-pipeline/pi-session-factory";
 import { AgentManager, bindSpawnerTools, type AgentSpawnResult } from "./subagents";
 import { createDbTraceWriter, type KernelTraceWriter } from "./trace-writer";
+import { Schema } from "effect"
 
 export const DEFAULT_MAX_BACKGROUND_AGENTS = 4;
 export const DEFAULT_SESSION_BINDING_CUSTOM_TYPE = "agent-kernel:session-binding";
 
-export interface KernelConcurrencyConfig {
-	maxBackgroundAgents?: number;
-}
+export const KernelConcurrencyConfig = Schema.Struct({
+  maxBackgroundAgents: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+})
+export type KernelConcurrencyConfig = typeof KernelConcurrencyConfig.Type
 
-export interface ResolvedKernelConcurrencyConfig {
-	maxBackgroundAgents: number;
-}
+export const ResolvedKernelConcurrencyConfig = Schema.Struct({
+  maxBackgroundAgents: Schema.mutableKey(Schema.Number)
+})
+export type ResolvedKernelConcurrencyConfig = typeof ResolvedKernelConcurrencyConfig.Type
 
+// TODO(port:S-STRUCT) KernelModelsConfig stays a TypeScript type: it uses the imported type ModelPriceTable.
 export interface KernelModelsConfig {
 	/**
 	 * Model aliases resolved at spawn: manifest (or variant) model strings are
@@ -96,6 +100,7 @@ export interface KernelLogger {
 	error(message: string, data?: Record<string, unknown>): void;
 }
 
+// TODO(port:S-STRUCT) KernelAppContext stays a TypeScript type: it uses the imported type RunStateManagerLike.
 /** Per-spawn app-shaped context returned by the `appContext` injection. */
 export interface KernelAppContext {
 	/** Becomes RunContext.stateManager for the spawned run. */
@@ -104,6 +109,7 @@ export interface KernelAppContext {
 	sessionData?: AppSessionData | null;
 }
 
+// TODO(port:S-STRUCT) KernelAppContextInput stays a TypeScript type: it uses the imported type KernelSpawnOptions.
 export interface KernelAppContextInput {
 	agentName: string;
 	/** Effective working directory for the spawn, when resolvable. */
@@ -367,6 +373,7 @@ export function createKernel<TToolRuntime = unknown, TCalls = unknown>(
 		return catalog;
 	}
 
+	// TODO(port:A-CALLBACK): buildRuntime: it uses `agentManager` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 	async function buildRuntime(): Promise<KernelRuntime> {
 		const roots = config.catalog?.roots ?? [];
 		if (roots.length === 0) {
@@ -381,6 +388,9 @@ export function createKernel<TToolRuntime = unknown, TCalls = unknown>(
 		if (config.db) {
 			await registerPromptRevisions(config.db, registry);
 		}
+		// TODO(port:A-CALLBACK): loadAgentResolver: convertible: no await or throw in try, no runner in reach, no returned Promise
+		// TODO(port:A-CALLBACK): loadAgentState: convertible: no await or throw in try, no runner in reach, no returned Promise
+		// TODO(port:A-CALLBACK): buildPrivateRegisterFactory: it uses `agentManager` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 		const spawn = createSpawnAgent({
 			loadAgent: (name, opts) =>
 				resolveSpawnConfig(registry.get(name), opts.variant, config.models?.aliases)
@@ -420,6 +430,7 @@ export function createKernel<TToolRuntime = unknown, TCalls = unknown>(
 		return { registry, spawn };
 	}
 
+	// TODO(port:A-CALLBACK): spawnAgent: it returns `spawn(name, prompt, ctx, mergedOpts)`, which may be a Promise
 	async function spawnAgent(
 		name: string,
 		prompt: string,
@@ -471,11 +482,13 @@ export function createKernel<TToolRuntime = unknown, TCalls = unknown>(
 	});
 
 	const upsertContainer = createContainerApi({ kernelId: id, db: config.db });
+	// TODO(port:A-CALLBACK): container: it returns `upsertContainer(spec)`, which may be a Promise
 	const container: KernelContainerApi = async (spec) => {
 		await ensureSchema();
 		return upsertContainer(spec);
 	};
 
+	// TODO(port:A-CALLBACK): doctor: it returns `runTraceDoctor(db)`, which may be a Promise
 	return {
 		id,
 		get concurrency() {

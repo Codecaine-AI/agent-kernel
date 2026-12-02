@@ -1,21 +1,25 @@
 import { defineSpawnerTool } from "@codecaine-ai/agent-kernel/agent-definition";
 import { Type } from "typebox";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { Schema } from "effect"
 
-export type ToolTextResult = {
-	content: Array<{ type: "text"; text: string }>;
-	details: Record<string, unknown>;
-};
+export const ToolTextResult = Schema.Struct({
+  content: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Struct({ type: Schema.mutableKey(Schema.Literal("text")), text: Schema.mutableKey(Schema.String) })))),
+  details: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))
+})
+export type ToolTextResult = typeof ToolTextResult.Type
 
-export type ToolResponse = {
-	text: string;
-	details: Record<string, unknown>;
-};
+export const ToolResponse = Schema.Struct({
+  text: Schema.mutableKey(Schema.String),
+  details: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))
+})
+export type ToolResponse = typeof ToolResponse.Type
 
-export type ContextSnapshot = {
-	text: string;
-	files: Array<{ path: string; bytes: number; truncated: boolean }>;
-};
+export const ContextSnapshot = Schema.Struct({
+  text: Schema.mutableKey(Schema.String),
+  files: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Struct({ path: Schema.mutableKey(Schema.String), bytes: Schema.mutableKey(Schema.Number), truncated: Schema.mutableKey(Schema.Boolean) }))))
+})
+export type ContextSnapshot = typeof ContextSnapshot.Type
 
 export interface SimpleResearchToolRuntime {
 	readContextSnapshot(paths?: string[]): ContextSnapshot;
@@ -75,6 +79,7 @@ export function registerReadContextTool(
 	pi: ExtensionAPI,
 	runtime?: SimpleResearchToolRuntime
 ): void {
+	// TODO(port:A-CALLBACK): execute: convertible: no await or throw in try, no runner in reach, no returned Promise
 	pi.registerTool({
 		name: "read_context",
 		label: "Read context",
@@ -113,6 +118,7 @@ function subagentVariables(focus: string): Record<string, unknown> {
  * trigger, and run-context identity automatically.
  */
 export function createSpawnScoutsTool(toolName: "spawn_research_scouts" | "spawn_followup_scouts") {
+	// TODO(port:A-CALLBACK): execute: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return defineSpawnerTool({
 		name: toolName,
 		label: toolName === "spawn_research_scouts" ? "Spawn research scouts" : "Spawn follow-up scouts",
@@ -169,6 +175,7 @@ export function registerReviewReportsTool(
 	pi: ExtensionAPI,
 	runtime?: SimpleResearchToolRuntime
 ): void {
+	// TODO(port:A-CALLBACK): execute: convertible: no await or throw in try, no runner in reach, no returned Promise
 	pi.registerTool({
 		name: "review_research_reports",
 		label: "Review research reports",
@@ -185,6 +192,7 @@ export function registerReviewReportsTool(
 	});
 }
 
+// TODO(port:A-CALLBACK): execute: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** Final synthesis as a spawner tool scoped to the "report-writer" agent. */
 export const queueReportWriterTool = defineSpawnerTool({
 	name: "queue_report_writer",
@@ -222,6 +230,7 @@ export function registerWriteResearchReportTool(
 	pi: ExtensionAPI,
 	runtime?: SimpleResearchToolRuntime
 ): void {
+	// TODO(port:A-CALLBACK): execute: convertible: no await or throw in try, no runner in reach, no returned Promise
 	pi.registerTool({
 		name: "write_research_report",
 		label: "Write research report",
@@ -244,6 +253,7 @@ export function registerWriteReportTool(
 	pi: ExtensionAPI,
 	runtime?: SimpleResearchToolRuntime
 ): void {
+	// TODO(port:A-CALLBACK): execute: convertible: no await or throw in try, no runner in reach, no returned Promise
 	pi.registerTool({
 		name: "write_report",
 		label: "Write report",

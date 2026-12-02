@@ -109,6 +109,7 @@ import {
 	type TraceEventIds,
 	type TurnUsage,
 } from "@codecaine-ai/agent-kernel-protocol";
+import { Schema } from "effect"
 
 // ─── Fixed identity and clock ────────────────────────────────────────────────
 
@@ -368,42 +369,47 @@ function sumUsage(usages: TurnUsage[]): TurnUsage | undefined {
 
 // ─── Worker session (kind "pi") ──────────────────────────────────────────────
 
+// TODO(port:S-STRUCT) PiMessageJson stays a TypeScript type: it intersects `Record<string, unknown>`, which is not a struct of this file.
 /** Sanitized pi-ai message JSON, as the request snapshot stores it. */
 type PiMessageJson = Record<string, unknown> & { role: string; content: Array<Record<string, unknown>> };
 
-interface NestedCallSpec {
-	id: string;
-	name: string;
-	args: Record<string, unknown>;
-	output: string;
-	startMs: number;
-	endMs: number;
-	/**
+const NestedCallSpec = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  name: Schema.mutableKey(Schema.String),
+  args: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))),
+  output: Schema.mutableKey(Schema.String),
+  startMs: Schema.mutableKey(Schema.Number),
+  endMs: Schema.mutableKey(Schema.Number),
+  /**
 	 * Backfill (from the parent toolResult's nestedCalls) stored an approximate
 	 * end at this time before the live end arrived; the live end promotes it.
 	 */
-	approximateEndMs?: number;
-}
+  approximateEndMs: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+})
+type NestedCallSpec = typeof NestedCallSpec.Type
 
-interface ToolCallSpec {
-	id: string;
-	name: string;
-	args: Record<string, unknown>;
-	output: string;
-	startMs: number;
-	endMs: number;
-	nested?: NestedCallSpec[];
-}
+const ToolCallSpec = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  name: Schema.mutableKey(Schema.String),
+  args: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))),
+  output: Schema.mutableKey(Schema.String),
+  startMs: Schema.mutableKey(Schema.Number),
+  endMs: Schema.mutableKey(Schema.Number),
+  nested: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(NestedCallSpec))))
+})
+type ToolCallSpec = typeof ToolCallSpec.Type
 
-interface TurnSpec {
-	startMs: number;
-	endMs: number;
-	tools: ToolCallSpec[];
-	reply?: { ms: number; text: string };
-	stopReason: "toolUse" | "stop";
-	usage: { input: number; output: number; cacheRead: number; cost: number };
-}
+const TurnSpec = Schema.Struct({
+  startMs: Schema.mutableKey(Schema.Number),
+  endMs: Schema.mutableKey(Schema.Number),
+  tools: Schema.mutableKey(Schema.mutable(Schema.Array(ToolCallSpec))),
+  reply: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ ms: Schema.mutableKey(Schema.Number), text: Schema.mutableKey(Schema.String) }))),
+  stopReason: Schema.mutableKey(Schema.Literals(["toolUse", "stop"])),
+  usage: Schema.mutableKey(Schema.Struct({ input: Schema.mutableKey(Schema.Number), output: Schema.mutableKey(Schema.Number), cacheRead: Schema.mutableKey(Schema.Number), cost: Schema.mutableKey(Schema.Number) }))
+})
+type TurnSpec = typeof TurnSpec.Type
 
+// TODO(port:S-STRUCT) WorkerRunSpec stays a TypeScript type: it uses the imported type RunTrigger.
 interface WorkerRunSpec {
 	key: string;
 	runId: string;
@@ -470,6 +476,7 @@ class WorkerSession {
 		return stamp(event, piEntryEventId(WORKER_SESSION_ID, entryId, ordinal, String(event.type)), ms, "agent");
 	}
 
+	// TODO(port:A-CALLBACK): WorkerSession.writeRun: it reads `arguments`
 	async writeRun(spec: WorkerRunSpec): Promise<void> {
 		const ids: RunTraceEventIds = { containerId: CONTAINER_ID, runId: spec.runId, piSessionUuid: WORKER_SESSION_ID };
 		const events: TraceEvent[] = [];
@@ -703,6 +710,7 @@ class WorkerSession {
 		}
 	}
 
+	// TODO(port:A-CALLBACK): WorkerSession.end: convertible: no await or throw in try, no runner in reach, no returned Promise
 	async end(ms: number): Promise<void> {
 		await updatePiAgentSessionStatus(this.db, WORKER_SESSION_ID, "ended", at(ms));
 	}
@@ -771,6 +779,7 @@ function nestedCallEvents(
 
 // ─── Model nodes (kind "call" / "decision") ──────────────────────────────────
 
+// TODO(port:S-STRUCT) NodeScope stays a TypeScript type: it uses the imported type RunTrigger.
 interface NodeScope {
 	kind: "call" | "decision";
 	/** BAML function or decision name: session agent_name and call_start function_name. */
@@ -791,6 +800,7 @@ interface NodeScope {
 	abandons?: string[];
 }
 
+// TODO(port:S-STRUCT) ClaimedNode stays a TypeScript type: it uses NodeScope, which stays a TypeScript type.
 interface ClaimedNode {
 	scope: NodeScope;
 	sessionId: string;
@@ -798,11 +808,13 @@ interface ClaimedNode {
 	startEventId: string;
 }
 
+// TODO(port:S-ALIAS) NodeStartFields stays a TypeScript type: it uses the generic type `Pick< CallStartData, "engine" | "transport" | "model" | "provider" | "api" | "prompt_hash" | "input_blob_hash" >`.
 type NodeStartFields = Pick<
 	CallStartData,
 	"engine" | "transport" | "model" | "provider" | "api" | "prompt_hash" | "input_blob_hash"
 >;
 
+// TODO(port:A-FN): claimNode: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function claimNode(
 	db: KernelDatabase,
 	scope: NodeScope,
@@ -860,6 +872,7 @@ async function claimNode(
 	return { scope, sessionId, traceIds, startEventId };
 }
 
+// TODO(port:A-FN): completeNode: it uses `end` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 async function completeNode(
 	db: KernelDatabase,
 	node: ClaimedNode,
@@ -897,6 +910,7 @@ async function completeNode(
 	});
 }
 
+// TODO(port:S-STRUCT) EngineAttemptSpec stays a TypeScript type: it uses the imported type TurnUsage.
 /**
  * One engine attempt: a turn start, a request snapshot 1 ms later and a turn
  * end (ordinal = attempt index), shaped like call/attempts-to-events.ts and
@@ -975,6 +989,7 @@ function attemptEvents(
 
 // ── kernel.call ──
 
+// TODO(port:S-STRUCT) CallNodeSpec stays a TypeScript type: it extends the generic type `Omit<NodeScope, "kind" | "deadlineMs">`.
 interface CallNodeSpec extends Omit<NodeScope, "kind" | "deadlineMs"> {
 	args: unknown[];
 	/** The BAML-rendered prompt: system text and the user message. */
@@ -1047,6 +1062,7 @@ function sseResponse(text: string, usage: TurnUsage): unknown {
 	};
 }
 
+// TODO(port:A-FN): writeCall: it uses `completeNode` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 async function writeCall(db: KernelDatabase, spec: CallNodeSpec): Promise<void> {
 	// The claim commits a pending placeholder (baml-http: the preflight-redacted
 	// arguments); the completion records the final arguments on call_end.
@@ -1134,18 +1150,22 @@ async function writeCall(db: KernelDatabase, spec: CallNodeSpec): Promise<void> 
 
 // ── kernel.decide ──
 
-interface BoolQuestionSpec {
-	type: "bool";
-	instructions: string;
-	criteria: { true: string; false: string };
-}
-interface ChoiceQuestionSpec {
-	type: "choice";
-	instructions: string;
-	criteria: Record<string, string>;
-}
-type QuestionSpec = BoolQuestionSpec | ChoiceQuestionSpec;
+const BoolQuestionSpec = Schema.Struct({
+  type: Schema.mutableKey(Schema.Literal("bool")),
+  instructions: Schema.mutableKey(Schema.String),
+  criteria: Schema.mutableKey(Schema.Struct({ true: Schema.mutableKey(Schema.String), false: Schema.mutableKey(Schema.String) }))
+})
+type BoolQuestionSpec = typeof BoolQuestionSpec.Type
+const ChoiceQuestionSpec = Schema.Struct({
+  type: Schema.mutableKey(Schema.Literal("choice")),
+  instructions: Schema.mutableKey(Schema.String),
+  criteria: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.String)))
+})
+type ChoiceQuestionSpec = typeof ChoiceQuestionSpec.Type
+const QuestionSpec = Schema.Union([BoolQuestionSpec, ChoiceQuestionSpec])
+type QuestionSpec = typeof QuestionSpec.Type
 
+// TODO(port:S-STRUCT) DecisionNodeSpec stays a TypeScript type: it extends the generic type `Omit<NodeScope, "kind" | "deadlineMs">`.
 interface DecisionNodeSpec extends Omit<NodeScope, "kind" | "deadlineMs"> {
 	state: Record<string, unknown>;
 	/** Pi questions (thresholds stripped); the effective thresholds live in each answer. */
@@ -1188,6 +1208,7 @@ function jevWireRequest(state: Record<string, unknown>, questions: Record<string
 	return { model: "jev-1.13.0", state, questions: wireQuestions };
 }
 
+// TODO(port:A-FN): writeDecision: it uses `completeNode` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 async function writeDecision(db: KernelDatabase, spec: DecisionNodeSpec): Promise<void> {
 	const context = { state: spec.state, questions: spec.questions };
 	// The claim commits a pending placeholder; the completion records the
@@ -1332,6 +1353,7 @@ const ENGINE_ERROR_ANSWER: Decision = {
 
 // ── kernel.step / kernel.gate ──
 
+// TODO(port:S-STRUCT) StepSpec stays a TypeScript type: it uses the generic type `Omit<StepEndData, "step_name" | "run_id" | "status" | "duration_ms" | "gate_span_id">`.
 interface StepSpec {
 	spanId: string;
 	name: string;
@@ -1499,6 +1521,7 @@ const CONFIRMED_OUTPUT = {
 	],
 };
 
+// TODO(port:A-FN): generate: it uses `WorkerSession` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 async function generate(db: KernelDatabase): Promise<void> {
 	await upsertContainer(db, {
 		id: CONTAINER_ID,
@@ -2200,13 +2223,14 @@ const DEFAULT_JSON_PATH = resolve(
 );
 const DEFAULT_ROUTES_PATH = resolve(SCRIPT_DIR, "routes.json");
 
-interface CliOptions {
-	jsonPath: string;
-	routesPath: string;
-	dbPath?: string;
-	journalMode: "delete" | "wal";
-	check: boolean;
-}
+const CliOptions = Schema.Struct({
+  jsonPath: Schema.mutableKey(Schema.String),
+  routesPath: Schema.mutableKey(Schema.String),
+  dbPath: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  journalMode: Schema.mutableKey(Schema.Literals(["delete", "wal"])),
+  check: Schema.mutableKey(Schema.Boolean)
+})
+type CliOptions = typeof CliOptions.Type
 
 function parseArgs(argv: string[]): CliOptions {
 	const options: CliOptions = { jsonPath: DEFAULT_JSON_PATH, routesPath: DEFAULT_ROUTES_PATH, journalMode: "delete", check: false };
@@ -2234,13 +2258,15 @@ function removeDatabaseFiles(path: string): void {
 	for (const suffix of ["", "-wal", "-shm", "-journal"]) rmSync(`${path}${suffix}`, { force: true });
 }
 
-export interface GeneratedFixture {
-	/** The fixture JSON text (rows as the container read service returns them). */
-	json: string;
-	/** The DS route ids text (routes.json). */
-	routes: string;
-}
+export const GeneratedFixture = Schema.Struct({
+  /** The fixture JSON text (rows as the container read service returns them). */
+  json: Schema.mutableKey(Schema.String),
+  /** The DS route ids text (routes.json). */
+  routes: Schema.mutableKey(Schema.String)
+})
+export type GeneratedFixture = typeof GeneratedFixture.Type
 
+// TODO(port:A-FN): buildFixture: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
  * Builds the trace into a fresh database at `dbPath` and returns the fixture
  * and route texts. Throws when the trace doctor reports any violation.
@@ -2287,6 +2313,7 @@ export async function buildFixture(dbPath: string, journalMode: "delete" | "wal"
 	}
 }
 
+// TODO(port:A-FN): main: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 async function main(): Promise<void> {
 	const options = parseArgs(process.argv.slice(2));
 	// Check mode writes nothing: it always builds in a temp DB, so a supplied

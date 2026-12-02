@@ -80,6 +80,7 @@ import {
 } from "./thresholds";
 import { callOptionIssues, checkState, decideConfigIssues, effectiveThresholds, questionIssues } from "./validate";
 import { DEFAULT_WIRE_PRECISION, malformedAnswers, precisionFor } from "./validate-answers";
+import { Schema } from "effect"
 
 export {
 	classifyError,
@@ -96,10 +97,11 @@ export { DEFAULT_TOKEN_BUDGETS } from "./budget";
 export { DEFAULT_WIRE_PRECISION } from "./validate-answers";
 
 /** Internal options for a decide run on behalf of another node (M4 gates). */
-export interface DecideInternalOptions {
-	/** The enclosing gate's span id: written as `gate_span_id` on call_start, decision_made and call_end. */
-	gateSpanId?: string;
-}
+export const DecideInternalOptions = Schema.Struct({
+  /** The enclosing gate's span id: written as `gate_span_id` on call_start, decision_made and call_end. */
+  gateSpanId: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type DecideInternalOptions = typeof DecideInternalOptions.Type
 
 /** Called once per kernel from createKernel; validates `ctx.decide` and throws KernelDecideValidationError. */
 export function createDecide(ctx: ModelNodeContext): KernelDecideFn {
@@ -133,6 +135,7 @@ export function validateDecideRequest(
 
 // ── per-kernel decider ─────────────────────────────────────────────────────────
 
+// TODO(port:S-STRUCT) ResolvedDecideConfig stays a TypeScript type: it uses the imported type DecisionEngine.
 interface ResolvedDecideConfig {
 	engine: DecisionEngine;
 	timeoutMs: number;
@@ -176,6 +179,7 @@ function resolveConfig(ctx: ModelNodeContext): ResolvedDecideConfig {
 	if (issues.length > 0) throw new KernelDecideValidationError(issues);
 	const maxRetryDelayMs = config?.maxRetryDelayMs ?? DEFAULT_DECIDE_MAX_RETRY_DELAY_MS;
 	const models = config?.models;
+	// TODO(port:A-CALLBACK): callback: it returns `ctx.piModels().registry()`, which may be a Promise
 	return {
 		engine:
 			config?.engine ??
@@ -207,6 +211,7 @@ function buildDecider(ctx: ModelNodeContext): Decider {
 		return { state: checked.state, stateJson: checked.json };
 	};
 
+	// TODO(port:A-CALLBACK): run: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {
 		validate,
 		async run<Q extends Record<string, DecisionQuestion>>(
@@ -266,6 +271,7 @@ function buildDecider(ctx: ModelNodeContext): Decider {
 				scope: { parentRunId: scope.parentRunId ?? null, parentToolUseId: scope.parentToolUseId ?? null },
 			});
 
+			// TODO(port:A-CALLBACK): execute: it sits inside a ported function, and a runner must not run inside an Effect
 			const result = await runModelNode<DecisionOutcome<Q>>(ctx, {
 				kind: "decision",
 				name,
@@ -405,6 +411,7 @@ function syntheticResult(
 	return result;
 }
 
+// TODO(port:A-FN): invokeEngine: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /** The engine contract is "never rejects"; a rejecting engine is mapped to a provider error, never propagated. */
 async function invokeEngine(engine: DecisionEngine, request: PiEngineRequest): Promise<EngineResult> {
 	try {
@@ -446,6 +453,7 @@ async function invokeEngine(engine: DecisionEngine, request: PiEngineRequest): P
 
 // ── outcome and events ─────────────────────────────────────────────────────────
 
+// TODO(port:S-STRUCT) BuildExecutionInput stays a TypeScript type: it uses the imported type NodeRunHandle.
 interface BuildExecutionInput {
 	handle: NodeRunHandle;
 	name: string;

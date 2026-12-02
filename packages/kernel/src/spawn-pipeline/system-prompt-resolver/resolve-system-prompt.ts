@@ -6,6 +6,7 @@ import {
 	resolveVariables,
 } from "./resolve-variables";
 
+// TODO(port:S-STRUCT) ResolvedAgent stays a TypeScript type: it uses the imported type ParsedAgent.
 export interface ResolvedAgent {
 	parsed: ParsedAgent;
 	config: AgentConfig;
@@ -16,6 +17,7 @@ export interface ResolvedAgent {
 	promptHash?: string;
 }
 
+// TODO(port:S-STRUCT) ResolveAgentInput stays a TypeScript type: it uses the imported type ParsedAgent.
 export interface ResolveAgentInput {
 	parsed: ParsedAgent;
 	callerVariables?: Record<string, unknown>;

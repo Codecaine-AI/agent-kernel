@@ -5,6 +5,7 @@ import { SessionManager } from "@earendil-works/pi-coding-agent";
 import type { ResumeToolResultInput } from "../types";
 import { appendResumeToolResult } from "./branch-based-resume";
 
+// TODO(port:S-STRUCT) BuildSessionManagerOptions stays a TypeScript type: it uses the imported type SessionManager.
 export interface BuildSessionManagerOptions {
 	sessionManager?: SessionManager;
 	/** Primary grouping identity — namespaces the Pi session storage path. */
@@ -16,6 +17,7 @@ export interface BuildSessionManagerOptions {
 	resumeFromToolResult?: ResumeToolResultInput;
 }
 
+// TODO(port:A-FN): buildSessionManager: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function buildSessionManager(
 	name: string,
 	opts: BuildSessionManagerOptions,
@@ -27,6 +29,7 @@ export async function buildSessionManager(
 	return manager;
 }
 
+// TODO(port:A-FN): openOrCreateSessionManager: it returns `SessionManager.open(existing[0].path, session...`, which may be a Promise
 async function openOrCreateSessionManager(
 	name: string,
 	opts: BuildSessionManagerOptions,

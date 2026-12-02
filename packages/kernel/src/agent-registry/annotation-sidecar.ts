@@ -42,6 +42,7 @@ import {
 	type PromptAnnotationStatus,
 	type PromptAnnotationTarget,
 } from "@codecaine-ai/prompt-kit/annotations";
+import { Schema } from "effect"
 
 export const ANNOTATIONS_SIDECAR_FILENAME = "annotations.json";
 
@@ -82,6 +83,7 @@ function contentHash(content: string): string {
 	return createHash("sha256").update(content).digest("hex");
 }
 
+// TODO(port:A-FN): atomicWriteFile: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /** Write temp + rename (same directory, hence atomic on POSIX). */
 async function atomicWriteFile(absPath: string, content: string): Promise<void> {
 	await mkdir(dirname(absPath), { recursive: true });
@@ -103,10 +105,12 @@ async function atomicWriteFile(absPath: string, content: string): Promise<void> 
 // Read / write
 // ---------------------------------------------------------------------------
 
+// TODO(port:S-ALIAS) AnnotationSidecarReadResult stays a TypeScript type: it uses the imported type PromptAnnotationsDocument.
 export type AnnotationSidecarReadResult =
 	| { ok: true; annotations: PromptAnnotationsDocument; hash: string | null }
 	| { ok: false; reason: "invalid"; errors: string[] };
 
+// TODO(port:A-FN): readAnnotationsSidecar: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
  * Reads + validates a bundle's sidecar. Absence is a valid empty state
  * (hash null, so the first optimistic write can assert "still absent").
@@ -142,6 +146,7 @@ export async function readAnnotationsSidecar(
 	return { ok: true, annotations: validated.document, hash: contentHash(raw) };
 }
 
+// TODO(port:A-FN): writeSidecar: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function writeSidecar(
 	bundleDir: string,
 	document: PromptAnnotationsDocument,
@@ -155,11 +160,10 @@ async function writeSidecar(
 // Result shapes
 // ---------------------------------------------------------------------------
 
-export type AnnotationSidecarFailure =
-	| { ok: false; reason: "conflict"; currentHash: string | null }
-	| { ok: false; reason: "invalid"; errors: string[] }
-	| { ok: false; reason: "annotation-not-found"; annotationId: string };
+export const AnnotationSidecarFailure = Schema.Union([Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), reason: Schema.mutableKey(Schema.Literal("conflict")), currentHash: Schema.mutableKey(Schema.NullOr(Schema.String)) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), reason: Schema.mutableKey(Schema.Literal("invalid")), errors: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), reason: Schema.mutableKey(Schema.Literal("annotation-not-found")), annotationId: Schema.mutableKey(Schema.String) })])
+export type AnnotationSidecarFailure = typeof AnnotationSidecarFailure.Type
 
+// TODO(port:S-ALIAS) AnnotationSidecarListResult stays a TypeScript type: it uses the imported type PromptAnnotationsDocument.
 export type AnnotationSidecarListResult =
 	| {
 			ok: true;
@@ -170,6 +174,7 @@ export type AnnotationSidecarListResult =
 	  }
 	| { ok: false; reason: "invalid"; errors: string[] };
 
+// TODO(port:S-ALIAS) AnnotationSidecarMutationResult stays a TypeScript type: it uses the imported type PromptAnnotation.
 export type AnnotationSidecarMutationResult =
 	| {
 			ok: true;
@@ -180,10 +185,12 @@ export type AnnotationSidecarMutationResult =
 	  }
 	| AnnotationSidecarFailure;
 
+// TODO(port:S-ALIAS) AnnotationSidecarRemoveResult stays a TypeScript type: it uses the imported type PromptAnnotationsDocument.
 export type AnnotationSidecarRemoveResult =
 	| { ok: true; annotations: PromptAnnotationsDocument; hash: string }
 	| AnnotationSidecarFailure;
 
+// TODO(port:S-ALIAS) AnnotationSidecarPruneResult stays a TypeScript type: it uses the imported type PromptAnnotationsDocument.
 export type AnnotationSidecarPruneResult =
 	| {
 			ok: true;
@@ -223,6 +230,7 @@ function validateNext(
 // Operations
 // ---------------------------------------------------------------------------
 
+// TODO(port:A-FN): listAnnotations: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Lists the sidecar plus an advisory dangling report against the current
  * prompt (pass null when the prompt is unavailable to skip the check).
@@ -244,6 +252,7 @@ export async function listAnnotations(
 	};
 }
 
+// TODO(port:S-STRUCT) AddAnnotationInput stays a TypeScript type: it uses the imported type PromptAnnotationIntent.
 export interface AddAnnotationInput {
 	/** Validated against the prompt annotation schema's target adapters. */
 	target: unknown;
@@ -253,6 +262,7 @@ export interface AddAnnotationInput {
 	expectedHash?: string;
 }
 
+// TODO(port:A-FN): addAnnotation: it returns `withPathLock(annotationsSidecarPath(bundleDir...`, which may be a Promise
 /**
  * Appends an open annotation. The target must validate structurally AND
  * resolve against the CURRENT PromptDocument — an unknown nodeId, a docId
@@ -263,6 +273,7 @@ export async function addAnnotation(
 	currentPrompt: PromptDocument,
 	input: AddAnnotationInput,
 ): Promise<AnnotationSidecarMutationResult> {
+	// TODO(port:A-CALLBACK): withPathLock callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return withPathLock(annotationsSidecarPath(bundleDir), async () => {
 		const existing = await readAnnotationsSidecar(bundleDir);
 		if (!existing.ok) return existing;
@@ -303,12 +314,14 @@ export async function addAnnotation(
 	});
 }
 
-export interface AddAnnotationReplyInput {
-	author: string;
-	body: string;
-	expectedHash?: string;
-}
+export const AddAnnotationReplyInput = Schema.Struct({
+  author: Schema.mutableKey(Schema.String),
+  body: Schema.mutableKey(Schema.String),
+  expectedHash: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type AddAnnotationReplyInput = typeof AddAnnotationReplyInput.Type
 
+// TODO(port:A-FN): addAnnotationReply: it returns `mutateAnnotation(bundleDir, annotationId, inp...`, which may be a Promise
 /** Appends a reply to an annotation's thread. */
 export async function addAnnotationReply(
 	bundleDir: string,
@@ -326,6 +339,7 @@ export async function addAnnotationReply(
 	});
 }
 
+// TODO(port:S-STRUCT) SetAnnotationStatusInput stays a TypeScript type: it uses the imported type PromptAnnotationStatus.
 export interface SetAnnotationStatusInput {
 	status: PromptAnnotationStatus;
 	/** Optional resolution note persisted when resolving with a response. */
@@ -333,6 +347,7 @@ export interface SetAnnotationStatusInput {
 	expectedHash?: string;
 }
 
+// TODO(port:A-FN): setAnnotationStatus: it returns `mutateAnnotation(bundleDir, annotationId, inp...`, which may be a Promise
 /**
  * Flips an annotation's status (resolve, or re-open). Resolving may carry a
  * resolution note; re-opening clears any prior one.
@@ -354,14 +369,16 @@ export async function setAnnotationStatus(
 	});
 }
 
-export interface AttachAgentRunInput {
-	sessionId: string;
-	patchId: string;
-	summary: string;
-	changedIds?: string[];
-	expectedHash?: string;
-}
+export const AttachAgentRunInput = Schema.Struct({
+  sessionId: Schema.mutableKey(Schema.String),
+  patchId: Schema.mutableKey(Schema.String),
+  summary: Schema.mutableKey(Schema.String),
+  changedIds: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
+  expectedHash: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type AttachAgentRunInput = typeof AttachAgentRunInput.Type
 
+// TODO(port:A-FN): attachAgentRunToAnnotation: it returns `mutateAnnotation(bundleDir, annotationId, inp...`, which may be a Promise
 /**
  * Records a completed agent run on its originating annotation and flips it
  * to resolved. No hash precondition by default (mirrors docs-server): the
@@ -385,12 +402,14 @@ export async function attachAgentRunToAnnotation(
 	});
 }
 
+// TODO(port:A-FN): removeAnnotation: it returns `withPathLock(annotationsSidecarPath(bundleDir...`, which may be a Promise
 /** Deletes one annotation outright (a discarded note, not a resolution). */
 export async function removeAnnotation(
 	bundleDir: string,
 	annotationId: string,
 	expectedHash?: string,
 ): Promise<AnnotationSidecarRemoveResult> {
+	// TODO(port:A-CALLBACK): withPathLock callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return withPathLock(annotationsSidecarPath(bundleDir), async () => {
 		const existing = await readAnnotationsSidecar(bundleDir);
 		if (!existing.ok) return existing;
@@ -410,16 +429,18 @@ export async function removeAnnotation(
 	});
 }
 
-export interface PruneAnnotationsInput {
-	/**
+export const PruneAnnotationsInput = Schema.Struct({
+  /**
 	 * ISO timestamp cutoff: only resolved annotations CREATED before this
 	 * instant are pruned. Omit to prune every resolved annotation. (The shared
 	 * schema records no resolvedAt, so createdAt is the available clock.)
 	 */
-	resolvedOlderThan?: string;
-	expectedHash?: string;
-}
+  resolvedOlderThan: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  expectedHash: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type PruneAnnotationsInput = typeof PruneAnnotationsInput.Type
 
+// TODO(port:A-FN): pruneAnnotations: it returns `withPathLock(annotationsSidecarPath(bundleDir...`, which may be a Promise
 /**
  * The "live-only" mechanism: drops resolved annotations from the sidecar.
  * Their history lives on in traces and the prompt_revisions chain — the
@@ -429,6 +450,7 @@ export async function pruneAnnotations(
 	bundleDir: string,
 	input: PruneAnnotationsInput = {},
 ): Promise<AnnotationSidecarPruneResult> {
+	// TODO(port:A-CALLBACK): withPathLock callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return withPathLock(annotationsSidecarPath(bundleDir), async () => {
 		const existing = await readAnnotationsSidecar(bundleDir);
 		if (!existing.ok) return existing;
@@ -463,6 +485,7 @@ export async function pruneAnnotations(
 
 // ---------------------------------------------------------------------------
 
+// TODO(port:A-FN): mutateAnnotation: it returns `withPathLock(annotationsSidecarPath(bundleDir...`, which may be a Promise
 /**
  * Shared read-check-apply-write path for single-annotation mutations:
  * path lock -> read+validate -> hash precondition -> locate -> transform ->
@@ -474,6 +497,7 @@ async function mutateAnnotation(
 	expectedHash: string | undefined,
 	transform: (annotation: PromptAnnotation) => PromptAnnotation,
 ): Promise<AnnotationSidecarMutationResult> {
+	// TODO(port:A-CALLBACK): withPathLock callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return withPathLock(annotationsSidecarPath(bundleDir), async () => {
 		const existing = await readAnnotationsSidecar(bundleDir);
 		if (!existing.ok) return existing;

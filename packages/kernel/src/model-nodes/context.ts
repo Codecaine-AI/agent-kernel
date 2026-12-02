@@ -31,6 +31,7 @@ export interface PiModelsSource {
 	registry(): Promise<ModelRegistry>;
 }
 
+// TODO(port:S-STRUCT) ModelNodeModels stays a TypeScript type: it uses the generic type `Readonly<Record<string, string>>`.
 export interface ModelNodeModels {
 	aliases: Readonly<Record<string, string>>;
 	prices?: ModelPriceTable;
@@ -38,6 +39,7 @@ export interface ModelNodeModels {
 	defaults: { call?: string; decide?: string };
 }
 
+// TODO(port:S-STRUCT) InFlightNode stays a TypeScript type: it uses the generic type `Promise<unknown>`.
 /** A same-requestId node running in this kernel (§4.6 in-process coalescing). */
 export interface InFlightNode {
 	kind: "call" | "decision";
@@ -92,6 +94,7 @@ export function createModelNodeContext<TCalls = unknown>(
 		(() => {
 			throw new KernelNodeError("no-engine", "this kernel has no Pi models source");
 		});
+	// TODO(port:A-CALLBACK): callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {
 		kernelId: opts.kernelId,
 		db() {

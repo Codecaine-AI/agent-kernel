@@ -21,6 +21,7 @@ import type { TraceEvent } from "@codecaine-ai/agent-kernel-protocol";
 import { createRecoveryConfig } from "./config";
 import { EventMapper, type EventMapperOptions } from "./mapper";
 import { readJsonlFile } from "./reader";
+import { Schema } from "effect"
 
 export interface RunBackfillOptions {
   /** Directory scanned recursively for `.jsonl` files. */
@@ -39,14 +40,15 @@ export interface RunBackfillOptions {
   batchSize?: number;
 }
 
-export interface BackfillSummary {
-  filesProcessed: number;
-  eventsMapped: number;
-  eventsInserted: number;
+export const BackfillSummary = Schema.Struct({
+  filesProcessed: Schema.mutableKey(Schema.Number),
+  eventsMapped: Schema.mutableKey(Schema.Number),
+  eventsInserted: Schema.mutableKey(Schema.Number),
   /** Mapped events already present in the db (idempotent replays). */
-  eventsSkipped: number;
-  warnings: string[];
-}
+  eventsSkipped: Schema.mutableKey(Schema.Number),
+  warnings: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type BackfillSummary = typeof BackfillSummary.Type
 
 function scanJsonlRecursive(dir: string): string[] {
   const results: string[] = [];
@@ -71,6 +73,7 @@ function scanJsonlRecursive(dir: string): string[] {
   return results.sort();
 }
 
+// TODO(port:A-FN): runBackfill: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 export async function runBackfill(options: RunBackfillOptions): Promise<BackfillSummary> {
   const config = createRecoveryConfig(
     options.batchSize !== undefined ? { batchSize: options.batchSize } : {},

@@ -111,6 +111,7 @@ import {
 	type FauxProviderHandle,
 } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
+import { Schema } from "effect"
 
 // ─── Identity ────────────────────────────────────────────────────────────────
 
@@ -151,56 +152,63 @@ const REQUEST = {
 
 // ─── The BAML functions the story calls (GameCube generated client) ──────────
 
-interface AdvisoryFindingRef {
-	id: string;
-	rule_id: string;
-	severity: "warning" | "info";
-	file: string;
-	line: number;
-	excerpt: string;
-	message: string;
-}
-interface AdvisoryJustification {
-	finding_id: string;
-	kept: boolean;
-	justification?: string | null;
-	evidence: string[];
-}
-interface CheckpointKnowledge {
-	advisories: AdvisoryJustification[];
-	structured_field_used: boolean;
-}
-interface AdvisoryCase {
-	finding: AdvisoryFindingRef;
-	detail?: string | null;
-	hunk?: string | null;
-	justification?: string | null;
-	code_facts: { exact: boolean; old_score?: number | null; new_score?: number | null };
-}
-interface AdvisoryJudgement {
-	verdict: "ACCEPTED" | "REJECTED" | "NEEDS_INFO";
-	rationale: string;
-	confidence: number;
-}
-interface ConfirmedCheckpointInput {
-	unit: string;
-	function_name: string;
-	target_key: string;
-	old_score?: number | null;
-	new_score?: number | null;
-	exact: boolean;
-	note: string;
-	hunks: string[];
-	advisories: AdvisoryFindingRef[];
-	prior_adjudication?: string | null;
-}
-interface ConfirmedCheckpointKnowledge {
-	tactics: Array<{ name: string; description: string; applies_when: string; evidence: string[] }>;
-	codegen_quirks: Array<{ compiler_behavior: string; source_shape: string; evidence: string[] }>;
-	type_facts: Array<{ subject: string; fact: string; evidence: string[] }>;
-	idioms: Array<{ pattern: string; produced_match: boolean; evidence: string[] }>;
-	kept_advisories: AdvisoryJustification[];
-}
+const AdvisoryFindingRef = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  rule_id: Schema.mutableKey(Schema.String),
+  severity: Schema.mutableKey(Schema.Literals(["warning", "info"])),
+  file: Schema.mutableKey(Schema.String),
+  line: Schema.mutableKey(Schema.Number),
+  excerpt: Schema.mutableKey(Schema.String),
+  message: Schema.mutableKey(Schema.String)
+})
+type AdvisoryFindingRef = typeof AdvisoryFindingRef.Type
+const AdvisoryJustification = Schema.Struct({
+  finding_id: Schema.mutableKey(Schema.String),
+  kept: Schema.mutableKey(Schema.Boolean),
+  justification: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
+  evidence: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+type AdvisoryJustification = typeof AdvisoryJustification.Type
+const CheckpointKnowledge = Schema.Struct({
+  advisories: Schema.mutableKey(Schema.mutable(Schema.Array(AdvisoryJustification))),
+  structured_field_used: Schema.mutableKey(Schema.Boolean)
+})
+type CheckpointKnowledge = typeof CheckpointKnowledge.Type
+const AdvisoryCase = Schema.Struct({
+  finding: Schema.mutableKey(AdvisoryFindingRef),
+  detail: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
+  hunk: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
+  justification: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
+  code_facts: Schema.mutableKey(Schema.Struct({ exact: Schema.mutableKey(Schema.Boolean), old_score: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.Number))), new_score: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.Number))) }))
+})
+type AdvisoryCase = typeof AdvisoryCase.Type
+const AdvisoryJudgement = Schema.Struct({
+  verdict: Schema.mutableKey(Schema.Literals(["ACCEPTED", "REJECTED", "NEEDS_INFO"])),
+  rationale: Schema.mutableKey(Schema.String),
+  confidence: Schema.mutableKey(Schema.Number)
+})
+type AdvisoryJudgement = typeof AdvisoryJudgement.Type
+const ConfirmedCheckpointInput = Schema.Struct({
+  unit: Schema.mutableKey(Schema.String),
+  function_name: Schema.mutableKey(Schema.String),
+  target_key: Schema.mutableKey(Schema.String),
+  old_score: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.Number))),
+  new_score: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.Number))),
+  exact: Schema.mutableKey(Schema.Boolean),
+  note: Schema.mutableKey(Schema.String),
+  hunks: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  advisories: Schema.mutableKey(Schema.mutable(Schema.Array(AdvisoryFindingRef))),
+  prior_adjudication: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String)))
+})
+type ConfirmedCheckpointInput = typeof ConfirmedCheckpointInput.Type
+const ConfirmedCheckpointKnowledge = Schema.Struct({
+  tactics: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Struct({ name: Schema.mutableKey(Schema.String), description: Schema.mutableKey(Schema.String), applies_when: Schema.mutableKey(Schema.String), evidence: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) })))),
+  codegen_quirks: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Struct({ compiler_behavior: Schema.mutableKey(Schema.String), source_shape: Schema.mutableKey(Schema.String), evidence: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) })))),
+  type_facts: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Struct({ subject: Schema.mutableKey(Schema.String), fact: Schema.mutableKey(Schema.String), evidence: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) })))),
+  idioms: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Struct({ pattern: Schema.mutableKey(Schema.String), produced_match: Schema.mutableKey(Schema.Boolean), evidence: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) })))),
+  kept_advisories: Schema.mutableKey(Schema.mutable(Schema.Array(AdvisoryJustification)))
+})
+type ConfirmedCheckpointKnowledge = typeof ConfirmedCheckpointKnowledge.Type
 
 /**
  * Structural twin of the generated client's methods this demo calls
@@ -214,6 +222,7 @@ export interface DemoCalls {
 	ExtractConfirmedCheckpointKnowledge(input: ConfirmedCheckpointInput, options?: object): Promise<ConfirmedCheckpointKnowledge>;
 	JudgeAdvisoryWithRationale(advisory: AdvisoryCase, options?: object): Promise<AdvisoryJudgement>;
 }
+// TODO(port:S-ALIAS) DemoFn stays a TypeScript type: it uses the generic type `FnName<DemoCalls>`.
 type DemoFn = FnName<DemoCalls>;
 const DEMO_FUNCTIONS: readonly DemoFn[] = [
 	"ContractProbe",
@@ -387,6 +396,7 @@ const OFFLINE_OUTPUT = {
  */
 function offlineCallResponder(): (req: FakeCallRequest<DemoCalls>) => Promise<FakeCallResponse> {
 	const seen = new Map<string, number>();
+	// TODO(port:A-CALLBACK): callback: it returns `response`, which may be a Promise
 	return async (req) => {
 		const n = seen.get(req.name) ?? 0;
 		seen.set(req.name, n + 1);
@@ -428,7 +438,8 @@ function offlineCallResponder(): (req: FakeCallRequest<DemoCalls>) => Promise<Fa
 }
 
 /** The planned Jev answer for one decision, keyed by its subject. */
-type JevPlan = Record<string, { answers: Record<string, unknown>; inputTokens: number }>;
+const JevPlan = Schema.Record(Schema.String, Schema.mutableKey(Schema.Struct({ answers: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))), inputTokens: Schema.mutableKey(Schema.Number) })))
+type JevPlan = typeof JevPlan.Type
 const OFFLINE_JEV_PLAN: JevPlan = {
 	A1: { answers: { justified: { type: "noul", noul: 0.91 } }, inputTokens: 1_412 },
 	A2: { answers: { justified: { type: "noul", noul: 0.88 } }, inputTokens: 1_388 },
@@ -460,6 +471,7 @@ interface OfflineJevWire {
  */
 function offlineJevWire(plan: JevPlan): OfflineJevWire {
 	const failing = new Set<string>();
+	// TODO(port:A-CALLBACK): callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 	const fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
 		const body = JSON.parse(String(init?.body ?? "{}")) as {
 			state?: { detail?: { finding_id?: string } };
@@ -505,6 +517,7 @@ interface ModeSetup {
 	secrets: string[];
 }
 
+// TODO(port:A-FN): offlineSetup: it uses `offlineJevWire` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 async function offlineSetup(): Promise<ModeSetup> {
 	const piModels = fakePiModels();
 	const engine = createFakeCallEngine<DemoCalls>({ functions: DEMO_FUNCTIONS, respond: offlineCallResponder() });
@@ -531,6 +544,7 @@ async function offlineSetup(): Promise<ModeSetup> {
 
 const DEFAULT_GC_ROOT = "/Users/Ford/workspace/harnesses/gamecube-model-nodes";
 
+// TODO(port:A-FN): liveSetup: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function liveSetup(): Promise<ModeSetup> {
 	const typesafeKey = loadTypesafeKey();
 	const gcRoot = resolve(process.env.MODEL_NODES_GC_ROOT ?? DEFAULT_GC_ROOT);
@@ -570,6 +584,8 @@ async function liveSetup(): Promise<ModeSetup> {
 		(built ??= ModelRuntime.create({ authPath: join(agentDir, "auth.json"), modelsPath: join(agentDir, "models.json") }).then(
 			(runtime) => ({ runtime, registry: new ModelRegistry(runtime) }),
 		));
+	// TODO(port:A-CALLBACK): runtime: it sits inside a ported function, and a runner must not run inside an Effect
+	// TODO(port:A-CALLBACK): registry: it sits inside a ported function, and a runner must not run inside an Effect
 	return {
 		calls: { engine, defaultTimeoutMs: 60_000 },
 		piModels: { runtime: async () => (await load()).runtime, registry: async () => (await load()).registry },
@@ -620,6 +636,7 @@ function modelsJsonKeys(path: string): string[] {
 
 const toolText = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
 
+// TODO(port:S-STRUCT) FauxWorker stays a TypeScript type: it uses the imported type FauxProviderHandle.
 interface FauxWorker {
 	faux: FauxProviderHandle;
 	factory: ExtensionFactory;
@@ -641,6 +658,7 @@ function createFauxWorker(): FauxWorker {
 	});
 	const factory: ExtensionFactory = (pi) => {
 		pi.registerProvider(faux.provider);
+		// TODO(port:A-CALLBACK): execute: it returns `toolText(`${params.path}: 2,418 lines`)`, which may be a Promise
 		pi.registerTool({
 			name: "read",
 			label: "read",
@@ -650,6 +668,7 @@ function createFauxWorker(): FauxWorker {
 				return toolText(`${params.path}: 2,418 lines`);
 			},
 		});
+		// TODO(port:A-CALLBACK): execute: it returns `toolText('{"fuzzy_match_percent": 95.1}')`, which may be a Promise
 		pi.registerTool({
 			name: "bash",
 			label: "bash",
@@ -661,6 +680,7 @@ function createFauxWorker(): FauxWorker {
 				return toolText("[1/1] mwcc d_a_player.cpp");
 			},
 		});
+		// TODO(port:A-CALLBACK): execute: it returns `toolText(`1 replacement in ${params.path}`)`, which may be a Promise
 		pi.registerTool({
 			name: "edit",
 			label: "edit",
@@ -670,6 +690,7 @@ function createFauxWorker(): FauxWorker {
 				return toolText(`1 replacement in ${params.path}`);
 			},
 		});
+		// TODO(port:A-CALLBACK): execute: it returns `toolText(`${params.symbol}: 95.1%`)`, which may be a Promise
 		pi.registerTool({
 			name: "diff_function",
 			label: "diff_function",
@@ -680,6 +701,7 @@ function createFauxWorker(): FauxWorker {
 				return toolText(`${params.symbol}: 95.1%`);
 			},
 		});
+		// TODO(port:A-CALLBACK): execute: it returns `toolText("fn_8003A1C4: 95.1% (2 instructions ...`, which may be a Promise
 		pi.registerTool({
 			name: "codemode",
 			label: "codemode",
@@ -806,25 +828,27 @@ export interface RunRealOptions {
 	log?: (line: string) => void;
 }
 
-export interface NodeRunReport {
-	kind: "call" | "decision";
-	name: string;
-	label: string | null;
-	runId: string;
-	parentRunId: string | null;
-	status: string;
-	attempt: number | null;
-	requestedModel: string;
-	servedModel: string | null;
-	durationMs: number;
-	attempts: number;
-	inputTokens: number | null;
-	outputTokens: number | null;
-	costEstimate: number | null;
-	error: string | null;
-	chosen: string | null;
-}
+export const NodeRunReport = Schema.Struct({
+  kind: Schema.mutableKey(Schema.Literals(["call", "decision"])),
+  name: Schema.mutableKey(Schema.String),
+  label: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  runId: Schema.mutableKey(Schema.String),
+  parentRunId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  status: Schema.mutableKey(Schema.String),
+  attempt: Schema.mutableKey(Schema.NullOr(Schema.Number)),
+  requestedModel: Schema.mutableKey(Schema.String),
+  servedModel: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  durationMs: Schema.mutableKey(Schema.Number),
+  attempts: Schema.mutableKey(Schema.Number),
+  inputTokens: Schema.mutableKey(Schema.NullOr(Schema.Number)),
+  outputTokens: Schema.mutableKey(Schema.NullOr(Schema.Number)),
+  costEstimate: Schema.mutableKey(Schema.NullOr(Schema.Number)),
+  error: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  chosen: Schema.mutableKey(Schema.NullOr(Schema.String))
+})
+export type NodeRunReport = typeof NodeRunReport.Type
 
+// TODO(port:S-STRUCT) RunRealResult stays a TypeScript type: it uses the imported type DoctorReport.
 export interface RunRealResult {
 	kernelId: string;
 	containerId: string;
@@ -836,6 +860,7 @@ export interface RunRealResult {
 	secretHits: string[] | null;
 }
 
+// TODO(port:A-FN): runRealDemo: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
  * Runs the story into a fresh database at `dbPath` and returns the doctor
  * report, the gate result and one report line per node run. Throws when the
@@ -1155,6 +1180,7 @@ const quietLogger = { debug() {}, info() {}, warn() {}, error() {} };
 
 // ─── Report ──────────────────────────────────────────────────────────────────
 
+// TODO(port:A-FN): nodeReports: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function nodeReports(db: KernelDatabase): Promise<NodeRunReport[]> {
 	const rows = db.all<{ type: string; event_data: string; timestamp: string }>(
 		sql`SELECT type, event_data, timestamp FROM trace_events WHERE type IN ('call_start', 'call_end', 'decision_made') ORDER BY timestamp, event_id`,
@@ -1278,6 +1304,7 @@ function parseArgs(argv: string[]): { dbPath: string } {
 	return { dbPath };
 }
 
+// TODO(port:A-FN): main: it uses `runRealDemo` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 async function main(): Promise<void> {
 	const { dbPath } = parseArgs(process.argv.slice(2));
 	const live = process.env.MODEL_NODES_LIVE === "1";

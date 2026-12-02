@@ -1,3 +1,5 @@
+import { Schema } from "effect"
+
 /**
  * Structural types for the parts of `@boundaryml/baml` the adapter touches.
  *
@@ -10,22 +12,25 @@
  * the fields the failure mapping reads.
  */
 
-export interface BamlUsageLike {
-	readonly inputTokens: number | null;
-	readonly outputTokens: number | null;
-	readonly cachedInputTokens: number | null;
-}
+export const BamlUsageLike = Schema.Struct({
+  inputTokens: Schema.NullOr(Schema.Number),
+  outputTokens: Schema.NullOr(Schema.Number),
+  cachedInputTokens: Schema.NullOr(Schema.Number)
+})
+export type BamlUsageLike = typeof BamlUsageLike.Type
 
-export interface BamlTimingLike {
-	readonly startTimeUtcMs: number;
-	readonly durationMs: number | null;
-}
+export const BamlTimingLike = Schema.Struct({
+  startTimeUtcMs: Schema.Number,
+  durationMs: Schema.NullOr(Schema.Number)
+})
+export type BamlTimingLike = typeof BamlTimingLike.Type
 
 export interface BamlHttpBodyLike {
 	text(): string;
 	json(): any;
 }
 
+// TODO(port:S-STRUCT) BamlHttpRequestLike stays a TypeScript type: it uses `object`, which has no exact Schema.
 export interface BamlHttpRequestLike {
 	readonly method: string;
 	readonly url: string;
@@ -34,6 +39,7 @@ export interface BamlHttpRequestLike {
 	readonly body: BamlHttpBodyLike;
 }
 
+// TODO(port:S-STRUCT) BamlHttpResponseLike stays a TypeScript type: it uses `object`, which has no exact Schema.
 export interface BamlHttpResponseLike {
 	readonly status: number;
 	readonly headers: object;
@@ -57,11 +63,13 @@ export interface BamlLlmCallLike {
 	sseResponses?(): BamlSseLike[] | null;
 }
 
+// TODO(port:S-STRUCT) BamlFunctionLogLike stays a TypeScript type: it uses BamlLlmCallLike, which stays a TypeScript type.
 export interface BamlFunctionLogLike {
 	readonly calls: BamlLlmCallLike[];
 	readonly rawLlmResponse: string | null;
 }
 
+// TODO(port:S-STRUCT) BamlCollectorLike stays a TypeScript type: it uses BamlFunctionLogLike, which stays a TypeScript type.
 export interface BamlCollectorLike {
 	readonly last: BamlFunctionLogLike | null;
 }

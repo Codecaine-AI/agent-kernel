@@ -25,15 +25,17 @@
  * tool's job, which serves these same renders straight off the session.
  */
 import type { PromptEditSession } from "./session";
+import { Schema } from "effect"
 
 /** The four prompt-edit-session keys supplied to the prompt-editor state
  * contract. */
-export interface PromptEditSessionData {
-	targetAgent: string;
-	targetPromptRender: string;
-	targetPromptHash: string;
-	requestQueue: string;
-}
+export const PromptEditSessionData = Schema.Struct({
+  targetAgent: Schema.mutableKey(Schema.String),
+  targetPromptRender: Schema.mutableKey(Schema.String),
+  targetPromptHash: Schema.mutableKey(Schema.String),
+  requestQueue: Schema.mutableKey(Schema.String)
+})
+export type PromptEditSessionData = typeof PromptEditSessionData.Type
 
 export function sessionDataForPromptEditSession(
 	session: Pick<

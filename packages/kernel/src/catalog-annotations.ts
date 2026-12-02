@@ -38,6 +38,7 @@ import {
 	type AnnotationSidecarMutationResult,
 } from "./agent-registry/annotation-sidecar";
 
+// TODO(port:S-ALIAS) KernelCatalogAnnotationsListResult stays a TypeScript type: it uses the imported type PromptAnnotationsDocument.
 /** 200 body of `GET .../catalog/agents/:name/annotations`. */
 export type KernelCatalogAnnotationsListResult =
 	| {
@@ -50,6 +51,7 @@ export type KernelCatalogAnnotationsListResult =
 	  }
 	| { ok: false; errors: string[] };
 
+// TODO(port:S-ALIAS) KernelCatalogAnnotationWriteResult stays a TypeScript type: it uses the imported type PromptAnnotation.
 export type KernelCatalogAnnotationWriteResult =
 	| {
 			ok: true;
@@ -61,12 +63,14 @@ export type KernelCatalogAnnotationWriteResult =
 	| { ok: false; errors: string[] }
 	| { ok: false; annotationNotFound: string };
 
+// TODO(port:S-ALIAS) KernelCatalogAnnotationRemoveResult stays a TypeScript type: it uses the imported type PromptAnnotationsDocument.
 export type KernelCatalogAnnotationRemoveResult =
 	| { ok: true; annotations: PromptAnnotationsDocument; hash: string }
 	| { ok: false; currentHash: string | null }
 	| { ok: false; errors: string[] }
 	| { ok: false; annotationNotFound: string };
 
+// TODO(port:S-ALIAS) KernelCatalogAnnotationPruneResult stays a TypeScript type: it uses the imported type PromptAnnotationsDocument.
 export type KernelCatalogAnnotationPruneResult =
 	| {
 			ok: true;
@@ -196,6 +200,7 @@ export function createCatalogAnnotationOps(
 		}
 	}
 
+	// TODO(port:A-CALLBACK): freshDef: it returns `syncAgentPromptFromDisk(tryDb(), registry, name)`, which may be a Promise
 	/** Registry lookup + disk-fresh prompt sync; null when the agent is unknown. */
 	async function freshDef(name: string) {
 		const registry = await opts.registry();
@@ -203,6 +208,13 @@ export function createCatalogAnnotationOps(
 		return syncAgentPromptFromDisk(tryDb(), registry, name);
 	}
 
+	// TODO(port:A-CALLBACK): listAnnotations: convertible: no await or throw in try, no runner in reach, no returned Promise
+	// TODO(port:A-CALLBACK): addAnnotation: convertible: no await or throw in try, no runner in reach, no returned Promise
+	// TODO(port:A-CALLBACK): addAnnotationReply: convertible: no await or throw in try, no runner in reach, no returned Promise
+	// TODO(port:A-CALLBACK): resolveAnnotation: convertible: no await or throw in try, no runner in reach, no returned Promise
+	// TODO(port:A-CALLBACK): attachAnnotationAgentRun: convertible: no await or throw in try, no runner in reach, no returned Promise
+	// TODO(port:A-CALLBACK): removeAnnotation: convertible: no await or throw in try, no runner in reach, no returned Promise
+	// TODO(port:A-CALLBACK): pruneAnnotations: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {
 		async listAnnotations(name) {
 			const def = await freshDef(name);

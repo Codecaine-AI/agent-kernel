@@ -52,6 +52,7 @@ export function renderedSnapshot(doc: PromptDocument): string {
 	return renderedPromptSnapshot(renderXmlMarkdown(doc));
 }
 
+// TODO(port:A-FN): migrateOne: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function migrateOne(agentDir: string): Promise<void> {
 	const promptTs = join(agentDir, "prompt.ts");
 

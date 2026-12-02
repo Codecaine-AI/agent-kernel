@@ -42,6 +42,7 @@ import {
 	type PiDecisionModels,
 } from "../types";
 
+// TODO(port:S-STRUCT) PiEngineRequest stays a TypeScript type: it uses the imported type EngineRequest.
 /** EngineRequest plus the server retry-delay cap the kernel passes to Pi. */
 export interface PiEngineRequest extends EngineRequest {
 	/** Default: the engine's `maxRetryDelayMs` option (2_000). */
@@ -59,6 +60,7 @@ export interface PiDecisionEngineOptions {
 	maxRetryDelayMs?: number;
 }
 
+// TODO(port:S-STRUCT) DecisionRoute stays a TypeScript type: it uses the imported type DecisionEngineId.
 /** What a model ref resolves to, known before any request (for `call_start`). */
 export interface DecisionRoute {
 	engine: DecisionEngineId;
@@ -150,6 +152,7 @@ export function summarizeEngineError(error: { kind: EngineErrorKind; message: st
 
 export function createPiDecisionEngine(options: PiDecisionEngineOptions): PiDecisionEngine {
 	const clones = new Map<string, ClassifierModel<string>>();
+	// TODO(port:A-CALLBACK): loadModels: it returns `typeof options.models === "function" ? option...`, which may be a Promise
 	const loadModels = async (): Promise<PiDecisionModels> =>
 		typeof options.models === "function" ? options.models() : options.models;
 
@@ -169,6 +172,8 @@ export function createPiDecisionEngine(options: PiDecisionEngineOptions): PiDeci
 		return clone;
 	};
 
+	// TODO(port:A-CALLBACK): describe: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+	// TODO(port:A-CALLBACK): classify: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 	return {
 		async describe(modelRef) {
 			try {
@@ -323,6 +328,7 @@ function createClassifyCapture(baseFetch: typeof fetch | undefined, traceHeaders
 	let lastBody: unknown;
 	let servedModel: string | undefined;
 
+	// TODO(port:A-CALLBACK): wrapped: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 	const wrapped = async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
 		const headers = outboundHeaders(input, init);
 		if (Object.keys(traceHeaders).length > 0) {

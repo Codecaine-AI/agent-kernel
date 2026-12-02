@@ -88,14 +88,17 @@ export interface CreatePromptEditSessionOptions {
 	generateTransactionId?: () => string;
 }
 
+// TODO(port:S-ALIAS) ResolvePromptEditRequestResult stays a TypeScript type: it uses the imported type PromptEditRequestEntry.
 export type ResolvePromptEditRequestResult =
 	| { ok: true; request: PromptEditRequestEntry }
 	| { ok: false; message: string };
 
+// TODO(port:S-ALIAS) ReplyPromptEditRequestResult stays a TypeScript type: it uses the imported type PromptEditRequestEntry.
 export type ReplyPromptEditRequestResult =
 	| { ok: true; request: PromptEditRequestEntry }
 	| { ok: false; message: string };
 
+// TODO(port:S-ALIAS) AddPromptEditNoteResult stays a TypeScript type: it uses the imported type PromptEditRequestEntry.
 export type AddPromptEditNoteResult =
 	| { ok: true; request: PromptEditRequestEntry }
 	| { ok: false; message: string };
@@ -252,6 +255,7 @@ export function createPromptEditSession(
 		}
 	}
 
+	// TODO(port:A-CALLBACK): propose: convertible: no await or throw in try, no runner in reach, no returned Promise
 	async function propose(
 		requestAliasOrId: string,
 		ops: readonly PromptEditOp[],

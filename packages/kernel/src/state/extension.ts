@@ -42,6 +42,7 @@ import type {
 } from "./types";
 import { countImages, messageText, resolveWindowPolicy } from "./window";
 
+// TODO(port:S-STRUCT) StateSessionLike stays a TypeScript type: it uses the imported type AgentMessage.
 /** The slice of a live Pi AgentSession the extension reads. */
 export interface StateSessionLike {
 	messages: AgentMessage[];
@@ -100,6 +101,7 @@ export function stateExtensionEnabled(input: {
 	return Boolean(input.module) || Boolean(input.window);
 }
 
+// TODO(port:S-STRUCT) MessageLike stays a TypeScript type: it mixes an index signature with named keys.
 interface MessageLike {
 	role?: string;
 	content?: unknown;
@@ -109,6 +111,7 @@ interface MessageLike {
 	[key: string]: unknown;
 }
 
+// TODO(port:S-STRUCT) BlockLike stays a TypeScript type: it mixes an index signature with named keys.
 interface BlockLike {
 	type?: string;
 	id?: string;
@@ -333,6 +336,7 @@ export function createStateExtension<S = unknown>(
 		});
 	};
 
+	// TODO(port:A-CALLBACK): flush: it uses `flush` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 	return {
 		factory,
 		contextSet,

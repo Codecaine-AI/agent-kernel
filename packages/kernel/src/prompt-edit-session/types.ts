@@ -20,6 +20,7 @@ import type {
 	PromptStep,
 	PromptTransaction,
 } from "@codecaine-ai/prompt-kit/ui";
+import { Schema } from "effect"
 
 /** The catalog name of the editing agent bundle. Referenced by name only —
  * this module never touches the bundle's files. */
@@ -35,37 +36,32 @@ export const PROMPT_EDITOR_AGENT_NAME = "prompt-editor";
  * here it is explicit), `node` anchors to one block node, `range` to a
  * character range of one node's rendered extent.
  */
-export type PromptEditTarget =
-	| { kind: "doc" }
-	| { kind: "node"; nodeId: string }
-	| {
-			kind: "range";
-			nodeId: string;
-			start: number;
-			end: number;
-			quote?: string;
-	  };
+export const PromptEditTarget = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("doc")) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("node")), nodeId: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("range")), nodeId: Schema.mutableKey(Schema.String), start: Schema.mutableKey(Schema.Number), end: Schema.mutableKey(Schema.Number), quote: Schema.mutableKey(Schema.optionalKey(Schema.String)) })])
+export type PromptEditTarget = typeof PromptEditTarget.Type
 
-export type PromptEditRequestAuthor = "human" | "agent" | "system";
+export const PromptEditRequestAuthor = Schema.Literals(["human", "agent", "system"])
+export type PromptEditRequestAuthor = typeof PromptEditRequestAuthor.Type
 
-export interface PromptEditThreadReply {
-	author: PromptEditRequestAuthor;
-	body: string;
-	createdAt?: string;
-}
+export const PromptEditThreadReply = Schema.Struct({
+  author: Schema.mutableKey(PromptEditRequestAuthor),
+  body: Schema.mutableKey(Schema.String),
+  createdAt: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type PromptEditThreadReply = typeof PromptEditThreadReply.Type
 
 /** One annotation request handed to the session at creation. */
-export interface PromptEditRequestInput {
-	/** The underlying annotation id (sidecar id once persistence lands). */
-	id: string;
-	target: PromptEditTarget;
-	/** The thread's opening post. */
-	body: string;
-	/** Who opened the thread. Defaults to "human". */
-	author?: PromptEditRequestAuthor;
-	/** Prior replies on the thread, oldest first. */
-	thread?: PromptEditThreadReply[];
-}
+export const PromptEditRequestInput = Schema.Struct({
+  /** The underlying annotation id (sidecar id once persistence lands). */
+  id: Schema.mutableKey(Schema.String),
+  target: Schema.mutableKey(PromptEditTarget),
+  /** The thread's opening post. */
+  body: Schema.mutableKey(Schema.String),
+  /** Who opened the thread. Defaults to "human". */
+  author: Schema.mutableKey(Schema.optionalKey(PromptEditRequestAuthor)),
+  /** Prior replies on the thread, oldest first. */
+  thread: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(PromptEditThreadReply))))
+})
+export type PromptEditRequestInput = typeof PromptEditRequestInput.Type
 
 /**
  * Session-level request status.
@@ -77,11 +73,8 @@ export interface PromptEditRequestInput {
  * - `declined`: consciously not done; the note is the closing reply. Maps to
  *   annotation status "resolved".
  */
-export type PromptEditRequestStatus =
-	| "open"
-	| "proposal-ready"
-	| "done"
-	| "declined";
+export const PromptEditRequestStatus = Schema.Literals(["open", "proposal-ready", "done", "declined"])
+export type PromptEditRequestStatus = typeof PromptEditRequestStatus.Type
 
 /** Annotation status a disposition closes its thread with (canvas ports
  * done→applied; here staged edits await review, hence applied-pending-review). */
@@ -98,28 +91,29 @@ export const PROMPT_EDIT_DISPOSITION_STATUS: Record<
  * Entries are treated as immutable snapshots — every mutation replaces the
  * object, so emitted events carry stable state.
  */
-export interface PromptEditRequestEntry {
-	/** Session-stable model-facing alias: R1, R2, … in queue order. */
-	alias: string;
-	/** The underlying annotation id. */
-	annotationId: string;
-	target: PromptEditTarget;
-	body: string;
-	/** Who opened the thread. Only non-agent entries gate session completion. */
-	author: PromptEditRequestAuthor;
-	/** Everything said since the opening post, oldest first. */
-	replies: readonly PromptEditThreadReply[];
-	status: PromptEditRequestStatus;
-	/**
+export const PromptEditRequestEntry = Schema.Struct({
+  /** Session-stable model-facing alias: R1, R2, … in queue order. */
+  alias: Schema.mutableKey(Schema.String),
+  /** The underlying annotation id. */
+  annotationId: Schema.mutableKey(Schema.String),
+  target: Schema.mutableKey(PromptEditTarget),
+  body: Schema.mutableKey(Schema.String),
+  /** Who opened the thread. Only non-agent entries gate session completion. */
+  author: Schema.mutableKey(PromptEditRequestAuthor),
+  /** Everything said since the opening post, oldest first. */
+  replies: Schema.mutableKey(Schema.Array(PromptEditThreadReply)),
+  status: Schema.mutableKey(PromptEditRequestStatus),
+  /**
 	 * Set when the agent replied into the thread (its replies are addressed to
 	 * the human); cleared when the host appends a human reply.
 	 */
-	waitingOnHuman: boolean;
-	/** The resolve_request note, set when the entry is disposed. */
-	note?: string;
-	/** Transaction id of the staged proposal for this request, when one exists. */
-	proposalId?: string;
-}
+  waitingOnHuman: Schema.mutableKey(Schema.Boolean),
+  /** The resolve_request note, set when the entry is disposed. */
+  note: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  /** Transaction id of the staged proposal for this request, when one exists. */
+  proposalId: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type PromptEditRequestEntry = typeof PromptEditRequestEntry.Type
 
 // ---------------------------------------------------------------------------
 // Semantic ops (the tool boundary — id-relative, never path-based)
@@ -131,6 +125,7 @@ export type {
 	PromptEditOpErrorCode,
 } from "@codecaine-ai/prompt-kit/authoring";
 
+// TODO(port:S-ALIAS) PromptEditCompileResult stays a TypeScript type: it uses the imported type PromptStep.
 export type PromptEditCompileResult =
 	| {
 			ok: true;
@@ -144,6 +139,7 @@ export type PromptEditCompileResult =
 // Proposals
 // ---------------------------------------------------------------------------
 
+// TODO(port:S-STRUCT) PromptEditProposal stays a TypeScript type: it uses the imported type PromptStep.
 /** One staged, validated proposal: held on the session, never applied. */
 export interface PromptEditProposal {
 	/** patchId of the annotation contract — equals transaction.id. */
@@ -162,6 +158,7 @@ export interface PromptEditProposal {
 	transaction: PromptTransaction;
 }
 
+// TODO(port:S-ALIAS) PromptEditProposeFailure stays a TypeScript type: it uses the imported type PromptEditOpError.
 /** Why a propose_transaction call was rejected. Nothing is staged on failure. */
 export type PromptEditProposeFailure =
 	| { kind: "unknown_request"; alias: string }
@@ -190,6 +187,7 @@ export type PromptEditProposeFailure =
 	  }
 	| { kind: "invalid_params"; message: string };
 
+// TODO(port:S-ALIAS) PromptEditProposeResult stays a TypeScript type: it uses PromptEditProposal, which stays a TypeScript type.
 export type PromptEditProposeResult =
 	| { ok: true; proposal: PromptEditProposal }
 	| { ok: false; failure: PromptEditProposeFailure };
@@ -199,8 +197,10 @@ export type PromptEditProposeResult =
 // ---------------------------------------------------------------------------
 
 /** `running` until every human/system-authored request is disposed. */
-export type PromptEditSessionStatus = "running" | "completed";
+export const PromptEditSessionStatus = Schema.Literals(["running", "completed"])
+export type PromptEditSessionStatus = typeof PromptEditSessionStatus.Type
 
+// TODO(port:S-ALIAS) PromptEditSessionEvent stays a TypeScript type: it uses PromptEditProposal, which stays a TypeScript type.
 export type PromptEditSessionEvent =
 	| {
 			type: "request-updated";

@@ -75,6 +75,7 @@ const kernel = store.kernel;
 // are structurally the viewer-core trace session contract.
 const readService = kernel.readApiService;
 
+// TODO(port:A-FN): listTraceSessions: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function listTraceSessions(): Promise<KernelTraceSessionListResponse> {
 	return (await readService.listSessionContainers()) as KernelTraceSessionListResponse;
 }
@@ -83,6 +84,7 @@ function isActiveContainerStatus(status: string): boolean {
 	return status === "active" || status === "running" || status === "queued";
 }
 
+// TODO(port:A-FN): deleteTraceSession: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function deleteTraceSession(id: string) {
 	await kernel.traceWriter.flush();
 	const [container] = await db
@@ -142,6 +144,9 @@ const catalogApi = createKernelCatalogApi(
 	kernel.catalogApiService({ allowWrites: true })
 );
 
+// TODO(port:A-CALLBACK): get callback: it returns `store.getResearchInfo(traces.trace_sessions)`, which may be a Promise
+// TODO(port:A-CALLBACK): post callback: convertible: no await or throw in try, no runner in reach, no returned Promise
+// TODO(port:A-CALLBACK): delete callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 new Elysia()
 	.use(readApi)
 	.use(catalogApi)

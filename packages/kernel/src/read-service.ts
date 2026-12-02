@@ -30,138 +30,148 @@ import type {
 	KernelTraceReadQuery,
 	KernelTraceReadService,
 } from "./read-api";
+import { Schema } from "effect"
 
-export interface KernelContainerSummaryPayload {
-	id: string;
-	kind: string;
-	parentContainerId: string | null;
-	label: string | null;
-	status: string;
-	workingDir: string | null;
-	phase: string | null;
-	phaseVocabulary: string[] | null;
-	metadata: Record<string, unknown> | null;
-	createdAt: string;
-	startedAt: string | null;
-	endedAt: string | null;
-	usageInputTokens: number;
-	usageOutputTokens: number;
-	usageCacheRead: number;
-	usageCacheWrite: number;
-	usageCostEstimate: number | null;
-	/** Trace tags (TRACE_TAGS). Null when unset or on a database without the tag columns. */
-	engine: string | null;
-	runId: string | null;
-	nodePath: string | null;
-	invocationId: string | null;
-	attemptId: string | null;
-	loopPath: string | null;
-}
+export const KernelContainerSummaryPayload = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  kind: Schema.mutableKey(Schema.String),
+  parentContainerId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  label: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  status: Schema.mutableKey(Schema.String),
+  workingDir: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  phase: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  phaseVocabulary: Schema.mutableKey(Schema.NullOr(Schema.mutable(Schema.Array(Schema.String)))),
+  metadata: Schema.mutableKey(Schema.NullOr(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))),
+  createdAt: Schema.mutableKey(Schema.String),
+  startedAt: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  endedAt: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  usageInputTokens: Schema.mutableKey(Schema.Number),
+  usageOutputTokens: Schema.mutableKey(Schema.Number),
+  usageCacheRead: Schema.mutableKey(Schema.Number),
+  usageCacheWrite: Schema.mutableKey(Schema.Number),
+  usageCostEstimate: Schema.mutableKey(Schema.NullOr(Schema.Number)),
+  /** Trace tags (TRACE_TAGS). Null when unset or on a database without the tag columns. */
+  engine: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  runId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  nodePath: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  invocationId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  attemptId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  loopPath: Schema.mutableKey(Schema.NullOr(Schema.String))
+})
+export type KernelContainerSummaryPayload = typeof KernelContainerSummaryPayload.Type
 
-export interface KernelPiSessionPayload {
-	id: string;
-	containerId: string;
-	parentSessionId: string | null;
-	parentToolUseId: string | null;
-	agentName: string;
-	displayLabel: string | null;
-	model: string | null;
-	promptHash: string | null;
-	status: string;
-	phase: string | null;
-	createdAt: string;
-	endedAt: string | null;
-	eventCount: number;
-	usageInputTokens: number;
-	usageOutputTokens: number;
-	/** "pi" for agent conversations; "call" / "decision" for model-node sessions. */
-	kind: string;
-}
+export const KernelPiSessionPayload = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  containerId: Schema.mutableKey(Schema.String),
+  parentSessionId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  parentToolUseId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  agentName: Schema.mutableKey(Schema.String),
+  displayLabel: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  model: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  promptHash: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  status: Schema.mutableKey(Schema.String),
+  phase: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  createdAt: Schema.mutableKey(Schema.String),
+  endedAt: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  eventCount: Schema.mutableKey(Schema.Number),
+  usageInputTokens: Schema.mutableKey(Schema.Number),
+  usageOutputTokens: Schema.mutableKey(Schema.Number),
+  /** "pi" for agent conversations; "call" / "decision" for model-node sessions. */
+  kind: Schema.mutableKey(Schema.String)
+})
+export type KernelPiSessionPayload = typeof KernelPiSessionPayload.Type
 
-export interface KernelAgentRunPayload {
-	id: string;
-	piSessionId: string;
-	containerId: string;
-	parentRunId: string | null;
-	parentToolUseId: string | null;
-	agentName: string;
-	trigger: string;
-	inboundEventId: string | null;
-	outboundEventId: string | null;
-	displayLabel: string | null;
-	phase: string | null;
-	status: string;
-	startedAt: string;
-	endedAt: string | null;
-	usageInputTokens: number;
-	usageOutputTokens: number;
-	usageCacheRead: number;
-	usageCacheWrite: number;
-	usageCostEstimate: number | null;
-}
+export const KernelAgentRunPayload = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  piSessionId: Schema.mutableKey(Schema.String),
+  containerId: Schema.mutableKey(Schema.String),
+  parentRunId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  parentToolUseId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  agentName: Schema.mutableKey(Schema.String),
+  trigger: Schema.mutableKey(Schema.String),
+  inboundEventId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  outboundEventId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  displayLabel: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  phase: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  status: Schema.mutableKey(Schema.String),
+  startedAt: Schema.mutableKey(Schema.String),
+  endedAt: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  usageInputTokens: Schema.mutableKey(Schema.Number),
+  usageOutputTokens: Schema.mutableKey(Schema.Number),
+  usageCacheRead: Schema.mutableKey(Schema.Number),
+  usageCacheWrite: Schema.mutableKey(Schema.Number),
+  usageCostEstimate: Schema.mutableKey(Schema.NullOr(Schema.Number))
+})
+export type KernelAgentRunPayload = typeof KernelAgentRunPayload.Type
 
-export interface KernelTraceEventPayload {
-	eventId: string;
-	containerId: string;
-	runId: string | null;
-	piSessionId: string | null;
-	agentId: string | null;
-	userId: string | null;
-	type: string;
-	source: string;
-	traceLevel: number;
-	eventData: unknown;
-	spanId: string | null;
-	parentEventId: string | null;
-	timestamp: string;
-}
+export const KernelTraceEventPayload = Schema.Struct({
+  eventId: Schema.mutableKey(Schema.String),
+  containerId: Schema.mutableKey(Schema.String),
+  runId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  piSessionId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  agentId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  userId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  type: Schema.mutableKey(Schema.String),
+  source: Schema.mutableKey(Schema.String),
+  traceLevel: Schema.mutableKey(Schema.Number),
+  eventData: Schema.mutableKey(Schema.Unknown),
+  spanId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  parentEventId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  timestamp: Schema.mutableKey(Schema.String)
+})
+export type KernelTraceEventPayload = typeof KernelTraceEventPayload.Type
 
-export interface KernelSessionMetaPayload {
-	id: string;
-	containerId: string;
-	kind: string;
-	label: string | null;
-	topic: string | null;
-	status: string;
-	createdAt: string | null;
-	updatedAt: string | null;
-}
+export const KernelSessionMetaPayload = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  containerId: Schema.mutableKey(Schema.String),
+  kind: Schema.mutableKey(Schema.String),
+  label: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  topic: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  status: Schema.mutableKey(Schema.String),
+  createdAt: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  updatedAt: Schema.mutableKey(Schema.NullOr(Schema.String))
+})
+export type KernelSessionMetaPayload = typeof KernelSessionMetaPayload.Type
 
-export interface KernelContainerTraceDetail {
-	session: KernelSessionMetaPayload;
-	container: KernelContainerSummaryPayload;
-	containers: KernelContainerSummaryPayload[];
-	pi_sessions: KernelPiSessionPayload[];
-	agent_runs: KernelAgentRunPayload[];
-	events: KernelTraceEventPayload[];
-}
+export const KernelContainerTraceDetail = Schema.Struct({
+  session: Schema.mutableKey(KernelSessionMetaPayload),
+  container: Schema.mutableKey(KernelContainerSummaryPayload),
+  containers: Schema.mutableKey(Schema.mutable(Schema.Array(KernelContainerSummaryPayload))),
+  pi_sessions: Schema.mutableKey(Schema.mutable(Schema.Array(KernelPiSessionPayload))),
+  agent_runs: Schema.mutableKey(Schema.mutable(Schema.Array(KernelAgentRunPayload))),
+  events: Schema.mutableKey(Schema.mutable(Schema.Array(KernelTraceEventPayload)))
+})
+export type KernelContainerTraceDetail = typeof KernelContainerTraceDetail.Type
 
-export interface KernelSessionContainerSummary {
-	id: string;
-	containerId: string;
-	kind: string;
-	label: string;
-	topic: string | null;
-	status: string;
-	phase: string | null;
-	createdAt: string | null;
-	updatedAt: string | null;
-	piSessionCount: number;
-	eventCount: number;
-	latestEventAt: string | null;
-	metadata: Record<string, unknown>;
-	engine: string | null;
-	runId: string | null;
-	nodePath: string | null;
-	invocationId: string | null;
-	attemptId: string | null;
-	loopPath: string | null;
-}
+export const KernelSessionContainerSummary = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  containerId: Schema.mutableKey(Schema.String),
+  kind: Schema.mutableKey(Schema.String),
+  label: Schema.mutableKey(Schema.String),
+  topic: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  status: Schema.mutableKey(Schema.String),
+  phase: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  createdAt: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  updatedAt: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  piSessionCount: Schema.mutableKey(Schema.Number),
+  eventCount: Schema.mutableKey(Schema.Number),
+  latestEventAt: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  metadata: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))),
+  engine: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  runId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  nodePath: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  invocationId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  attemptId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  loopPath: Schema.mutableKey(Schema.NullOr(Schema.String))
+})
+export type KernelSessionContainerSummary = typeof KernelSessionContainerSummary.Type
 
-export interface KernelSessionContainerList {
-	trace_sessions: KernelSessionContainerSummary[];
-}
+export const KernelSessionContainerList = Schema.Struct({
+  trace_sessions: Schema.mutableKey(Schema.mutable(Schema.Array(KernelSessionContainerSummary)))
+})
+export type KernelSessionContainerList = typeof KernelSessionContainerList.Type
 
+// TODO(port:S-STRUCT) KernelRunTurnContext stays a TypeScript type: it uses `PiRequestSnapshotData["message_refs"]`, which has no exact Schema.
 /**
  * Resolved per-turn request snapshot: the exact context sent to the model for
  * one turn of one run, with blob references resolved into their payloads.
@@ -373,6 +383,10 @@ export function createContainerReadService(
 ): KernelReadApiService {
 	const { db, kernelId, beforeRead } = opts;
 
+	// TODO(port:A-CALLBACK): getContainerTrace: convertible: no await or throw in try, no runner in reach, no returned Promise
+	// TODO(port:A-CALLBACK): listSessionContainers: convertible: no await or throw in try, no runner in reach, no returned Promise
+	// TODO(port:A-CALLBACK): getBlob: convertible: no await or throw in try, no runner in reach, no returned Promise
+	// TODO(port:A-CALLBACK): getRunTurnContext: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {
 		async getContainerTrace(
 			containerId: string,

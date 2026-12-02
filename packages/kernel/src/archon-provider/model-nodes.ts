@@ -73,6 +73,7 @@ export function parseModelNode(raw: unknown): ModelNodeConfig | undefined {
 /** A pack's generated BAML client, known at run time by function name only. */
 export type PackCalls = Record<`${Uppercase<string>}${string}`, (input: string, options?: unknown) => Promise<unknown>>;
 
+// TODO(port:A-FN): loadPackCallEngine: it returns `bamlEngine({ client: b, baml, sources: getBam...`, which may be a Promise
 /**
  * The BAML call engine of the pack at `packDir`: the committed `baml_client`
  * and the `@boundaryml/baml` runtime that the pack installs. The kernel never
@@ -89,6 +90,7 @@ export async function loadPackCallEngine(packDir: string): Promise<CallEngine<Pa
 	return bamlEngine({ client: b, baml, sources: getBamlFiles(), manifests: {} });
 }
 
+// TODO(port:S-STRUCT) ModelNodeScope stays a TypeScript type: it uses the imported type TraceTags.
 export interface ModelNodeScope {
 	/** The `archon-node` container of the attempt. */
 	containerId: string;
@@ -98,6 +100,7 @@ export interface ModelNodeScope {
 	signal?: AbortSignal;
 }
 
+// TODO(port:A-FN): runExtract: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
  * Runs one extract node on the pack kernel. Returns the typed object that
  * passed `schema`, or throws after the last of `1 + retries` calls fails
@@ -134,6 +137,7 @@ export async function runExtract(
 	throw new Error(`extract failed after ${node.retries + 1} calls: ${lastFailure}`);
 }
 
+// TODO(port:A-FN): runDecide: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** Runs one decide node on the base kernel and maps its outcome to the decide result. */
 export async function runDecide(
 	kernel: KernelInstance,

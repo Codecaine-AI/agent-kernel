@@ -22,6 +22,7 @@ import { createContainerStartEvent, createPhaseStartEvent } from "@codecaine-ai/
 import type { KernelTraceSessionSummary } from "@codecaine-ai/agent-kernel-viewer-core";
 import type { PromptDocument } from "@codecaine-ai/prompt-kit";
 import type { SimpleResearchToolRuntime, ToolResponse } from "./agent-catalog/tool-runtime";
+import { Schema } from "effect"
 
 export const KERNEL_ID = "simple-research-kernel";
 export const PHASE = "research";
@@ -38,6 +39,7 @@ const DEFAULT_RESEARCH_MODEL = "codex-lb/gpt-5.5";
 /** Manifest model alias — resolved to the live model via kernel config. */
 const RESEARCH_MODEL_ALIAS = "research-default";
 
+// TODO(port:S-STRUCT) ResearchHarnessInfo stays a TypeScript type: it uses ResearchAgentSummary, which stays a TypeScript type.
 type ResearchHarnessInfo = {
 	kernelId: string;
 	concurrency: { maxBackgroundAgents: number };
@@ -58,6 +60,7 @@ type ResearchHarnessInfo = {
 	latestReport: string;
 };
 
+// TODO(port:S-STRUCT) ResearchAgentSummary stays a TypeScript type: it uses the imported type PromptDocument.
 type ResearchAgentSummary = {
 	name: string;
 	description: string;
@@ -80,35 +83,40 @@ type ResearchAgentSummary = {
 	warnings: string[];
 };
 
-type ResearchArtifactSummary = {
-	path: string;
-	bytes: number;
-	updatedAt: string;
-};
+const ResearchArtifactSummary = Schema.Struct({
+  path: Schema.mutableKey(Schema.String),
+  bytes: Schema.mutableKey(Schema.Number),
+  updatedAt: Schema.mutableKey(Schema.String)
+})
+type ResearchArtifactSummary = typeof ResearchArtifactSummary.Type
 
-type ResearchRunSummary = {
-	id: string;
-	/** The session container (kind "session") this run's trace lives under. */
-	containerId: string;
-	sessionSlug: string;
-	prompt: string;
-	status: "running" | "completed" | "error";
-	startedAt: string;
-	completedAt: string | null;
-	error: string | null;
-};
+const ResearchRunSummary = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  /** The session container (kind "session") this run's trace lives under. */
+  containerId: Schema.mutableKey(Schema.String),
+  sessionSlug: Schema.mutableKey(Schema.String),
+  prompt: Schema.mutableKey(Schema.String),
+  status: Schema.mutableKey(Schema.Literals(["running", "completed", "error"])),
+  startedAt: Schema.mutableKey(Schema.String),
+  completedAt: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  error: Schema.mutableKey(Schema.NullOr(Schema.String))
+})
+type ResearchRunSummary = typeof ResearchRunSummary.Type
 
-type ArtifactSnapshot = {
-	scoutReports: number;
-	finalReports: number;
-};
+const ArtifactSnapshot = Schema.Struct({
+  scoutReports: Schema.mutableKey(Schema.Number),
+  finalReports: Schema.mutableKey(Schema.Number)
+})
+type ArtifactSnapshot = typeof ArtifactSnapshot.Type
 
+// TODO(port:S-STRUCT) WorkingMemoryLoaderDeclaration stays a TypeScript type: it intersects `LoaderDeclaration`, which is not a struct of this file.
 type WorkingMemoryLoaderDeclaration = LoaderDeclaration & {
 	kind: "working-memory";
 	path?: string;
 	scope?: string;
 };
 
+// TODO(port:S-STRUCT) ResearchStoreOptions stays a TypeScript type: it uses the imported type KernelDatabase.
 type ResearchStoreOptions = {
 	db: KernelDatabase;
 	piSessionsDir?: string;
@@ -160,6 +168,7 @@ function copySeedPath(source: string, target: string): void {
 	}
 }
 
+// TODO(port:A-CALLBACK): resolve: convertible: no await or throw in try, no runner in reach, no returned Promise
 const workingMemoryLoader: Loader<WorkingMemoryLoaderDeclaration> = {
 	kind: "working-memory",
 	async resolve(decl, ctx): Promise<LoaderResult> {
@@ -231,6 +240,7 @@ export class SimpleResearchKernelStore {
 		});
 	}
 
+	// TODO(port:A-CALLBACK): getResearchInfo: it uses `kernel` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 	async getResearchInfo(traces: KernelTraceSessionSummary[] = []): Promise<ResearchHarnessInfo> {
 		const registry = await this.kernel.registry();
 		const [firstTrace] = traces;
@@ -284,6 +294,7 @@ export class SimpleResearchKernelStore {
 		};
 	}
 
+	// TODO(port:A-CALLBACK): startResearchRun: it uses `kernel` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 	async startResearchRun(
 		prompt: string,
 		options: { variant?: string } = {}

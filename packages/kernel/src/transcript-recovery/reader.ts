@@ -7,6 +7,7 @@
  */
 import type { PiEvent } from "./types";
 
+// TODO(port:S-STRUCT) JsonlReadResult stays a TypeScript type: it uses the imported type PiEvent.
 export interface JsonlReadResult {
   events: PiEvent[];
   /** Lines that failed to parse as JSON (skipped). */
@@ -15,6 +16,7 @@ export interface JsonlReadResult {
   truncatedTail: boolean;
 }
 
+// TODO(port:A-FN): readJsonlFile: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function readJsonlFile(filePath: string): Promise<JsonlReadResult> {
   const text = await Bun.file(filePath).text();
   const segments = text.split("\n");

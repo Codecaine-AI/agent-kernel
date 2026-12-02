@@ -12,6 +12,7 @@ import type { CommandLoaderDeclaration, Loader } from "./types";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
+// TODO(port:A-FN): readStream: it returns `new Response(stream).text()`, which may be a Promise
 async function readStream(
 	stream: ReadableStream<Uint8Array> | null | undefined,
 ): Promise<string> {
@@ -19,6 +20,7 @@ async function readStream(
 	return new Response(stream).text();
 }
 
+// TODO(port:A-CALLBACK): resolve: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 export const commandLoader: Loader<CommandLoaderDeclaration> = {
 	kind: "command",
 	resolve: async (decl, ctx) => {

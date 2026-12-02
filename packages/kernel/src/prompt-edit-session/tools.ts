@@ -19,12 +19,14 @@ import { formatPromptEditRequestsBlock } from "./render";
 import { parsePromptEditOps } from "./compile-ops";
 import type { PromptEditSession } from "./session";
 import type { PromptEditProposeFailure } from "./types";
+import { Schema } from "effect"
 
-export interface PromptEditToolResult {
-	isError?: boolean;
-	text: string;
-	details: Record<string, unknown>;
-}
+export const PromptEditToolResult = Schema.Struct({
+  isError: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
+  text: Schema.mutableKey(Schema.String),
+  details: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))
+})
+export type PromptEditToolResult = typeof PromptEditToolResult.Type
 
 export const PROMPT_EDIT_TOOL_NAMES = [
 	"read_prompt",
@@ -101,6 +103,7 @@ function proposeFailureText(failure: PromptEditProposeFailure): string {
 	}
 }
 
+// TODO(port:A-FN): toolProposeTransaction: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function toolProposeTransaction(
 	session: PromptEditSession,
 	params: { requestAlias?: unknown; ops?: unknown; summary?: unknown },

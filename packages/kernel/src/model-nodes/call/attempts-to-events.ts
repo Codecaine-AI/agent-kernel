@@ -33,7 +33,9 @@ import type { NodeRunHandle } from "../node-run";
 import { nodeModelRef, priceNodeUsage } from "../pricing";
 import { redactDeep, redactHeaders } from "../redact";
 import type { EngineAttempt } from "../types";
+import { Schema } from "effect"
 
+// TODO(port:S-STRUCT) AttemptEventsInput stays a TypeScript type: it uses the imported type EngineAttempt.
 export interface AttemptEventsInput {
 	/** The engine's attempts, in any order. */
 	attempts: readonly EngineAttempt[];
@@ -48,6 +50,7 @@ export interface AttemptEventsInput {
 	selectedStopReason: string;
 }
 
+// TODO(port:S-STRUCT) AttemptEvents stays a TypeScript type: it uses the imported type TraceEvent.
 export interface AttemptEvents {
 	/** Turn start, snapshot, turn end per attempt, in attempt order. */
 	events: TraceEvent[];
@@ -159,18 +162,20 @@ function redactAttempt(attempt: EngineAttempt, secrets: readonly string[]): Engi
 
 // ── request bodies → snapshot messages ────────────────────────────────────────
 
-interface SnapshotMessage {
-	/** Shaped like a Pi message: `{ role, content: [{ type: "text", text }] }`. */
-	blob: { role: string; content: Array<{ type: "text"; text: string }> };
-	textChars: number;
-	imageCount: number;
-}
+const SnapshotMessage = Schema.Struct({
+  /** Shaped like a Pi message: `{ role, content: [{ type: "text", text }] }`. */
+  blob: Schema.mutableKey(Schema.Struct({ role: Schema.mutableKey(Schema.String), content: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Struct({ type: Schema.mutableKey(Schema.Literal("text")), text: Schema.mutableKey(Schema.String) })))) })),
+  textChars: Schema.mutableKey(Schema.Number),
+  imageCount: Schema.mutableKey(Schema.Number)
+})
+type SnapshotMessage = typeof SnapshotMessage.Type
 
-interface ParsedRequest {
-	/** System and developer text joined by blank lines; null when the request has none. */
-	system: string | null;
-	messages: SnapshotMessage[];
-}
+const ParsedRequest = Schema.Struct({
+  /** System and developer text joined by blank lines; null when the request has none. */
+  system: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  messages: Schema.mutableKey(Schema.mutable(Schema.Array(SnapshotMessage)))
+})
+type ParsedRequest = typeof ParsedRequest.Type
 
 const SYSTEM_ROLES = new Set(["system", "developer"]);
 const MESSAGE_ROLES = new Set(["user", "assistant"]);

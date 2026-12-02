@@ -29,6 +29,7 @@ function errorResult(err: unknown): LoaderResult {
 	};
 }
 
+// TODO(port:A-FN): resolveOne: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 async function resolveOne(
 	decl: LoaderDeclaration,
 	catalog: LoaderCatalog,
@@ -42,6 +43,7 @@ async function resolveOne(
 	}
 }
 
+// TODO(port:A-FN): buildContext: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function buildContext(
 	opts: BuildContextOptions,
 ): Promise<BuildContextResult> {

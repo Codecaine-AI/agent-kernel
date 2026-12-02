@@ -24,37 +24,43 @@
  */
 import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { Schema } from "effect"
 
 /** Which of the two legal shapes a bundle section resolved to. */
-export type BundleEntryForm = "file" | "folder";
+export const BundleEntryForm = Schema.Literals(["file", "folder"])
+export type BundleEntryForm = typeof BundleEntryForm.Type
 
 /** The three code sidecars that follow the `<kind>.ts` / `<kind>/index.ts` rule. */
-export type BundleSidecarKind = "context" | "tools" | "state";
+export const BundleSidecarKind = Schema.Literals(["context", "tools", "state"])
+export type BundleSidecarKind = typeof BundleSidecarKind.Type
 
 /** Every section of a bundle, including the prompt. */
-export type BundleSection = "prompt" | BundleSidecarKind;
+export const BundleSection = Schema.Union([Schema.Literal("prompt"), BundleSidecarKind])
+export type BundleSection = typeof BundleSection.Type
 
-export interface ResolvedBundleEntry {
-	/** Absolute path of the resolved entry point, or null when the section is absent. */
-	path: string | null;
-	/** Which form resolved, or null when the section is absent. */
-	form: BundleEntryForm | null;
-	/**
+export const ResolvedBundleEntry = Schema.Struct({
+  /** Absolute path of the resolved entry point, or null when the section is absent. */
+  path: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  /** Which form resolved, or null when the section is absent. */
+  form: Schema.mutableKey(Schema.NullOr(BundleEntryForm)),
+  /**
 	 * The losing path when both forms are present on disk. Resolution ignores
 	 * it (file always wins); doctor reports it so a stale shim is visible.
 	 */
-	shadowedPath: string | null;
-}
+  shadowedPath: Schema.mutableKey(Schema.NullOr(Schema.String))
+})
+export type ResolvedBundleEntry = typeof ResolvedBundleEntry.Type
 
 /** The resolved form of each section of one bundle. */
-export interface AgentBundleLayout {
-	/** Absolute path of the bundle directory (the agent.json's parent). */
-	dir: string;
-	prompt: ResolvedBundleEntry;
-	context: ResolvedBundleEntry;
-	tools: ResolvedBundleEntry;
-	state: ResolvedBundleEntry;
-}
+export const AgentBundleLayout = Schema.Struct({
+  /** Absolute path of the bundle directory (the agent.json's parent). */
+  dir: Schema.mutableKey(Schema.String),
+  prompt: Schema.mutableKey(ResolvedBundleEntry),
+  context: Schema.mutableKey(ResolvedBundleEntry),
+  tools: Schema.mutableKey(ResolvedBundleEntry),
+  state: Schema.mutableKey(ResolvedBundleEntry)
+})
+export type AgentBundleLayout = typeof AgentBundleLayout.Type
 
 const ABSENT: ResolvedBundleEntry = { path: null, form: null, shadowedPath: null };
 

@@ -14,12 +14,14 @@ import {
 	type UsageDelta,
 } from "@codecaine-ai/agent-kernel-db";
 import type { TurnUsage } from "@codecaine-ai/agent-kernel-protocol";
+import { Schema } from "effect"
 
-export interface RunUsageRecorderIdentity {
-	runId: string;
-	piSessionUuid: string;
-	containerId: string;
-}
+export const RunUsageRecorderIdentity = Schema.Struct({
+  runId: Schema.mutableKey(Schema.String),
+  piSessionUuid: Schema.mutableKey(Schema.String),
+  containerId: Schema.mutableKey(Schema.String)
+})
+export type RunUsageRecorderIdentity = typeof RunUsageRecorderIdentity.Type
 
 export interface RunUsageRecorderLoggerLike {
 	warn(message: string, data?: Record<string, unknown>): void;
@@ -60,6 +62,7 @@ export function createRunUsageRecorder(
 			);
 	}
 
+	// TODO(port:A-CALLBACK): finalize: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {
 		recordTurn(usage: TurnUsage): void {
 			if (finalized) return;

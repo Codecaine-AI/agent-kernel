@@ -9,6 +9,7 @@ import { containerSelection } from "../read-compat";
 import { containers, type ContainerStatus } from "../schema/containers";
 import type { Container } from "../types";
 
+// TODO(port:S-STRUCT) UpsertContainerInput stays a TypeScript type: it uses the imported type ContainerStatus.
 export interface UpsertContainerInput {
   /**
    * Caller-derived deterministic id (the kernel derives
@@ -43,6 +44,7 @@ function traceTagColumns(tags: TraceTags): Record<TraceTagName, string | null> {
   ) as Record<TraceTagName, string | null>;
 }
 
+// TODO(port:A-FN): upsertContainer: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Idempotent container upsert keyed by (kernel_id, kind, app_key).
  * Identity columns and created_at are never updated on conflict; descriptive
@@ -98,6 +100,7 @@ export async function upsertContainer(
   return row;
 }
 
+// TODO(port:A-FN): updateContainerStatus: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function updateContainerStatus(
   db: KernelDatabase,
   containerId: string,
@@ -123,6 +126,7 @@ export async function updateContainerStatus(
   return row;
 }
 
+// TODO(port:A-FN): getContainer: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function getContainer(
   db: KernelDatabase,
   containerId: string,
@@ -135,6 +139,7 @@ export async function getContainer(
   return row;
 }
 
+// TODO(port:A-FN): listChildContainers: it returns `db .select(containerSelection(db)) .from(cont...`, which may be a Promise
 export async function listChildContainers(
   db: KernelDatabase,
   parentContainerId: string,
@@ -146,6 +151,7 @@ export async function listChildContainers(
     .orderBy(asc(containers.createdAt));
 }
 
+// TODO(port:A-FN): listContainersForKernel: it returns `db .select(containerSelection(db)) .from(cont...`, which may be a Promise
 export async function listContainersForKernel(
   db: KernelDatabase,
   kernelId: string,

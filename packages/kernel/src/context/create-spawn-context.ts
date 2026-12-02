@@ -13,6 +13,7 @@ import { join } from "node:path";
 import type { LoaderResolveContext } from "./loaders/types";
 import type { AppSessionData, RuntimeState, SpawnContext, SpawnContextCaller } from "./types";
 
+// TODO(port:S-STRUCT) CreateSpawnContextParams stays a TypeScript type: it uses the imported type RuntimeState.
 export interface CreateSpawnContextParams {
 	agentName: string;
 	runtime: RuntimeState;

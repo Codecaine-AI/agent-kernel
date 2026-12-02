@@ -30,25 +30,29 @@ import {
 	type StepAttributeValue,
 	type StepSpan,
 } from "../types";
+import { Schema } from "effect"
 
 /** step_end.output_summary cap (UTF-8 bytes of the JSON). */
 export const STEP_SUMMARY_MAX_BYTES = 4096;
 /** step_end.events cap; later addEvent calls are dropped. */
 export const STEP_MAX_EVENTS = 20;
 
+// TODO(port:S-ALIAS) Attributes stays a TypeScript type: it uses the imported type StepAttributeValue.
 type Attributes = Record<string, StepAttributeValue>;
 
 /** Where a span hangs: its container and, when known, its parent run. */
-export interface SpanScope {
-	containerId: string;
-	parentRunId?: string;
-}
+export const SpanScope = Schema.Struct({
+  containerId: Schema.mutableKey(Schema.String),
+  parentRunId: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type SpanScope = typeof SpanScope.Type
 
 /** A step check's verdict, written to step_end.check_result / check_value. */
-export interface StepCheckFields {
-	check_result: "pass" | "fail" | "abstain";
-	check_value?: string | number | boolean | null;
-}
+export const StepCheckFields = Schema.Struct({
+  check_result: Schema.mutableKey(Schema.Literals(["pass", "fail", "abstain"])),
+  check_value: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.Union([Schema.String, Schema.Number, Schema.Boolean]))))
+})
+export type StepCheckFields = typeof StepCheckFields.Type
 
 export type StepSettled<T> = { ok: true; value: T } | { ok: false; error: unknown };
 
@@ -65,6 +69,7 @@ export interface RecordStepInput<T> {
 }
 
 export function createStep(ctx: ModelNodeContext): KernelStepFn {
+	// TODO(port:A-CALLBACK): callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return async (name, opts, fn) => {
 		assertSpanName("step", name);
 		const scope = await resolveSpanScope(ctx, opts);
@@ -91,6 +96,7 @@ export function spanEventId(spanId: string, type: string): string {
 	return kernelNodeEventId(`span:${spanId}`, 0, type);
 }
 
+// TODO(port:A-FN): resolveSpanScope: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** Container and parent run for a step or gate; rejects before any write (§4.6). */
 export async function resolveSpanScope(
 	ctx: ModelNodeContext,
@@ -123,6 +129,7 @@ export function spanTraceIds(scope: SpanScope): TraceEventIds {
 	};
 }
 
+// TODO(port:A-FN): recordStep: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
  * Writes step_start (awaited), runs the callback, writes step_end (awaited),
  * and returns how the callback settled. Never rejects for a write failure or
@@ -250,6 +257,7 @@ function summarizeOrLog<T>(
 	return bytes > STEP_SUMMARY_MAX_BYTES ? { truncated: true, bytes } : (JSON.parse(json) as unknown);
 }
 
+// TODO(port:A-FN): insertOrLog: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /** Awaited insert of one span event; a failure is logged by id only (§4.6 steps). */
 async function insertOrLog(
 	ctx: ModelNodeContext,

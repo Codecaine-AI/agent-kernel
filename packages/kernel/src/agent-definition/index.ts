@@ -3,6 +3,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { AgentContextResolver } from "../context";
 import type { StateModule, WindowPolicy } from "../state/types";
 import { validateAgentManifestShape } from "./agent-manifest-schema";
+import { Schema } from "effect"
 
 export {
 	AGENT_MANIFEST_SCHEMA_ID,
@@ -25,15 +26,18 @@ export {
 	type SpawnerToolMeta,
 } from "./spawner-tool";
 
-export interface AgentVariableDeclaration {
-	default?: unknown;
-	description?: string;
-	optional?: boolean;
-	required?: boolean;
-}
+export const AgentVariableDeclaration = Schema.Struct({
+  default: Schema.mutableKey(Schema.optionalKey(Schema.Unknown)),
+  description: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  optional: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
+  required: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+})
+export type AgentVariableDeclaration = typeof AgentVariableDeclaration.Type
 
-export type AgentExtensionsConfig = true | string[] | false;
+export const AgentExtensionsConfig = Schema.Union([Schema.Literal(true), Schema.mutable(Schema.Array(Schema.String)), Schema.Literal(false)])
+export type AgentExtensionsConfig = typeof AgentExtensionsConfig.Type
 
+// TODO(port:S-STRUCT) AgentStateConfig stays a TypeScript type: it uses the imported type WindowPolicy.
 /**
  * Optional `state` block in agent.json. Declaring a window policy activates
  * the state extension even for an agent with no `state.ts` sidecar — that is
@@ -49,13 +53,14 @@ export type AgentPrivateTools<TRuntime = unknown> = (
 	runtime?: TRuntime,
 ) => void | Promise<void>;
 
-export interface AgentVariantDefinition {
-	model?: string;
-	thinking?: string;
-	maxTurns?: number;
-	runInBackground?: boolean;
-	displayLabel?: string;
-}
+export const AgentVariantDefinition = Schema.Struct({
+  model: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  thinking: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  maxTurns: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  runInBackground: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
+  displayLabel: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type AgentVariantDefinition = typeof AgentVariantDefinition.Type
 
 /**
  * The agent manifest — the pure-data contents of an agent directory's
@@ -70,8 +75,10 @@ export interface AgentVariantDefinition {
  * "any": standalone-safe; sidecars must load under plain Node (doctor
  * verifies this).
  */
-export type AgentHost = "app" | "any";
+export const AgentHost = Schema.Literals(["app", "any"])
+export type AgentHost = typeof AgentHost.Type
 
+// TODO(port:S-STRUCT) AgentManifest stays a TypeScript type: it uses AgentStateConfig, which stays a TypeScript type.
 export interface AgentManifest {
 	$schema?: string;
 	name: string;
@@ -95,6 +102,7 @@ export interface AgentManifest {
 	state?: AgentStateConfig;
 }
 
+// TODO(port:S-STRUCT) NormalizedAgentManifest stays a TypeScript type: it intersects `AgentManifest`, which is not a struct of this file.
 export type NormalizedAgentManifest = AgentManifest & {
 	host: AgentHost;
 	coreTools: string[];

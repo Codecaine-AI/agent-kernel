@@ -13,6 +13,7 @@ import type { TraceTags } from "@codecaine-ai/agent-kernel-protocol";
 import { runContextStore } from "../run-context";
 import { KernelNodeError, type NodeTrigger } from "./types";
 
+// TODO(port:S-STRUCT) NodeScopeInput stays a TypeScript type: it uses the imported type NodeTrigger.
 export interface NodeScopeInput {
 	containerId?: string;
 	parentRunId?: string;
@@ -22,6 +23,7 @@ export interface NodeScopeInput {
 	traceTags?: TraceTags;
 }
 
+// TODO(port:S-STRUCT) ResolvedNodeScope stays a TypeScript type: it uses the imported type NodeTrigger.
 export interface ResolvedNodeScope {
 	containerId: string;
 	parentRunId?: string;
@@ -31,6 +33,7 @@ export interface ResolvedNodeScope {
 	traceTags?: TraceTags;
 }
 
+// TODO(port:S-STRUCT) ResolveNodeScopeContext stays a TypeScript type: it uses the imported type KernelDatabase.
 export interface ResolveNodeScopeContext {
 	db: KernelDatabase;
 	/**
@@ -47,6 +50,7 @@ export function defaultNodeTrigger(scope: { parentToolUseId?: string; parentRunI
 	return "system";
 }
 
+// TODO(port:A-FN): resolveNodeScope: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Resolves container, parent run, and trigger before any write. Throws
  * KernelNodeError "unknown-parent-run" when the parent run (explicit or

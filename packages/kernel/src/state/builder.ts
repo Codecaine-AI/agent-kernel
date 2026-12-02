@@ -32,6 +32,7 @@ export function normalizeRenderOutput(output: RenderOutput): RenderResult {
 	};
 }
 
+// TODO(port:S-STRUCT) BuildRequestInput stays a TypeScript type: it uses the imported type AgentMessage.
 export interface BuildRequestInput {
 	/** Section ② — null when the L2 set is empty. */
 	contextMessage: AgentMessage | null;

@@ -19,13 +19,16 @@ import type {
   PiAgentSession,
   TraceEventRow,
 } from "../types";
+import { Schema } from "effect"
 
-export interface KernelTraceReadOptions {
-  after?: string | null;
-  limit?: number;
-  maxContainers?: number;
-}
+export const KernelTraceReadOptions = Schema.Struct({
+  after: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
+  limit: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  maxContainers: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+})
+export type KernelTraceReadOptions = typeof KernelTraceReadOptions.Type
 
+// TODO(port:S-STRUCT) PiAgentSessionWithEventCount stays a TypeScript type: it extends the generic type `Omit<PiAgentSession, "kind">`.
 /**
  * `kind` is optional here so callers that build rows by hand (fixtures in
  * linked consumers) keep compiling; reads always fill it, and a missing
@@ -37,6 +40,7 @@ export interface PiAgentSessionWithEventCount
   eventCount: number;
 }
 
+// TODO(port:S-STRUCT) KernelTraceReadRows stays a TypeScript type: it uses the imported type Container.
 export interface KernelTraceReadRows {
   rootContainer: Container;
   containers: Container[];
@@ -45,27 +49,25 @@ export interface KernelTraceReadRows {
   events: TraceEventRow[];
 }
 
+// TODO(port:S-STRUCT) KernelTraceReadResult stays a TypeScript type: it uses KernelTraceReadRows, which stays a TypeScript type.
 export interface KernelTraceReadResult extends KernelTraceReadRows {
   /** Latest event in the subtree, independent of the requested page. */
   latestEventAt: string | null;
 }
 
-export interface KernelTraceDeleteResult {
-  containerIds: string[];
-  piSessionIds: string[];
-  deleted: {
-    traceEvents: number;
-    agentRuns: number;
-    piAgentSessions: number;
-    containers: number;
-  };
-}
+export const KernelTraceDeleteResult = Schema.Struct({
+  containerIds: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  piSessionIds: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  deleted: Schema.mutableKey(Schema.Struct({ traceEvents: Schema.mutableKey(Schema.Number), agentRuns: Schema.mutableKey(Schema.Number), piAgentSessions: Schema.mutableKey(Schema.Number), containers: Schema.mutableKey(Schema.Number) }))
+})
+export type KernelTraceDeleteResult = typeof KernelTraceDeleteResult.Type
 
 function clampLimit(limit: number | undefined, fallback: number, max: number): number {
   if (limit === undefined || !Number.isFinite(limit)) return fallback;
   return Math.max(1, Math.min(Math.floor(limit), max));
 }
 
+// TODO(port:S-STRUCT) SessionContainerStatsRow stays a TypeScript type: it uses the imported type Container.
 export interface SessionContainerStatsRow {
 	container: Container;
 	piSessionCount: number;
@@ -73,21 +75,23 @@ export interface SessionContainerStatsRow {
 	latestEventAt: string | null;
 }
 
-export interface ListSessionContainersOptions {
-	/** Scope to one kernel's containers. */
-	kernelId?: string;
-	/**
+export const ListSessionContainersOptions = Schema.Struct({
+  /** Scope to one kernel's containers. */
+  kernelId: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  /**
 	 * Container kind to list. Defaults to "session" when no engine or runId
 	 * filter is given. With one of them, every kind matches.
 	 */
-	kind?: string;
-	/** The `engine` trace tag. */
-	engine?: string;
-	/** The `run_id` trace tag (the engine's own run id). */
-	runId?: string;
-	limit?: number;
-}
+  kind: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  /** The `engine` trace tag. */
+  engine: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  /** The `run_id` trace tag (the engine's own run id). */
+  runId: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  limit: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+})
+export type ListSessionContainersOptions = typeof ListSessionContainersOptions.Type
 
+// TODO(port:A-FN): listSessionContainersWithStats: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Containers of kind "session", or the containers that match the given
  * kind and trace tag filters (newest first), with per-container pi session
@@ -175,6 +179,7 @@ export async function listSessionContainersWithStats(
 	});
 }
 
+// TODO(port:A-FN): listContainerTree: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** Breadth-first walk of a container subtree, root first. */
 export async function listContainerTree(
   db: KernelDatabase,
@@ -235,6 +240,7 @@ function readLatestEventAt(db: KernelDatabase, containerIds: string[]): string |
   return row?.latestEventAt ?? null;
 }
 
+// TODO(port:A-FN): getKernelTraceReadRows: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Everything the viewer needs for one container subtree: the container rows,
  * their sessions (with event counts), runs, and events — keyed by containerId
@@ -313,6 +319,7 @@ export async function getKernelTraceReadRows(
   };
 }
 
+// TODO(port:A-FN): deleteKernelTraceRows: it returns `runImmediateTransaction(db, (tx) => { const c...`, which may be a Promise
 /** Delete a container subtree and all rows hanging off it. */
 export async function deleteKernelTraceRows(
   db: KernelDatabase,

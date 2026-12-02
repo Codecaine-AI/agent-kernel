@@ -30,18 +30,21 @@ import type {
 	KernelCatalogAnnotationWriteResult,
 	KernelCatalogService,
 } from "./catalog-service";
+import { Schema } from "effect"
 
-export interface CreateKernelCatalogAnnotationsApiOptions {
-	prefix?: string;
-	/** Overrides the service's write gate when provided. */
-	allowWrites?: boolean;
-}
+export const CreateKernelCatalogAnnotationsApiOptions = Schema.Struct({
+  prefix: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  /** Overrides the service's write gate when provided. */
+  allowWrites: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+})
+export type CreateKernelCatalogAnnotationsApiOptions = typeof CreateKernelCatalogAnnotationsApiOptions.Type
 
 function normalizePrefix(prefix: string): string {
 	if (prefix === "/") return "";
 	return prefix.startsWith("/") ? prefix : `/${prefix}`;
 }
 
+// TODO(port:S-ALIAS) MutationResult stays a TypeScript type: it uses the imported type KernelCatalogAnnotationWriteResult.
 type MutationResult =
 	| KernelCatalogAnnotationWriteResult
 	| KernelCatalogAnnotationRemoveResult
@@ -84,6 +87,9 @@ export function createKernelCatalogAnnotationsApi(
 		};
 	};
 
+	// TODO(port:A-CALLBACK): get callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+	// TODO(port:A-CALLBACK): post callback: it returns `readOnly(set)`, which may be a Promise
+	// TODO(port:A-CALLBACK): delete callback: it returns `readOnly(set)`, which may be a Promise
 	return new Elysia()
 		.get(`${prefix}/catalog/agents/:name/annotations`, async ({ params, set }) => {
 			try {

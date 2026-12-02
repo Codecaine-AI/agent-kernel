@@ -14,6 +14,7 @@
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
+import { Schema } from "effect"
 
 const root = join(import.meta.dir, "..");
 const baselinePath = join(import.meta.dir, "tui-typecheck-baseline.json");
@@ -21,11 +22,30 @@ const tscArgs = ["bunx", "--bun", "tsc", "-p", "packages/tui/tsconfig.json", "--
 const diagnosticLine =
   /^(?<file>[^(]+)\((?<line>\d+),(?<col>\d+)\): error (?<code>TS\d+): (?<msg>.*)$/;
 
-type Diagnostic = { file: string; code: string; message: string };
-type CompilerRun = { exitCode: number; output: string };
-type ProblemKind = "exit-code" | "no-diagnostics" | "unparsed-line" | "new-diagnostic";
-type Problem = { kind: ProblemKind; detail: string };
-type CheckResult = { problems: Problem[]; notes: string[]; diagnostics: Diagnostic[] };
+const Diagnostic = Schema.Struct({
+  file: Schema.mutableKey(Schema.String),
+  code: Schema.mutableKey(Schema.String),
+  message: Schema.mutableKey(Schema.String)
+})
+type Diagnostic = typeof Diagnostic.Type
+const CompilerRun = Schema.Struct({
+  exitCode: Schema.mutableKey(Schema.Number),
+  output: Schema.mutableKey(Schema.String)
+})
+type CompilerRun = typeof CompilerRun.Type
+const ProblemKind = Schema.Literals(["exit-code", "no-diagnostics", "unparsed-line", "new-diagnostic"])
+type ProblemKind = typeof ProblemKind.Type
+const Problem = Schema.Struct({
+  kind: Schema.mutableKey(ProblemKind),
+  detail: Schema.mutableKey(Schema.String)
+})
+type Problem = typeof Problem.Type
+const CheckResult = Schema.Struct({
+  problems: Schema.mutableKey(Schema.mutable(Schema.Array(Problem))),
+  notes: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  diagnostics: Schema.mutableKey(Schema.mutable(Schema.Array(Diagnostic)))
+})
+type CheckResult = typeof CheckResult.Type
 
 function keyOf(d: Diagnostic): string {
   return JSON.stringify([d.file, d.code, d.message]);
@@ -97,6 +117,7 @@ function check(run: CompilerRun, baseline: Diagnostic[]): CheckResult {
   return { problems, notes, diagnostics };
 }
 
+// TODO(port:A-FN): runCompiler: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 async function runCompiler(): Promise<CompilerRun> {
   try {
     const proc = Bun.spawn(tscArgs, { cwd: root, stdout: "pipe", stderr: "pipe" });
@@ -111,6 +132,7 @@ async function runCompiler(): Promise<CompilerRun> {
   }
 }
 
+// TODO(port:A-FN): readBaseline: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function readBaseline(): Promise<Diagnostic[]> {
   const text = await readFile(baselinePath, "utf-8").catch(() => {
     throw new Error(`no baseline at ${relative(root, baselinePath)}; run --record`);
@@ -126,6 +148,7 @@ function printProblems(problems: Problem[]) {
   for (const problem of problems) console.error(`  ${problem.kind}: ${problem.detail}`);
 }
 
+// TODO(port:A-FN): record: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function record(): Promise<number> {
   const { diagnostics, problems } = readRun(await runCompiler());
   if (problems.length > 0) {
@@ -139,6 +162,7 @@ async function record(): Promise<number> {
   return 0;
 }
 
+// TODO(port:A-FN): checkAgainstBaseline: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 async function checkAgainstBaseline(): Promise<number> {
   let baseline: Diagnostic[];
   try {

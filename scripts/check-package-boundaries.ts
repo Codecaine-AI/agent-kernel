@@ -42,6 +42,7 @@ function extensionOf(filePath: string): string {
   return dot >= 0 ? filePath.slice(dot) : "";
 }
 
+// TODO(port:A-FN): walk: it is an async generator
 async function* walk(dir: string): AsyncGenerator<string> {
   const entries = await readdir(dir, { withFileTypes: true });
   for (const entry of entries) {

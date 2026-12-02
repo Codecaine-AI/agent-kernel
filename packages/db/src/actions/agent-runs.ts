@@ -3,6 +3,7 @@ import type { KernelDatabase } from "../client";
 import { agentRuns, type RunStatus } from "../schema/agent-runs";
 import type { AgentRun, NewAgentRun } from "../types";
 
+// TODO(port:A-FN): createAgentRun: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function createAgentRun(
   db: KernelDatabase,
   data: NewAgentRun,
@@ -11,6 +12,7 @@ export async function createAgentRun(
   return row;
 }
 
+// TODO(port:A-FN): upsertAgentRun: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function upsertAgentRun(
   db: KernelDatabase,
   data: NewAgentRun,
@@ -46,6 +48,7 @@ export async function upsertAgentRun(
   return row;
 }
 
+// TODO(port:A-FN): updateAgentRunStatus: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Close or update a run: status transition plus the outbound event that
  * closed it and the usage rollup (Phase 2 populates usage).
@@ -93,6 +96,7 @@ export async function updateAgentRunStatus(
   return row;
 }
 
+// TODO(port:A-FN): updateAgentRunInboundEvent: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Record the message event that opened the run. With the in-process emitter,
  * the inbound user_message id is only known once the emitter observes it —
@@ -111,6 +115,7 @@ export async function updateAgentRunInboundEvent(
   return row;
 }
 
+// TODO(port:A-FN): getAgentRun: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function getAgentRun(
   db: KernelDatabase,
   runId: string,
@@ -123,6 +128,7 @@ export async function getAgentRun(
   return row;
 }
 
+// TODO(port:A-FN): listAgentRunsForPiSession: it returns `db .select() .from(agentRuns) .where(eq(agent...`, which may be a Promise
 export async function listAgentRunsForPiSession(
   db: KernelDatabase,
   piSessionId: string,
@@ -134,6 +140,7 @@ export async function listAgentRunsForPiSession(
     .orderBy(asc(agentRuns.startedAt));
 }
 
+// TODO(port:A-FN): listAgentRunsForContainer: it returns `db .select() .from(agentRuns) .where(eq(agent...`, which may be a Promise
 export async function listAgentRunsForContainer(
   db: KernelDatabase,
   containerId: string,

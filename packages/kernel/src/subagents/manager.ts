@@ -62,6 +62,7 @@ export type SpawnAgentAdapter = (
 	options: AgentSpawnOptions,
 ) => Promise<AgentSpawnResult>;
 
+// TODO(port:S-STRUCT) AgentManagerDeps stays a TypeScript type: it uses SpawnAgentAdapter, which stays a TypeScript type.
 export interface AgentManagerDeps {
 	spawnAgent: SpawnAgentAdapter;
 	subagentLinkCustomType?: string;
@@ -69,6 +70,7 @@ export interface AgentManagerDeps {
 	traceWriter?: TraceWriterSink;
 }
 
+// TODO(port:S-STRUCT) SpawnArgs stays a TypeScript type: it uses the imported type KernelExtensionAPI.
 interface SpawnArgs {
 	pi: KernelExtensionAPI;
 	ctx: KernelExtensionContext;
@@ -190,6 +192,7 @@ export class AgentManager {
 		return id;
 	}
 
+	// TODO(port:A-CALLBACK): AgentManager.spawnAndWait: convertible: no await or throw in try, no runner in reach, no returned Promise
 	async spawnAndWait(
 		pi: KernelExtensionAPI,
 		ctx: KernelExtensionContext,
@@ -476,6 +479,7 @@ export class AgentManager {
 		return count;
 	}
 
+	// TODO(port:A-CALLBACK): AgentManager.waitForAll: convertible: no await or throw in try, no runner in reach, no returned Promise
 	async waitForAll(): Promise<void> {
 		while (true) {
 			this.drainQueue();
@@ -488,6 +492,7 @@ export class AgentManager {
 		}
 	}
 
+	// TODO(port:A-CALLBACK): AgentManager.waitForContainer: convertible: no await or throw in try, no runner in reach, no returned Promise
 	/**
 	 * Resolves once every agent started in `containerId` has ended, agents
 	 * they start while it waits included. A stopped agent counts as ended

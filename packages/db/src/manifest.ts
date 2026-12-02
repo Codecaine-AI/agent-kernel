@@ -8,47 +8,55 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { Schema } from "effect"
 
 export const KERNEL_MANIFEST_RELATIVE_PATH = ".agent-kernel/kernel.json";
 
-interface KernelManifestBase {
-  kernelId: string;
-  displayName: string;
+const KernelManifestBase = Schema.Struct({
+  kernelId: Schema.mutableKey(Schema.String),
+  displayName: Schema.mutableKey(Schema.String),
   /** Directory Pi writes its durable JSONL transcripts into. */
-  piSessionsDir: string;
+  piSessionsDir: Schema.mutableKey(Schema.String),
   /** Base URL of a viewer serving this kernel, when one is running. */
-  viewerBaseUrl?: string;
-}
+  viewerBaseUrl: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+type KernelManifestBase = typeof KernelManifestBase.Type
 
 /** Legacy manifest shape, retained for backward-compatible reads. */
-export interface KernelManifestV1 extends KernelManifestBase {
-  manifestVersion?: 1;
-  kernelRoot?: undefined;
-  dbPath?: undefined;
-  catalogRoots?: undefined;
-  readApiBaseUrl?: undefined;
-}
+export const KernelManifestV1 = Schema.Struct({
+  ...KernelManifestBase.fields,
+  manifestVersion: Schema.mutableKey(Schema.optionalKey(Schema.Literal(1))),
+  kernelRoot: Schema.mutableKey(Schema.optionalKey(Schema.Undefined)),
+  dbPath: Schema.mutableKey(Schema.optionalKey(Schema.Undefined)),
+  catalogRoots: Schema.mutableKey(Schema.optionalKey(Schema.Undefined)),
+  readApiBaseUrl: Schema.mutableKey(Schema.optionalKey(Schema.Undefined))
+})
+export type KernelManifestV1 = typeof KernelManifestV1.Type
 
 /** Self-describing kernel manifest written by current harnesses. */
-export interface KernelManifest extends KernelManifestBase {
-  manifestVersion: 2;
+export const KernelManifest = Schema.Struct({
+  ...KernelManifestBase.fields,
+  manifestVersion: Schema.mutableKey(Schema.Literal(2)),
   /** Absolute path to this kernel's .agent-kernel directory. */
-  kernelRoot: string;
+  kernelRoot: Schema.mutableKey(Schema.String),
   /** Absolute path to this kernel's trace database. */
-  dbPath: string;
+  dbPath: Schema.mutableKey(Schema.String),
   /** Absolute paths to the agent-catalog roots exposed by this kernel. */
-  catalogRoots: string[];
+  catalogRoots: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Base URL of the harness read/catalog API, when one is running. */
-  readApiBaseUrl?: string;
-}
+  readApiBaseUrl: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type KernelManifest = typeof KernelManifest.Type
 
-export type ReadKernelManifest = KernelManifest | KernelManifestV1;
+export const ReadKernelManifest = Schema.Union([KernelManifest, KernelManifestV1])
+export type ReadKernelManifest = typeof ReadKernelManifest.Type
 
 /** Resolve the manifest path under a kernel root directory. */
 export function kernelManifestPath(rootDir: string): string {
   return join(rootDir, KERNEL_MANIFEST_RELATIVE_PATH);
 }
 
+// TODO(port:A-FN): writeKernelManifest: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
  * Atomically write <dir>/.agent-kernel/kernel.json (creating the directory if
  * needed). Returns the path written.
@@ -83,6 +91,7 @@ export async function writeKernelManifest(
   return path;
 }
 
+// TODO(port:A-FN): readKernelManifest: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
  * Read <dir>/.agent-kernel/kernel.json. Returns undefined when the manifest
  * does not exist; throws on malformed JSON or a missing required field.

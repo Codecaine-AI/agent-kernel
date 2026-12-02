@@ -42,6 +42,7 @@ export function getAgentConversation(session: KernelAgentSession): string {
 	return parts.join("\n\n");
 }
 
+// TODO(port:A-FN): steerAgent: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function steerAgent(
 	session: KernelAgentSession,
 	message: string,

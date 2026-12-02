@@ -72,18 +72,26 @@ import {
 	type PiTransport,
 } from "../types";
 import { attemptsToEvents } from "./attempts-to-events";
+import { Schema } from "effect"
 
-type Reasoning = "low" | "medium" | "high";
+const Reasoning = Schema.Literals(["low", "medium", "high"])
+type Reasoning = typeof Reasoning.Type
 const REASONING_LEVELS: readonly string[] = ["low", "medium", "high"];
 
 /** Stands in for the arguments when the route fails: the credential set that would scrub them is unknown or refused. */
 const ROUTE_FAILURE_INPUT = { omitted: "arguments are not recorded when the route fails" } as const;
 /** call_start's input until the completion records the final one on call_end. */
-type PendingInput = { pending: true; redacted?: unknown };
+const PendingInput = Schema.Struct({
+  pending: Schema.mutableKey(Schema.Literal(true)),
+  redacted: Schema.mutableKey(Schema.optionalKey(Schema.Unknown))
+})
+type PendingInput = typeof PendingInput.Type
 
+// TODO(port:S-ALIAS) CallOutcome stays a TypeScript type: it uses the imported type KernelCallError.
 /** What one call node resolves to; KernelCallError is thrown after the completion committed. */
 type CallOutcome = { ok: true; value: unknown } | { ok: false; error: KernelCallError };
 
+// TODO(port:S-ALIAS) CallRoute stays a TypeScript type: it uses `Extract<CallRouteResult, { ok: true }> & { registry: ModelRegistry }`, which has no exact Schema.
 type CallRoute = (Extract<CallRouteResult, { ok: true }> & { registry: ModelRegistry }) | Extract<CallRouteResult, { ok: false }>;
 
 /** Called once per kernel from createKernel; throws on an invalid `ctx.calls`. */
@@ -91,6 +99,7 @@ export function createCall<TCalls>(ctx: CallNodeContext<TCalls>): KernelCallFn<T
 	const calls = ctx.calls;
 	if (calls) validateCallsConfig(calls);
 
+	// TODO(port:A-CALLBACK): callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 	return async <K extends FnName<TCalls>>(
 		name: K,
 		args: CallArgs<TCalls, K>,
@@ -149,6 +158,7 @@ export function createCall<TCalls>(ctx: CallNodeContext<TCalls>): KernelCallFn<T
 
 		let outcome: CallOutcome;
 		try {
+			// TODO(port:A-CALLBACK): replay: convertible: no await or throw in try, no runner in reach, no returned Promise
 			const result = await runModelNode<CallOutcome>(ctx, {
 				kind: "call",
 				name,
@@ -222,6 +232,7 @@ interface ExecuteCallInput<TCalls, K extends FnName<TCalls>> {
 	callerSignal?: AbortSignal;
 }
 
+// TODO(port:A-FN): executeCall: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** Steps 6–8 of §3.4: invoke the engine (only after the committed claim) and build the outcome. */
 async function executeCall<TCalls, K extends FnName<TCalls>>(
 	ctx: CallNodeContext<TCalls>,
@@ -240,6 +251,7 @@ async function executeCall<TCalls, K extends FnName<TCalls>>(
 		secrets: route.secrets,
 		headers: input.traceHeaders,
 	});
+	// TODO(port:A-CALLBACK): complete: it sits inside a ported function, and a runner must not run inside an Effect
 	const transport: PiTransport = {
 		async complete(req) {
 			const signal = req.signal && req.signal !== run.signal ? AbortSignal.any([req.signal, run.signal]) : run.signal;
@@ -455,6 +467,7 @@ function stopReasonOf(failure: CallFailure): string {
 	return "error";
 }
 
+// TODO(port:A-FN): resolveRoute: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /** Trace headers join the route headers, which the BAML transport sends. */
 async function resolveRoute<TCalls>(
 	ctx: CallNodeContext<TCalls>,

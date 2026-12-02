@@ -55,10 +55,13 @@ import {
 	type StepSettled,
 } from "./step";
 
+// TODO(port:S-ALIAS) StepCheck stays a TypeScript type: it uses the generic type `Extract<GateCheckSpec, { kind: "step" }>`.
 type StepCheck = Extract<GateCheckSpec, { kind: "step" }>;
+// TODO(port:S-ALIAS) DecideCheck stays a TypeScript type: it uses the generic type `Extract<GateCheckSpec, { kind: "decide" }>`.
 type DecideCheck = Extract<GateCheckSpec, { kind: "decide" }>;
 
 export function createGate(ctx: ModelNodeContext): KernelGateFn {
+	// TODO(port:A-CALLBACK): callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 	return async (name, opts, checks) => {
 		assertSpanName("gate", name);
 		validateChecks(ctx, checks, opts.stopOn);
@@ -205,9 +208,11 @@ function decideCheckIssues(ctx: ModelNodeContext, check: DecideCheck): string[] 
 
 // ── the check loop ────────────────────────────────────────────────────────────
 
+// TODO(port:S-STRUCT) CheckOutcome stays a TypeScript type: it intersects `GateCheckResult`, which is not a struct of this file.
 /** One check's result, plus the step span it ran in (gate_end only). */
 type CheckOutcome = GateCheckResult & { stepSpanId?: string };
 
+// TODO(port:S-STRUCT) CheckRun stays a TypeScript type: it uses CheckOutcome, which stays a TypeScript type.
 interface CheckRun {
 	outcomes: CheckOutcome[];
 	aborted: boolean;
@@ -215,6 +220,7 @@ interface CheckRun {
 	rejection?: { error: unknown };
 }
 
+// TODO(port:S-STRUCT) CheckLoopOptions stays a TypeScript type: it uses the imported type SpanScope.
 interface CheckLoopOptions {
 	scope: SpanScope;
 	gate: { spanId: string; startEventId: string };
@@ -224,6 +230,7 @@ interface CheckLoopOptions {
 	signal?: AbortSignal;
 }
 
+// TODO(port:A-FN): runChecks: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /** Runs the checks in order. Never rejects: every exit leaves a result per check. */
 async function runChecks(
 	ctx: ModelNodeContext,
@@ -270,6 +277,7 @@ async function runChecks(
 	};
 }
 
+// TODO(port:A-FN): runStepCheck: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function runStepCheck(
 	ctx: ModelNodeContext,
 	check: StepCheck,
@@ -335,6 +343,7 @@ export function gateCheckRequestId(gateRequestId: string, checkName: string): st
 	return JSON.stringify(["gate-check", gateRequestId, checkName]);
 }
 
+// TODO(port:A-FN): runDecideCheck: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function runDecideCheck(ctx: ModelNodeContext, check: DecideCheck, opts: CheckLoopOptions): Promise<CheckOutcome> {
 	// A re-run of an idempotent gate replays its decisions instead of asking again; the check's own requestId wins.
 	const requestId =

@@ -23,6 +23,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 
 import type { AgentRecord } from "../subagents/types";
+import { Schema } from "effect"
 
 /** Wildcard entry granting dispatch of any catalog agent — a loud opt-in. */
 export const SPAWNER_WILDCARD = "*";
@@ -34,19 +35,21 @@ export const SPAWNER_WILDCARD = "*";
  */
 export const SPAWNER_TOOL_MARKER = "__agentKernelSpawner" as const;
 
-export interface SpawnerDispatchOptions {
-	/** Queue on the background lane instead of awaiting completion. */
-	background?: boolean;
-	/** Human description stored on the agent record. */
-	description?: string;
-	/** Display label stamped onto the spawned run. */
-	displayLabel?: string;
-	/** Prompt variables forwarded to the spawned agent. */
-	variables?: Record<string, unknown>;
-	/** Working directory override; defaults to the parent session's cwd. */
-	workingDir?: string;
-}
+export const SpawnerDispatchOptions = Schema.Struct({
+  /** Queue on the background lane instead of awaiting completion. */
+  background: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
+  /** Human description stored on the agent record. */
+  description: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  /** Display label stamped onto the spawned run. */
+  displayLabel: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  /** Prompt variables forwarded to the spawned agent. */
+  variables: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))),
+  /** Working directory override; defaults to the parent session's cwd. */
+  workingDir: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type SpawnerDispatchOptions = typeof SpawnerDispatchOptions.Type
 
+// TODO(port:S-STRUCT) SpawnerBackgroundHandle stays a TypeScript type: it uses `AgentRecord["status"]`, which has no exact Schema.
 /**
  * Handle returned by a background dispatch. The record behind a queued
  * background spawn has no promise until it starts, so the handle carries a
@@ -157,6 +160,7 @@ export function defineSpawnerTool<
 		);
 	}
 
+	// TODO(port:A-CALLBACK): execute: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {
 		name: decl.name,
 		label: decl.label ?? decl.name,

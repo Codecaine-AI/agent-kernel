@@ -1,5 +1,6 @@
 import type { RunTrigger } from "@codecaine-ai/agent-kernel-db";
 import type { TraceEvent } from "@codecaine-ai/agent-kernel-protocol";
+import { Schema } from "effect"
 
 export interface KernelAgentSession {
 	messages: any[];
@@ -19,8 +20,10 @@ export interface KernelExtensionContext {
 	};
 }
 
-export type SubagentType = string;
+export const SubagentType = Schema.String
+export type SubagentType = typeof SubagentType.Type
 
+// TODO(port:S-STRUCT) AgentRecord stays a TypeScript type: it uses KernelAgentSession, which stays a TypeScript type.
 export interface AgentRecord {
 	id: string;
 	type: SubagentType;
@@ -73,6 +76,7 @@ export interface SpawnOptions {
 	onTurnEnd?: (turnCount: number) => void;
 }
 
+// TODO(port:S-STRUCT) NotificationDetails stays a TypeScript type: it refers to itself, and a recursive Schema needs Schema.suspend.
 export interface NotificationDetails {
 	id: string;
 	description: string;
@@ -84,11 +88,12 @@ export interface NotificationDetails {
 	others?: NotificationDetails[];
 }
 
-export interface EnvInfo {
-	isGitRepo: boolean;
-	branch: string;
-	platform: string;
-}
+export const EnvInfo = Schema.Struct({
+  isGitRepo: Schema.mutableKey(Schema.Boolean),
+  branch: Schema.mutableKey(Schema.String),
+  platform: Schema.mutableKey(Schema.String)
+})
+export type EnvInfo = typeof EnvInfo.Type
 
 export interface TraceWriterSink {
 	submit(event: TraceEvent): void;

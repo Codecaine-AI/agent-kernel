@@ -19,8 +19,10 @@ import {
 } from "./redact";
 import { defineOwn } from "./blobs";
 import type { EngineAttempt, PiTransport, PiTransportRequest, ResolvedRoute } from "./types";
+import { Schema } from "effect"
 
-export type PiReasoning = "low" | "medium" | "high";
+export const PiReasoning = Schema.Literals(["low", "medium", "high"])
+export type PiReasoning = typeof PiReasoning.Type
 
 export const SHORT_CREDENTIAL_MESSAGE = "credential too short to redact safely";
 export const PI_TRANSPORT_UNSUPPORTED_MESSAGE = "provider does not support the kernel's Pi transport";
@@ -95,12 +97,15 @@ export function createPiModels(opts: CreatePiModelsOptions = {}): PiModelsHandle
 		}
 		return pending;
 	};
+	// TODO(port:A-CALLBACK): runtime: it uses `runtime` where the rule cannot yield an Effect, and a runner must not run inside an Effect
+	// TODO(port:A-CALLBACK): registry: it uses `registry` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 	return {
 		runtime: async () => (await load()).runtime,
 		registry: async () => (await load()).registry,
 	};
 }
 
+// TODO(port:A-FN): buildRuntime: it returns `opts.runtime()`, which may be a Promise
 async function buildRuntime(opts: CreatePiModelsOptions): Promise<ModelRuntime> {
 	if (typeof opts.runtime === "function") return opts.runtime();
 	if (opts.runtime) return opts.runtime;
@@ -117,10 +122,12 @@ export function splitModelRef(ref: string): { provider: string; modelId: string 
 	return { provider: ref.slice(0, slash), modelId: ref.slice(slash + 1) };
 }
 
+// TODO(port:S-ALIAS) CallRouteResult stays a TypeScript type: it uses the imported type ResolvedRoute.
 export type CallRouteResult =
 	| { ok: true; route: ResolvedRoute; model: Model<Api>; secrets: string[] }
 	| { ok: false; failure: { kind: "route"; message: string } };
 
+// TODO(port:A-FN): resolveCallRoute: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Resolves "provider/id" through Pi (`find` + `getApiKeyAndHeaders`) and
  * builds the preflight secret set (§4.7). A 1–7 character credential is a
@@ -166,6 +173,7 @@ function routeFailure(reason: RouteFailureReason): { ok: false; failure: { kind:
 
 // ── Pi transport ──────────────────────────────────────────────────────────────
 
+// TODO(port:S-STRUCT) PiTransportOptions stays a TypeScript type: it uses `typeof fetch`, which has no exact Schema.
 export interface PiTransportOptions {
 	reasoning: PiReasoning;
 	/** The preflight secret set from `resolveCallRoute`. */
@@ -190,6 +198,7 @@ export function createPiTransport(
 	opts: PiTransportOptions,
 ): PiTransport {
 	const preflight = [...(opts.secrets ?? [])];
+	// TODO(port:A-CALLBACK): complete: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 	return {
 		async complete(req) {
 			const startedAtMs = Date.now();
@@ -330,6 +339,7 @@ function toUsage(message: AssistantMessage): EngineAttempt["usage"] {
 
 // ── the wrapping fetch ────────────────────────────────────────────────────────
 
+// TODO(port:S-STRUCT) CapturedExchange stays a TypeScript type: it uses the generic type `NonNullable<EngineAttempt["request"]>`.
 interface CapturedExchange {
 	startedAtMs: number;
 	status: number | null;
@@ -354,6 +364,7 @@ function createFetchCapture(baseFetch: typeof fetch | undefined) {
 	let calls = 0;
 	let refused = false;
 
+	// TODO(port:A-CALLBACK): wrapped: it uses `readResponse` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 	const wrapped = async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
 		const headers = outboundHeaders(input, init);
 		for (const secret of collectSecrets(headers)) secrets.add(secret);
@@ -389,6 +400,7 @@ function createFetchCapture(baseFetch: typeof fetch | undefined) {
 		return response;
 	};
 
+	// TODO(port:A-CALLBACK): settle: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {
 		fetch: wrapped as unknown as typeof fetch,
 		calls: () => calls,
@@ -412,6 +424,7 @@ function outboundHeaders(input: Parameters<typeof fetch>[0], init?: Parameters<t
 	return headers;
 }
 
+// TODO(port:A-FN): requestBody: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function requestBody(input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]): Promise<unknown> {
 	const body = init?.body;
 	if (typeof body === "string") return parseJsonOrText(body);
@@ -420,6 +433,7 @@ async function requestBody(input: Parameters<typeof fetch>[0], init?: Parameters
 	return body == null ? null : "<unreadable body>";
 }
 
+// TODO(port:A-FN): readResponse: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function readResponse(response: Response): Promise<{ sse: unknown[] } | { body: unknown }> {
 	const text = await response.text();
 	if (/text\/event-stream/i.test(response.headers.get("content-type") ?? "")) return { sse: parseSseFrames(text) };

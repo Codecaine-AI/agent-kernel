@@ -16,9 +16,11 @@
  */
 
 import type { BuildContextResult, InputsSummaryEntry } from "./types";
+import { Schema } from "effect"
 
 export const AGENT_CONTEXT_MARKER = "agent-context";
 
+// TODO(port:S-STRUCT) AgentContextEntryData stays a TypeScript type: it uses the imported type InputsSummaryEntry.
 export interface AgentContextEntryData {
 	agentName: string;
 	inputs: InputsSummaryEntry[];
@@ -70,10 +72,10 @@ export function hasAgentContext(
 }
 
 /** Content blocks accepted by pi's appendCustomMessageEntry. */
-type ContextEntryBlock =
-	| { type: "text"; text: string }
-	| { type: "image"; data: string; mimeType: string };
+const ContextEntryBlock = Schema.Union([Schema.Struct({ type: Schema.mutableKey(Schema.Literal("text")), text: Schema.mutableKey(Schema.String) }), Schema.Struct({ type: Schema.mutableKey(Schema.Literal("image")), data: Schema.mutableKey(Schema.String), mimeType: Schema.mutableKey(Schema.String) })])
+type ContextEntryBlock = typeof ContextEntryBlock.Type
 
+// TODO(port:A-FN): injectAgentContext: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Text-only results inject the bare rendered string; results carrying
  * contextImages inject a content-block array (text first, then images) so

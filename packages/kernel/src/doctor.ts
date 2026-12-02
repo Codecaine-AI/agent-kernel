@@ -47,35 +47,34 @@ import {
 	type BundleEntryForm,
 	type BundleSection,
 } from "./agent-registry/registry/bundle-layout";
+import { Schema } from "effect"
 
 const SAMPLE_LIMIT = 10;
 
-export interface DoctorViolation {
-	invariant: number;
-	name: string;
-	description: string;
-	count: number;
-	/** Up to 10 offending row ids (event/run/session/container ids). */
-	sampleIds: string[];
-}
+export const DoctorViolation = Schema.Struct({
+  invariant: Schema.mutableKey(Schema.Number),
+  name: Schema.mutableKey(Schema.String),
+  description: Schema.mutableKey(Schema.String),
+  count: Schema.mutableKey(Schema.Number),
+  /** Up to 10 offending row ids (event/run/session/container ids). */
+  sampleIds: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type DoctorViolation = typeof DoctorViolation.Type
 
-export interface DoctorSkippedCheck {
-	invariant: number;
-	reason: string;
-}
+export const DoctorSkippedCheck = Schema.Struct({
+  invariant: Schema.mutableKey(Schema.Number),
+  reason: Schema.mutableKey(Schema.String)
+})
+export type DoctorSkippedCheck = typeof DoctorSkippedCheck.Type
 
-export interface DoctorReport {
-	checkedAt: string;
-	counts: {
-		containers: number;
-		piAgentSessions: number;
-		agentRuns: number;
-		traceEvents: number;
-	};
-	violations: DoctorViolation[];
-	skipped: DoctorSkippedCheck[];
-	ok: boolean;
-}
+export const DoctorReport = Schema.Struct({
+  checkedAt: Schema.mutableKey(Schema.String),
+  counts: Schema.mutableKey(Schema.Struct({ containers: Schema.mutableKey(Schema.Number), piAgentSessions: Schema.mutableKey(Schema.Number), agentRuns: Schema.mutableKey(Schema.Number), traceEvents: Schema.mutableKey(Schema.Number) })),
+  violations: Schema.mutableKey(Schema.mutable(Schema.Array(DoctorViolation))),
+  skipped: Schema.mutableKey(Schema.mutable(Schema.Array(DoctorSkippedCheck))),
+  ok: Schema.mutableKey(Schema.Boolean)
+})
+export type DoctorReport = typeof DoctorReport.Type
 
 const TERMINAL_RUN_STATUSES = new Set(["done", "error", "aborted", "turn-limit"]);
 const ABNORMAL_RUN_STATUSES = new Set(["error", "aborted", "turn-limit"]);
@@ -86,12 +85,13 @@ function isPiSessionKind(kind: string | null | undefined): boolean {
 	return kind == null || kind === SESSION_KIND.PI;
 }
 
-interface ViolationCollector {
-	invariant: number;
-	name: string;
-	description: string;
-	ids: string[];
-}
+const ViolationCollector = Schema.Struct({
+  invariant: Schema.mutableKey(Schema.Number),
+  name: Schema.mutableKey(Schema.String),
+  description: Schema.mutableKey(Schema.String),
+  ids: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+type ViolationCollector = typeof ViolationCollector.Type
 
 function collect(
 	violations: DoctorViolation[],
@@ -107,6 +107,7 @@ function collect(
 	});
 }
 
+// TODO(port:A-FN): runTraceDoctor: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function runTraceDoctor(db: KernelDatabase): Promise<DoctorReport> {
 	const containerRows = await db
 		.select({
@@ -524,6 +525,7 @@ function spanKey(type: string, spanId: string): string {
  * for review: doctor is where a shim that outlived its migration surfaces.
  * ------------------------------------------------------------------------ */
 
+// TODO(port:S-STRUCT) BundleLayoutWarning stays a TypeScript type: it uses the imported type BundleSection.
 /** One bundle section that exists in both the file and the folder form. */
 export interface BundleLayoutWarning {
 	/** Absolute path of the bundle directory. */
@@ -536,12 +538,14 @@ export interface BundleLayoutWarning {
 	message: string;
 }
 
+// TODO(port:S-STRUCT) CatalogBundleSummary stays a TypeScript type: it uses the imported type BundleSection.
 export interface CatalogBundleSummary {
 	agentDir: string;
 	/** Resolved form per section; null where the section is absent. */
 	forms: Record<BundleSection, BundleEntryForm | null>;
 }
 
+// TODO(port:S-STRUCT) CatalogDoctorReport stays a TypeScript type: it uses CatalogBundleSummary, which stays a TypeScript type.
 export interface CatalogDoctorReport {
 	checkedAt: string;
 	roots: string[];
@@ -644,26 +648,28 @@ export function formatCatalogDoctorReport(report: CatalogDoctorReport): string {
  * failure flags the bundle. `host: "app"` bundles are skipped by design.
  * ------------------------------------------------------------------------ */
 
-export interface HostPortabilityWarning {
-	agentDir: string;
-	name: string;
-	/** Absolute path of the failing sidecar module. */
-	sidecar: string;
-	message: string;
-}
+export const HostPortabilityWarning = Schema.Struct({
+  agentDir: Schema.mutableKey(Schema.String),
+  name: Schema.mutableKey(Schema.String),
+  /** Absolute path of the failing sidecar module. */
+  sidecar: Schema.mutableKey(Schema.String),
+  message: Schema.mutableKey(Schema.String)
+})
+export type HostPortabilityWarning = typeof HostPortabilityWarning.Type
 
-export interface HostPortabilityReport {
-	checkedAt: string;
-	roots: string[];
-	counts: {
-		/** Bundles declaring host:"any". */
-		anyBundles: number;
-		checkedSidecars: number;
-	};
-	warnings: HostPortabilityWarning[];
-	skipped: { reason: string }[];
-	ok: boolean;
-}
+export const HostPortabilityReport = Schema.Struct({
+  checkedAt: Schema.mutableKey(Schema.String),
+  roots: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  counts: Schema.mutableKey(Schema.Struct({
+  /** Bundles declaring host:"any". */
+  anyBundles: Schema.mutableKey(Schema.Number),
+  checkedSidecars: Schema.mutableKey(Schema.Number)
+})),
+  warnings: Schema.mutableKey(Schema.mutable(Schema.Array(HostPortabilityWarning))),
+  skipped: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Struct({ reason: Schema.mutableKey(Schema.String) })))),
+  ok: Schema.mutableKey(Schema.Boolean)
+})
+export type HostPortabilityReport = typeof HostPortabilityReport.Type
 
 /** First meaningful stderr line of a failed sidecar import. */
 function firstFailureLine(stderr: string, exitCode: number | null): string {
@@ -682,6 +688,7 @@ function firstFailureLine(stderr: string, exitCode: number | null): string {
 	return errorLine ?? lines[0] ?? `sidecar import failed (exit ${exitCode})`;
 }
 
+// TODO(port:A-FN): runHostPortabilityDoctor: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function runHostPortabilityDoctor(
 	roots: string[],
 ): Promise<HostPortabilityReport> {

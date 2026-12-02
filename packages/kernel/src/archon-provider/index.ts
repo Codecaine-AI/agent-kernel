@@ -48,6 +48,7 @@ import {
 	type ModelNodeScope,
 	type PackCalls,
 } from "./model-nodes";
+import { Schema } from "effect"
 
 export {
 	AGENT_KERNEL_CAPABILITIES,
@@ -71,12 +72,13 @@ export const ARCHON_RUN_KIND = "archon-run";
 export const ARCHON_NODE_KIND = "archon-node";
 
 /** The `assistants.agent-kernel` block of Archon's config, after parsing. */
-export interface AgentKernelSettings {
-	catalogRoots: string[];
-	/** Model aliases, such as `fast`, `standard` and `strong`. */
-	aliases: Record<string, string>;
-	piAgentDir?: string;
-}
+export const AgentKernelSettings = Schema.Struct({
+  catalogRoots: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  /** Model aliases, such as `fast`, `standard` and `strong`. */
+  aliases: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.String))),
+  piAgentDir: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type AgentKernelSettings = typeof AgentKernelSettings.Type
 
 // ---------------------------------------------------------------------------
 // Settings and kernels
@@ -154,6 +156,7 @@ export function createArchonKernel<TCalls = unknown>(
 	});
 }
 
+// TODO(port:S-STRUCT) ArchonKernelEntry stays a TypeScript type: it uses the imported type KernelInstance.
 export interface ArchonKernelEntry {
 	kernel: KernelInstance;
 	db: KernelDatabase;
@@ -168,6 +171,7 @@ const kernels = new Map<string, Promise<ArchonKernelEntry>>();
 function archonDatabase(root: string): Promise<KernelDatabase> {
 	let entry = databases.get(root);
 	if (!entry) {
+		// TODO(port:A-CALLBACK): callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 		entry = (async () => {
 			const { db } = openKernelDatabase({ path: kernelDatabasePath(root) });
 			await ensureKernelObservabilitySchema(db);
@@ -188,6 +192,7 @@ export function archonKernel(
 	root: string,
 	assistantConfig: Record<string, unknown> | undefined,
 ): Promise<ArchonKernelEntry> {
+	// TODO(port:A-CALLBACK): cachedKernel callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return cachedKernel(root, assistantConfig, null, async () => undefined);
 }
 
@@ -296,6 +301,7 @@ function chunkQueue() {
 	};
 }
 
+// TODO(port:A-FN): runNode: it is an async generator
 async function* runNode(
 	root: string,
 	prompt: string,
@@ -371,6 +377,7 @@ async function* runNode(
 	// A cancelled node never starts, and a node cancelled while it ran has no result, as in Archon's Pi provider.
 	const cancelled = () => options.abortSignal?.aborted === true;
 	const input = options.outputFormat ? promptWithOutputFormat(prompt, options.outputFormat.schema) : prompt;
+	// TODO(port:A-CALLBACK): then callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 	const spawn = (cancelled() ? Promise.resolve(null) : kernel.spawnAgent(bundle, input, null, {
 			workingDir: cwd,
 			// The Pi session's working directory. With it, the transcript lands in the kernel's piSessionsDir.
@@ -449,6 +456,7 @@ async function* runNode(
 	}
 }
 
+// TODO(port:A-FN): runModelNode: it is an async generator
 /**
  * Runs an extract or decide node in its `archon-node` container and yields
  * its result, with the typed object as the structured output. Flushes the
@@ -513,6 +521,8 @@ function failureResult(error: unknown): AgentKernelChunk {
  * home folder, so every node of every run writes to `<root>/.agent-kernel/trace.db`.
  */
 export function createAgentKernelProvider({ root }: { root: string }): AgentKernelProvider {
+	// TODO(port:A-CALLBACK): checkCredential: convertible: no await or throw in try, no runner in reach, no returned Promise
+	// TODO(port:A-CALLBACK): sendQuery: it is an async generator
 	return {
 		async checkCredential() {
 			// Each bundle's model credentials live in its Pi agent dir, not in Archon.

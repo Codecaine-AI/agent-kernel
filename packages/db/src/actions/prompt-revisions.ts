@@ -7,7 +7,9 @@ import {
   type PromptRevisionSource,
 } from "../schema/prompt-revisions";
 import type { PromptRevision } from "../types";
+import { Schema } from "effect"
 
+// TODO(port:S-STRUCT) UpsertPromptRevisionInput stays a TypeScript type: it uses the imported type PromptRevisionSource.
 export interface UpsertPromptRevisionInput {
   /** "pk1-<sha256>" of the canonicalized PromptDocument. */
   hash: string;
@@ -22,6 +24,7 @@ export interface UpsertPromptRevisionInput {
   createdAt: string;
 }
 
+// TODO(port:A-FN): upsertPromptRevision: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Idempotent on hash: a revision is content-addressed and immutable, so a
  * conflicting insert leaves the existing row (including its createdAt and
@@ -45,6 +48,7 @@ export async function upsertPromptRevision(
   return existing;
 }
 
+// TODO(port:A-FN): getPromptRevision: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function getPromptRevision(
   db: KernelDatabase,
   hash: string,
@@ -57,6 +61,7 @@ export async function getPromptRevision(
   return row;
 }
 
+// TODO(port:A-FN): listPromptRevisionsForAgent: it returns `db .select() .from(promptRevisions) .where(eq...`, which may be a Promise
 export async function listPromptRevisionsForAgent(
   db: KernelDatabase,
   agentName: string,
@@ -72,22 +77,24 @@ export async function listPromptRevisionsForAgent(
  * revision they ran (pi_agent_sessions.prompt_hash, frozen at session
  * creation), so per-revision run stats are one join.
  */
-export interface PromptRevisionStats {
+export const PromptRevisionStats = Schema.Struct({
   /** Runs executed against sessions carrying this prompt hash. */
-  runs: number;
+  runs: Schema.mutableKey(Schema.Number),
   /** Sum of input + output tokens across those runs. */
-  totalTokens: number;
+  totalTokens: Schema.mutableKey(Schema.Number),
   /** Average input + output tokens per run (0 when there are no runs). */
-  avgTokens: number;
+  avgTokens: Schema.mutableKey(Schema.Number),
   /**
    * Sum of run cost estimates. NULL when no run has a cost estimate (cost
    * data is optional — it depends on a kernel-config price table).
    */
-  cost: number | null;
+  cost: Schema.mutableKey(Schema.NullOr(Schema.Number)),
   /** Runs that ended in status 'error', 'turn-limit', or 'aborted'. */
-  failures: number;
-}
+  failures: Schema.mutableKey(Schema.Number)
+})
+export type PromptRevisionStats = typeof PromptRevisionStats.Type
 
+// TODO(port:A-FN): getPromptRevisionStats: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Aggregate agent_runs joined to pi_agent_sessions on prompt_hash:
  *

@@ -10,20 +10,24 @@ import type { AgentContextResolver } from "../../context";
 import type { StateModule } from "../../state/types";
 import type { AgentBundleLayout } from "./bundle-layout";
 import type { HarvestedToolDefinition } from "./harvest-private-tool-names";
+import { Schema } from "effect"
 
 /**
  * Object form for a catalog root. `listed: false` keeps the root's agents
  * resolvable by name while excluding them from browse-oriented registry and
  * catalog listings. Omitting `listed` preserves the default listed behavior.
  */
-export interface CatalogRoot {
-	path: string;
-	listed?: boolean;
-}
+export const CatalogRoot = Schema.Struct({
+  path: Schema.mutableKey(Schema.String),
+  listed: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+})
+export type CatalogRoot = typeof CatalogRoot.Type
 
 /** Plain string roots are backward-compatible shorthand for listed roots. */
-export type CatalogRootSpec = string | CatalogRoot;
+export const CatalogRootSpec = Schema.Union([Schema.String, CatalogRoot])
+export type CatalogRootSpec = typeof CatalogRootSpec.Type
 
+// TODO(port:S-STRUCT) AgentDefinition stays a TypeScript type: it uses the imported type ParsedAgent.
 export interface AgentDefinition {
 	name: string;
 	/** Whether this agent appears in browse-oriented catalog listings. */

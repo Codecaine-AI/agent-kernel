@@ -13,11 +13,13 @@
 import os from "node:os";
 import path from "node:path";
 import { runTuiIngest } from "./tui-ingest";
+import { Schema } from "effect"
 
-interface CliArgs {
-  sessionsDir: string;
-  dryRun: boolean;
-}
+const CliArgs = Schema.Struct({
+  sessionsDir: Schema.mutableKey(Schema.String),
+  dryRun: Schema.mutableKey(Schema.Boolean)
+})
+type CliArgs = typeof CliArgs.Type
 
 function usage(): never {
   console.error("Usage: agent-kernel-tui-ingest [--sessions-dir <dir>] [--dry-run]");

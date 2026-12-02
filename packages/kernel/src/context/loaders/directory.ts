@@ -38,6 +38,7 @@ function readOne(absPath: string, relPath: string): string {
 	}
 }
 
+// TODO(port:A-CALLBACK): resolve: convertible: no await or throw in try, no runner in reach, no returned Promise
 export const directoryLoader: Loader<DirectoryLoaderDeclaration> = {
 	kind: "directory",
 	resolve: async (decl, ctx) => {

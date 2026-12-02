@@ -23,6 +23,7 @@ import type { ResolvedAgent } from "../system-prompt-resolver";
 import { resolveModel as fuzzyResolveModel } from "./model-resolver";
 import { attachPiLifecycleLogger } from "./pi-lifecycle-logger";
 import { applyToolScoping } from "./tool-scoping";
+import { Schema } from "effect"
 
 export interface PiSessionFactoryLoggerLike {
 	info(message: string, data?: Record<string, unknown>): void;
@@ -34,11 +35,13 @@ export interface PiSessionFactoryLoggerLike {
  * The spawn pipeline merges containerId + runId into `data` so Phase 2
  * backfill can resolve kernel identity from the transcript alone.
  */
-export interface SessionBindingInput {
-	customType: string;
-	data?: Record<string, unknown>;
-}
+export const SessionBindingInput = Schema.Struct({
+  customType: Schema.mutableKey(Schema.String),
+  data: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))))
+})
+export type SessionBindingInput = typeof SessionBindingInput.Type
 
+// TODO(port:S-STRUCT) CreatePiSessionInput stays a TypeScript type: it uses the imported type ResolvedAgent.
 export interface CreatePiSessionInput {
 	resolved: ResolvedAgent;
 	ctx?: ExtensionContext | null;
@@ -62,6 +65,7 @@ export interface CreatePiSessionInput {
 	logger?: PiSessionFactoryLoggerLike;
 }
 
+// TODO(port:S-STRUCT) CreatePiSessionResult stays a TypeScript type: it uses the imported type AgentSession.
 export interface CreatePiSessionResult {
 	session: AgentSession;
 	model: Model<any> | undefined;
@@ -100,6 +104,7 @@ const noopLogger: PiSessionFactoryLoggerLike = {
 	warn() {},
 };
 
+// TODO(port:A-FN): createPiSession: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function createPiSession(
 	input: CreatePiSessionInput,
 ): Promise<CreatePiSessionResult> {

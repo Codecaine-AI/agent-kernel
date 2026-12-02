@@ -12,6 +12,7 @@ export function hashTraceBlobBytes(bytes: Uint8Array): string {
   return `b1-${createHash("sha256").update(bytes).digest("hex")}`;
 }
 
+// TODO(port:A-FN): upsertTraceBlobs: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Idempotent multi-row insert keyed by hash. Blobs are content-addressed and
  * immutable, so a conflicting insert is benign — the existing row (including
@@ -32,6 +33,7 @@ export async function upsertTraceBlobs(
   return inserted.length;
 }
 
+// TODO(port:A-FN): getTraceBlob: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function getTraceBlob(
   db: KernelDatabase,
   hash: string,
@@ -44,9 +46,11 @@ export async function getTraceBlob(
   return row ?? null;
 }
 
+// TODO(port:S-ALIAS) TraceBlobMeta stays a TypeScript type: it uses the generic type `Omit<TraceBlob, "data">`.
 /** Blob row metadata — everything except the data payload. */
 export type TraceBlobMeta = Omit<TraceBlob, "data">;
 
+// TODO(port:A-FN): getTraceBlobMetas: it returns `db .select({ hash: traceBlobs.hash, kind: tra...`, which may be a Promise
 /**
  * Metadata rows (no data column) for the given hashes, for existence and
  * size checks without pulling payload bytes off disk. Missing hashes are

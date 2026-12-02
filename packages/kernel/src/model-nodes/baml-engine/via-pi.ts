@@ -38,6 +38,7 @@ export function inertRenderRegistry(baml: BamlRuntimeLike, modelId: string): Bam
 	return registry;
 }
 
+// TODO(port:A-FN): invokeViaPi: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 export async function invokeViaPi(
 	baml: BamlRuntimeLike,
 	render: BamlCallable,

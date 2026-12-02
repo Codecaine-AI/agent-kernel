@@ -50,6 +50,7 @@ import {
 import { runBackfill } from "./backfill";
 import { readJsonlFile } from "./reader";
 import type { PiCustomEvent, PiEvent } from "./types";
+import { Schema } from "effect"
 
 export const SESSION_BINDING_CUSTOM_TYPE = "agent-kernel:session-binding";
 export const TUI_SESSION_META_CUSTOM_TYPE = "agent-kernel:tui-session-meta";
@@ -67,51 +68,55 @@ export interface TuiIngestOptions {
   log?: (line: string) => void;
 }
 
-export interface TuiIngestFileResult {
-  file: string;
-  dbPath: string;
-  containerIds: string[];
-  eventsMapped: number;
-  eventsInserted: number;
-  eventsSkipped: number;
-}
+export const TuiIngestFileResult = Schema.Struct({
+  file: Schema.mutableKey(Schema.String),
+  dbPath: Schema.mutableKey(Schema.String),
+  containerIds: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  eventsMapped: Schema.mutableKey(Schema.Number),
+  eventsInserted: Schema.mutableKey(Schema.Number),
+  eventsSkipped: Schema.mutableKey(Schema.Number)
+})
+export type TuiIngestFileResult = typeof TuiIngestFileResult.Type
 
-export interface TuiIngestSummary {
-  filesScanned: number;
+export const TuiIngestSummary = Schema.Struct({
+  filesScanned: Schema.mutableKey(Schema.Number),
   /** Files carrying a tui-session-meta marker that were (or would be) ingested. */
-  filesIngested: number;
-  containersUpserted: number;
-  sessionsUpserted: number;
-  runsUpserted: number;
-  eventsMapped: number;
-  eventsInserted: number;
-  eventsSkipped: number;
-  results: TuiIngestFileResult[];
-  warnings: string[];
-}
+  filesIngested: Schema.mutableKey(Schema.Number),
+  containersUpserted: Schema.mutableKey(Schema.Number),
+  sessionsUpserted: Schema.mutableKey(Schema.Number),
+  runsUpserted: Schema.mutableKey(Schema.Number),
+  eventsMapped: Schema.mutableKey(Schema.Number),
+  eventsInserted: Schema.mutableKey(Schema.Number),
+  eventsSkipped: Schema.mutableKey(Schema.Number),
+  results: Schema.mutableKey(Schema.mutable(Schema.Array(TuiIngestFileResult))),
+  warnings: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type TuiIngestSummary = typeof TuiIngestSummary.Type
 
-interface TuiBoot {
-  containerId: string;
-  runId: string | null;
+const TuiBoot = Schema.Struct({
+  containerId: Schema.mutableKey(Schema.String),
+  runId: Schema.mutableKey(Schema.NullOr(Schema.String)),
   /** JSONL timestamp of the binding entry (stable across re-runs). */
-  timestamp: string;
-  agentName: string;
-  source: string | null;
-  cwd: string | null;
-  kernelId: string | null;
-  targetKernelRoot: string;
-}
+  timestamp: Schema.mutableKey(Schema.String),
+  agentName: Schema.mutableKey(Schema.String),
+  source: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  cwd: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  kernelId: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  targetKernelRoot: Schema.mutableKey(Schema.String)
+})
+type TuiBoot = typeof TuiBoot.Type
 
-interface ParsedTuiFile {
-  piSessionUuid: string | null;
-  sessionCwd: string | null;
-  sessionTimestamp: string | null;
-  lastTimestamp: string | null;
-  boots: TuiBoot[];
+const ParsedTuiFile = Schema.Struct({
+  piSessionUuid: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  sessionCwd: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  sessionTimestamp: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  lastTimestamp: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  boots: Schema.mutableKey(Schema.mutable(Schema.Array(TuiBoot))),
   /** True when at least one tui-session-meta entry exists (even if unusable). */
-  hasMeta: boolean;
-  warnings: string[];
-}
+  hasMeta: Schema.mutableKey(Schema.Boolean),
+  warnings: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+type ParsedTuiFile = typeof ParsedTuiFile.Type
 
 function scanJsonlRecursive(dir: string): string[] {
   const results: string[] = [];
@@ -213,10 +218,11 @@ function parseTuiFile(events: PiEvent[], filePath: string): ParsedTuiFile {
   return parsed;
 }
 
-interface ResolvedTarget {
-  dbPath: string;
-  kernelId: string;
-}
+const ResolvedTarget = Schema.Struct({
+  dbPath: Schema.mutableKey(Schema.String),
+  kernelId: Schema.mutableKey(Schema.String)
+})
+type ResolvedTarget = typeof ResolvedTarget.Type
 
 /**
  * Local manifest or checkout template → { dbPath, kernelId }. The dbPath
@@ -254,6 +260,7 @@ function resolveTarget(
   return { dbPath, kernelId };
 }
 
+// TODO(port:A-FN): runTuiIngest: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 export async function runTuiIngest(
   options: TuiIngestOptions = {},
 ): Promise<TuiIngestSummary> {
@@ -280,6 +287,7 @@ export async function runTuiIngest(
 
   /** One handle per db across the whole run (files often share a target). */
   const handles = new Map<string, { db: KernelDatabase; close: () => void }>();
+  // TODO(port:A-CALLBACK): openDb: convertible: no await or throw in try, no runner in reach, no returned Promise
   async function openDb(dbPath: string): Promise<KernelDatabase> {
     const cached = handles.get(dbPath);
     if (cached) return cached.db;

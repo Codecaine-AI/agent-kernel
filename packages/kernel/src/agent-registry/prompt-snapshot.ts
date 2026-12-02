@@ -29,6 +29,7 @@ import {
 	renderedPromptPathFor,
 	resolvePromptEntry,
 } from "./registry/bundle-layout";
+import { Schema } from "effect"
 
 /** Marks the file as generated and names the command that regenerates it. */
 export const RENDERED_SNAPSHOT_HEADER =
@@ -44,32 +45,34 @@ export function promptSnapshotFor(document: PromptDocument): string {
 	return renderedPromptSnapshot(renderXmlMarkdown(document));
 }
 
-export interface PromptSnapshotResult {
-	/** The bundle directory (the agent.json's parent). */
-	agentDir: string;
-	/** The prompt.json that was read. */
-	promptFile: string;
-	/** The markdown file that was (re)written. */
-	renderedFile: string;
-	/** Which bundle form the prompt resolved to. */
-	form: "file" | "folder";
-	/** Content address of the document, `pk1-<sha256>`. */
-	hash: string;
-	/** True when the markdown on disk differed from the freshly rendered bytes. */
-	changed: boolean;
-	/** True when prompt.json itself was rewritten into canonical bytes. */
-	canonicalized: boolean;
-}
+export const PromptSnapshotResult = Schema.Struct({
+  /** The bundle directory (the agent.json's parent). */
+  agentDir: Schema.mutableKey(Schema.String),
+  /** The prompt.json that was read. */
+  promptFile: Schema.mutableKey(Schema.String),
+  /** The markdown file that was (re)written. */
+  renderedFile: Schema.mutableKey(Schema.String),
+  /** Which bundle form the prompt resolved to. */
+  form: Schema.mutableKey(Schema.Literals(["file", "folder"])),
+  /** Content address of the document, `pk1-<sha256>`. */
+  hash: Schema.mutableKey(Schema.String),
+  /** True when the markdown on disk differed from the freshly rendered bytes. */
+  changed: Schema.mutableKey(Schema.Boolean),
+  /** True when prompt.json itself was rewritten into canonical bytes. */
+  canonicalized: Schema.mutableKey(Schema.Boolean)
+})
+export type PromptSnapshotResult = typeof PromptSnapshotResult.Type
 
-export interface RefreshPromptSnapshotOptions {
-	/**
+export const RefreshPromptSnapshotOptions = Schema.Struct({
+  /**
 	 * Also rewrite prompt.json in canonical bytes, so a hand edit normalizes
 	 * back to the form the hash is computed over. Default true.
 	 */
-	canonicalize?: boolean;
-	/** Report what would change without writing anything. Default false. */
-	dryRun?: boolean;
-}
+  canonicalize: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
+  /** Report what would change without writing anything. Default false. */
+  dryRun: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+})
+export type RefreshPromptSnapshotOptions = typeof RefreshPromptSnapshotOptions.Type
 
 /**
  * Regenerate the markdown snapshot for one bundle directory. Throws when the

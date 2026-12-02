@@ -42,6 +42,7 @@ export function stateFilePath(
 	);
 }
 
+// TODO(port:S-STRUCT) FileStateSinkOptions stays a TypeScript type: it uses the imported type StateLoggerLike.
 export interface FileStateSinkOptions {
 	/** Filesystem root the `.agent-kernel/state` tree hangs off. */
 	root: string;
@@ -51,6 +52,7 @@ export interface FileStateSinkOptions {
 export function createFileStateSink(opts: FileStateSinkOptions): StateSink {
 	let tail: Promise<void> = Promise.resolve();
 
+	// TODO(port:A-CALLBACK): flush: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {
 		submit(snapshot: StateSnapshot): void {
 			const path = stateFilePath(
@@ -71,6 +73,7 @@ export function createFileStateSink(opts: FileStateSinkOptions): StateSink {
 				});
 				return;
 			}
+			// TODO(port:A-CALLBACK): then callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 			tail = tail
 				.then(async () => {
 					mkdirSync(dirname(path), { recursive: true });
@@ -143,6 +146,7 @@ export function createMemoryStateSink(): StateSink & {
 	snapshots: StateSnapshot[];
 } {
 	const snapshots: StateSnapshot[] = [];
+	// TODO(port:A-CALLBACK): flush: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {
 		snapshots,
 		submit(snapshot: StateSnapshot): void {

@@ -52,6 +52,7 @@ export interface SpawnerBindingDeps<TRuntime = unknown> {
 	hasAgent?: (agentName: string) => boolean;
 }
 
+// TODO(port:S-STRUCT) DispatchSite stays a TypeScript type: it uses the type AbortSignal, which has no Schema here.
 interface DispatchSite {
 	toolName: string;
 	toolCallId: string;
@@ -68,6 +69,7 @@ function createScopedDispatch(
 	const { agentManager } = deps;
 	const kernelPi = site.pi as unknown as KernelExtensionAPI;
 	const kernelCtx = site.ctx as unknown as KernelExtensionContext;
+	// TODO(port:A-CALLBACK): callback: it returns `agentManager.spawnAndWait( kernelPi, kernelCt...`, which may be a Promise
 	return (async (
 		agentName: string,
 		prompt: string,

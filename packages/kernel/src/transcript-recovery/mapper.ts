@@ -37,19 +37,21 @@ import {
 import type { TraceEvent, TraceEventIds, TurnUsage } from "@codecaine-ai/agent-kernel-protocol";
 import { nestedCallRecordEvents, nestedCallRecordsOf } from "./nested-calls";
 import type { MapperResult, PiEvent, PiMessage, PiMessageEvent } from "./types";
+import { Schema } from "effect"
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export interface EventMapperSessionBindingOptions {
-  customType: string;
+export const EventMapperSessionBindingOptions = Schema.Struct({
+  customType: Schema.mutableKey(Schema.String),
   /** Field in the marker payload carrying the container id. Default: "containerId". */
-  containerIdField?: string;
+  containerIdField: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** Field in the marker payload carrying the run id. Default: "runId". */
-  runIdField?: string;
-  slugField?: string;
-  dirField?: string;
-}
+  runIdField: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  slugField: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  dirField: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type EventMapperSessionBindingOptions = typeof EventMapperSessionBindingOptions.Type
 
 export interface EventMapperOptions {
   sessionBinding?: EventMapperSessionBindingOptions;
@@ -73,10 +75,11 @@ const DEFAULT_MAPPER_OPTIONS = Object.freeze({
  */
 export { deterministicEventId };
 
-interface EntryContext {
-  entryId: string;
-  ordinal: number;
-}
+const EntryContext = Schema.Struct({
+  entryId: Schema.mutableKey(Schema.String),
+  ordinal: Schema.mutableKey(Schema.Number)
+})
+type EntryContext = typeof EntryContext.Type
 
 export class EventMapper {
   private readonly options: Required<Omit<EventMapperOptions, "sessionBinding">> &

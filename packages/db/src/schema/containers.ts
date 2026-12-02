@@ -19,6 +19,7 @@ export const CONTAINER_STATUS = {
   ABORTED: "aborted",
 } as const;
 
+// TODO(port:S-ALIAS) ContainerStatus stays a TypeScript type: it uses `(typeof CONTAINER_STATUS)[keyof typeof CONTAINER_STATUS]`, which has no exact Schema.
 export type ContainerStatus =
   | (typeof CONTAINER_STATUS)[keyof typeof CONTAINER_STATUS]
   | (string & {});

@@ -48,6 +48,7 @@ export function kernelCallClientOptions(route: ResolvedRoute, provider: string, 
 	};
 }
 
+// TODO(port:A-FN): invokeNative: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 export async function invokeNative(
 	baml: BamlRuntimeLike,
 	fn: BamlCallable,

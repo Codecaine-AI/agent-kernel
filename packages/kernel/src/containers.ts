@@ -81,6 +81,7 @@ export function deriveContainerId(
 	return uuidv5(kernelNamespace(kernelId), JSON.stringify([kind, ...key]));
 }
 
+// TODO(port:S-STRUCT) KernelContainerSpec stays a TypeScript type: it uses the imported type TraceTags.
 /** Spec accepted by kernel.container(). Kind/key vocabulary is app-defined. */
 export interface KernelContainerSpec {
 	kind: string;
@@ -107,6 +108,7 @@ export function createContainerApi(deps: {
 	kernelId: string;
 	db: KernelDatabase | undefined;
 }): KernelContainerApi {
+	// TODO(port:A-CALLBACK): callback: it returns `upsertContainer(deps.db, { id, kernelId: deps...`, which may be a Promise
 	return async function container(spec: KernelContainerSpec): Promise<Container> {
 		if (!deps.db) {
 			throw new Error(

@@ -12,6 +12,7 @@ import { drizzle, type BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 /** Standard per-kernel database file, relative to the kernel's root dir. */
 export const KERNEL_DB_RELATIVE_PATH = ".agent-kernel/trace.db";
 
+// TODO(port:S-ALIAS) KernelDatabase stays a TypeScript type: it uses the generic type `BunSQLiteDatabase<Record<string, never>>`.
 /** The Drizzle handle every db action is typed against (SQLite-first). */
 export type KernelDatabase = BunSQLiteDatabase<Record<string, never>>;
 

@@ -24,6 +24,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { Glob, type Subprocess } from "bun";
+import { Schema } from "effect"
 
 const ROOT = resolve(import.meta.dir, "..");
 const DEP_FIELDS = ["dependencies", "peerDependencies", "optionalDependencies", "devDependencies"] as const;
@@ -34,7 +35,12 @@ const ENTRY_POINTS: Record<string, string[]> = {
   "@codecaine-ai/agent-kernel/archon-provider": ["createAgentKernelProvider"],
 };
 
-type Member = { dir: string; raw: string; manifest: any };
+const Member = Schema.Struct({
+  dir: Schema.mutableKey(Schema.String),
+  raw: Schema.mutableKey(Schema.String),
+  manifest: Schema.mutableKey(Schema.Any)
+})
+type Member = typeof Member.Type
 
 /** Throws, so the finally block below still removes the temp folder. */
 function fail(message: string): never {
@@ -44,6 +50,7 @@ function fail(message: string): never {
 /** The child process that runs now, so a signal handler can stop it before it removes the temp folder. */
 let child: Subprocess | undefined;
 
+// TODO(port:A-FN): run: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function run(cmd: string[], cwd: string): Promise<string> {
   child = Bun.spawn(cmd, { cwd, stdout: "pipe", stderr: "pipe" });
   const [out, err, exitCode] = await Promise.all([
@@ -91,6 +98,7 @@ function publishManifest(m: Member): any {
 const work = mkdtempSync(join(tmpdir(), "agent-kernel-smoke-"));
 const removeWork = () => rmSync(work, { recursive: true, force: true });
 for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) {
+  // TODO(port:A-CALLBACK): once callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   process.once(signal, async () => {
     const running = child;
     running?.kill();

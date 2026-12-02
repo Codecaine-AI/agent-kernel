@@ -25,6 +25,7 @@ import type { KernelCatalogService } from "./catalog-service";
 import { createKernelPromptEditSessionApi } from "./prompt-edit-session-api";
 import type { PromptEditSessionService } from "./prompt-edit-session/service";
 
+// TODO(port:S-STRUCT) CreateKernelCatalogApiOptions stays a TypeScript type: it uses the imported type PromptEditSessionService.
 export interface CreateKernelCatalogApiOptions {
 	prefix?: string;
 	/** Overrides the service's write gate when provided. */
@@ -81,6 +82,8 @@ export function createKernelCatalogApi(
 			})
 		: new Elysia();
 
+	// TODO(port:A-CALLBACK): get callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+	// TODO(port:A-CALLBACK): put callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 	return new Elysia()
 		.use(createKernelCatalogAnnotationsApi(service, { prefix: options.prefix, allowWrites }))
 		.use(promptEditSessionsApi)

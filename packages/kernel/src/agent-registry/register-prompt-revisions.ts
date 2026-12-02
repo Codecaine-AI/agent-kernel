@@ -13,6 +13,7 @@ import { readLatestPromptChange } from "@codecaine-ai/prompt-kit-server";
 import { flushPromptRevisions } from "../pending-prompt-revisions";
 import type { AgentDefinition, AgentRegistry } from "./registry/types";
 
+// TODO(port:S-STRUCT) DiskRevisionHistory stays a TypeScript type: it uses the generic type `Map<string, Promise<PromptRevision>>`.
 type DiskRevisionHistory = {
 	pending: Map<string, Promise<PromptRevision>>;
 	lastEditTime: number;
@@ -20,6 +21,7 @@ type DiskRevisionHistory = {
 
 const diskRevisionHistories = new WeakMap<KernelDatabase, Map<string, DiskRevisionHistory>>();
 
+// TODO(port:A-FN): registerPromptRevisions: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Upsert one prompt_revisions row per catalog agent whose prompt is a
  * content-addressed prompt.json document (D72). Idempotent: revisions are
@@ -51,6 +53,7 @@ export async function registerPromptRevisions(
 	return revisions;
 }
 
+// TODO(port:A-FN): syncAgentPromptFromDisk: it uses `diskRevision` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 /**
  * Refresh one agent's prompt from disk (registry.refreshAgentPromptFromDisk)
  * and, when the document actually changed, upsert its prompt_revisions row
@@ -88,6 +91,7 @@ export async function syncAgentPromptFromDisk(
 	return def;
 }
 
+// TODO(port:A-FN): diskRevision: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function diskRevision(def: AgentDefinition, createdAt: string): Promise<PromptRevision> {
 	let source: PromptRevisionSource = PROMPT_REVISION_SOURCE.DISK_SYNC;
 	const latestChange = await readLatestPromptChange({

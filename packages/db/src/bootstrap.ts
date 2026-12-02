@@ -8,6 +8,7 @@ import { sql } from "drizzle-orm";
 import type { KernelDatabase } from "./client";
 import { upgradeKernelObservabilitySchema } from "./upgrade";
 
+// TODO(port:A-FN): ensureKernelObservabilitySchema: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function ensureKernelObservabilitySchema(
   db: KernelDatabase,
 ): Promise<void> {

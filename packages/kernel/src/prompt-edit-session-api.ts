@@ -45,12 +45,14 @@ import type {
 	RejectPromptEditProposalResult,
 	UndoAcceptedProposalResult,
 } from "./prompt-edit-session/service";
+import { Schema } from "effect"
 
-export interface CreateKernelPromptEditSessionApiOptions {
-	prefix?: string;
-	/** Overrides the service's write gate when provided. */
-	allowWrites?: boolean;
-}
+export const CreateKernelPromptEditSessionApiOptions = Schema.Struct({
+  prefix: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  /** Overrides the service's write gate when provided. */
+  allowWrites: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+})
+export type CreateKernelPromptEditSessionApiOptions = typeof CreateKernelPromptEditSessionApiOptions.Type
 
 function normalizePrefix(prefix: string): string {
 	if (prefix === "/") return "";
@@ -61,6 +63,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+// TODO(port:S-ALIAS) ReviewResult stays a TypeScript type: it uses the imported type AcceptPromptEditProposalResult.
 type ReviewResult =
 	| AcceptPromptEditProposalResult
 	| RejectPromptEditProposalResult
@@ -123,6 +126,7 @@ export function createKernelPromptEditSessionApi(
 		return { error: `Prompt-edit session ${sessionId} not found` };
 	};
 
+	// TODO(port:A-CALLBACK): post callback: it returns `readOnly(set)`, which may be a Promise
 	return new Elysia()
 		.post(
 			`${prefix}/catalog/agents/:name/edit-sessions`,

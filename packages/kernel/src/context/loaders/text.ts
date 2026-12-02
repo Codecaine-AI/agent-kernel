@@ -8,6 +8,7 @@
 import { hashContent } from "./catalog";
 import type { Loader, TextLoaderDeclaration } from "./types";
 
+// TODO(port:A-CALLBACK): resolve: convertible: no await or throw in try, no runner in reach, no returned Promise
 export const textLoader: Loader<TextLoaderDeclaration> = {
 	kind: "text",
 	resolve: async (decl) => {

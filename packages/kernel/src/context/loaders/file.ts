@@ -12,6 +12,7 @@ import { isAbsolute, join } from "node:path";
 import { hashContent } from "./catalog";
 import type { FileLoaderDeclaration, Loader } from "./types";
 
+// TODO(port:A-CALLBACK): resolve: convertible: no await or throw in try, no runner in reach, no returned Promise
 export const fileLoader: Loader<FileLoaderDeclaration> = {
 	kind: "file",
 	resolve: async (decl, ctx) => {

@@ -44,30 +44,27 @@ import type {
 	PromptEditTarget,
 	PromptEditThreadReply,
 } from "./types";
+import { Schema } from "effect"
 
-export type SkippedAnnotationReason =
-	| "not-open"
-	| "not-agent-request"
-	| "doc-mismatch"
-	| "dangling-target"
-	/** A scope was supplied and this annotation is not in it. */
-	| "out-of-scope"
-	/** A scope id that matched no annotation on the sidecar at all. */
-	| "scope-unmatched";
+export const SkippedAnnotationReason = Schema.Literals(["not-open", "not-agent-request", "doc-mismatch", "dangling-target", "out-of-scope", "scope-unmatched"])
+export type SkippedAnnotationReason = typeof SkippedAnnotationReason.Type
 
 /** One annotation that did not become a request, and why. */
-export interface SkippedAnnotation {
-	annotationId: string;
-	reason: SkippedAnnotationReason;
-	detail?: string;
-}
+export const SkippedAnnotation = Schema.Struct({
+  annotationId: Schema.mutableKey(Schema.String),
+  reason: Schema.mutableKey(SkippedAnnotationReason),
+  detail: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type SkippedAnnotation = typeof SkippedAnnotation.Type
 
+// TODO(port:S-STRUCT) PromptEditRequestsFromAnnotations stays a TypeScript type: it uses the imported type PromptEditRequestInput.
 export interface PromptEditRequestsFromAnnotations {
 	/** In annotation (sidecar) order — creation order, hence R1, R2, … */
 	requests: PromptEditRequestInput[];
 	skipped: SkippedAnnotation[];
 }
 
+// TODO(port:S-STRUCT) PromptEditRequestsFromAnnotationsOptions stays a TypeScript type: it uses the imported type DanglingTarget.
 export interface PromptEditRequestsFromAnnotationsOptions {
 	/**
 	 * The sidecar's advisory dangling report (listAnnotations). An open

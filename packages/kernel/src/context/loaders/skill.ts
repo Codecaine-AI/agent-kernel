@@ -23,6 +23,7 @@ export interface SkillRegistryLike {
 export function createSkillLoader(
 	skillRegistry: SkillRegistryLike,
 ): Loader<SkillLoaderDeclaration> {
+	// TODO(port:A-CALLBACK): resolve: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {
 	kind: "skill",
 	resolve: async (decl, _ctx) => {

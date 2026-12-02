@@ -62,6 +62,7 @@ export function bamlEngine<C extends object>(cfg: BamlEngineConfig<C>): CallEngi
 	const transportFor = (name: FnName<C>): "baml-http" | "pi" =>
 		cfg.transportByFunction?.[name] ?? cfg.transport ?? "baml-http";
 
+	// TODO(port:A-CALLBACK): invoke: it returns `redactOutcome(run) as CallEngineOutcome<C, ty...`, which may be a Promise
 	return {
 		engine: "baml",
 		transportFor,

@@ -1,12 +1,10 @@
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
+import { Schema } from "effect"
 
 export const DEFAULT_PI_LIFECYCLE_CUSTOM_TYPE = "kernel:pi-lifecycle";
 
-export type PiLifecyclePhase =
-	| "agent_start"
-	| "agent_end"
-	| "turn_start"
-	| "turn_end";
+export const PiLifecyclePhase = Schema.Literals(["agent_start", "agent_end", "turn_start", "turn_end"])
+export type PiLifecyclePhase = typeof PiLifecyclePhase.Type
 
 type SessionManagerWithAppend = {
 	appendCustomEntry(customType: string, data?: unknown): string;

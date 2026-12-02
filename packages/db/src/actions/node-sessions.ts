@@ -33,6 +33,7 @@ import {
   type KernelTx,
 } from "./tx-local";
 import type { UsageDelta } from "./usage";
+import { Schema } from "effect"
 
 /**
  * A "running" run stays owned by its original attempt until its recorded
@@ -43,6 +44,7 @@ export const NODE_STALE_GRACE_MS = 60_000;
 /** error.kind on the call_end that recovery synthesizes for an abandoned run. */
 export const ABANDONED_ERROR_KIND = "abandoned";
 
+// TODO(port:S-STRUCT) NodeStartInput stays a TypeScript type: it uses the imported type RunTrigger.
 export interface NodeStartInput {
   kind: "call" | "decision";
   /** Deterministic when requestId is given, else random. */
@@ -76,15 +78,10 @@ export interface NodeStartInput {
   requestFingerprint?: string;
 }
 
-export type NodeClaim =
-  /** A prior run of this request finished "done"; nothing was written. */
-  | { kind: "replay"; runId: string }
-  /** A fresh "running" run exists (another instance owns it); nothing was written. */
-  | { kind: "in-flight"; runId: string }
-  | { kind: "claimed"; runId: string; attempt: number; abandonedRunIds: string[] }
-  /** A run of this request recorded a different request fingerprint; nothing was written. */
-  | { kind: "mismatch"; runId: string };
+export const NodeClaim = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("replay")), runId: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("in-flight")), runId: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("claimed")), runId: Schema.mutableKey(Schema.String), attempt: Schema.mutableKey(Schema.Number), abandonedRunIds: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("mismatch")), runId: Schema.mutableKey(Schema.String) })])
+export type NodeClaim = typeof NodeClaim.Type
 
+// TODO(port:S-STRUCT) NodeCompletion stays a TypeScript type: it uses the imported type TraceEvent.
 export interface NodeCompletion {
   runId: string;
   sessionId: string;
@@ -108,6 +105,7 @@ export class NodeRunNotRunningError extends Error {
   }
 }
 
+// TODO(port:A-FN): claimAndStartNode: it returns `runImmediateTransaction(db, (tx) => claimTx(t...`, which may be a Promise
 /**
  * Claim and start one node attempt in ONE synchronous `BEGIN IMMEDIATE`
  * transaction:
@@ -137,6 +135,7 @@ export async function claimAndStartNode(
   return runImmediateTransaction(db, (tx) => claimTx(tx, input));
 }
 
+// TODO(port:A-FN): persistNodeCompletion: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Persist a node's outcome in ONE synchronous transaction: blobs, events,
  * usage, then the run status (only if still "running"; outbound = the
@@ -157,6 +156,7 @@ export async function persistNodeCompletion(
   );
 }
 
+// TODO(port:A-FN): abandonNodeRun: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Standalone recovery for a run left "running": one transaction that
  * inserts the deterministic aborted call_end (insert-or-ignore, so a real

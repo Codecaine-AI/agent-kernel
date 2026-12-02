@@ -52,7 +52,9 @@ import type {
 } from "./types";
 import { RegistryError } from "./types";
 import { validateVariables } from "./validate-variables";
+import { Schema } from "effect"
 
+// TODO(port:S-STRUCT) LoadOne stays a TypeScript type: it uses the imported type AgentDefinition.
 interface LoadOne {
 	def: AgentDefinition | null;
 	error: RegistryError | null;
@@ -78,6 +80,7 @@ function loadManifest(manifestFile: string): NormalizedAgentManifest {
 	return normalizeAgentManifest(parsed as AgentManifest);
 }
 
+// TODO(port:S-STRUCT) LoadedPromptJson stays a TypeScript type: it uses the imported type PromptDocument.
 interface LoadedPromptJson {
 	document: PromptDocument;
 	promptFile: string;
@@ -119,6 +122,7 @@ function loadPromptJson(
 	return { document: parsed as PromptDocument, promptFile };
 }
 
+// TODO(port:A-FN): importContextSidecar: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** context sidecar (context.ts | context/index.ts): default export or named `context`, { loaders, assemble }. */
 async function importContextSidecar(
 	contextModulePath: string,
@@ -143,6 +147,7 @@ async function importContextSidecar(
 	return candidate as AgentContextResolver;
 }
 
+// TODO(port:A-FN): importToolsSidecar: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** tools.ts sidecar: default export or named `tools`, a register function. */
 async function importToolsSidecar(
 	toolsModulePath: string,
@@ -161,6 +166,7 @@ async function importToolsSidecar(
 	return candidate as AgentPrivateTools;
 }
 
+// TODO(port:A-FN): importStateSidecar: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * state.ts sidecar: default export or named `state`, an object with
  * seed/update/render. The kernel never looks inside the state itself — the
@@ -219,11 +225,12 @@ function expandToolProfiles(
 }
 
 /** Derived prompt state: rendered body, content hash, non-fatal warnings. */
-export interface AgentPromptState {
-	body: string;
-	promptHash: string;
-	warnings: string[];
-}
+export const AgentPromptState = Schema.Struct({
+  body: Schema.mutableKey(Schema.String),
+  promptHash: Schema.mutableKey(Schema.String),
+  warnings: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type AgentPromptState = typeof AgentPromptState.Type
 
 /**
  * Validate a PromptDocument against a manifest and compute the derived
@@ -273,6 +280,7 @@ export function buildAgentPromptState(
 	return { body, promptHash, warnings };
 }
 
+// TODO(port:A-FN): loadOne: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 async function loadOne(
 	manifestFile: string,
 	toolProfiles: Record<string, string[]>,
@@ -365,6 +373,7 @@ async function loadOne(
 	}
 }
 
+// TODO(port:S-STRUCT) BuildRegistryOptions stays a TypeScript type: it uses the imported type CatalogRootSpec.
 export interface BuildRegistryOptions {
 	/**
 	 * Catalog roots scanned recursively for agent.json manifests. Plain strings
@@ -376,6 +385,7 @@ export interface BuildRegistryOptions {
 	toolProfiles?: Record<string, string[]>;
 }
 
+// TODO(port:A-FN): buildRegistry: it uses `loadOne` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 export async function buildRegistry(
 	opts: BuildRegistryOptions,
 ): Promise<AgentRegistry> {

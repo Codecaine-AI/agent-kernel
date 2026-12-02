@@ -10,16 +10,19 @@
 import { TRACE_TAGS, type TraceTagName } from "@codecaine-ai/agent-kernel-protocol";
 import { sql, type SQL } from "drizzle-orm";
 import type { KernelDatabase } from "./client";
+import { Schema } from "effect"
 
-export interface SchemaUpgradeReport {
+export const SchemaUpgradeReport = Schema.Struct({
   /** Steps that added something (including a column another handle added concurrently). */
-  applied: string[];
+  applied: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Steps with nothing to do, or that could not run on a read-only handle. */
-  skipped: string[];
+  skipped: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** True when a needed step could not run because the handle is read-only. */
-  readOnly: boolean;
-}
+  readOnly: Schema.mutableKey(Schema.Boolean)
+})
+export type SchemaUpgradeReport = typeof SchemaUpgradeReport.Type
 
+// TODO(port:S-STRUCT) UpgradeStep stays a TypeScript type: it uses the imported type SQL.
 /** One additive step: add `column` to `table` when it is missing. */
 interface UpgradeStep {
   table: string;
@@ -127,6 +130,7 @@ export function containerTagColumns(db: KernelDatabase): ReadonlySet<TraceTagNam
   return present;
 }
 
+// TODO(port:A-FN): upgradeKernelObservabilitySchema: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Bring an existing kernel database up to the current schema. Idempotent;
  * a duplicate-column error from a concurrent upgrader counts as applied,
@@ -161,6 +165,7 @@ export async function upgradeKernelObservabilitySchema(
   return report;
 }
 
+// TODO(port:A-FN): addColumn: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /** Run one ADD COLUMN. False when the handle is read-only. */
 async function addColumn(db: KernelDatabase, ddl: SQL): Promise<boolean> {
   for (let attempt = 0; ; attempt++) {

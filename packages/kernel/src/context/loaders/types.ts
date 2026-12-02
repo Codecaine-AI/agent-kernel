@@ -1,3 +1,5 @@
+import { Schema } from "effect"
+
 /**
  * types.ts — Loader contract surface for the v1 context-builder loader catalog.
  *
@@ -11,51 +13,55 @@
  * breaking this module.
  */
 
-export interface FileLoaderDeclaration {
-	kind: "file";
-	path: string;
-}
+export const FileLoaderDeclaration = Schema.Struct({
+  kind: Schema.mutableKey(Schema.Literal("file")),
+  path: Schema.mutableKey(Schema.String)
+})
+export type FileLoaderDeclaration = typeof FileLoaderDeclaration.Type
 
-export interface DirectoryLoaderDeclaration {
-	kind: "directory";
-	pattern: string;
-	extensions?: string[];
-}
+export const DirectoryLoaderDeclaration = Schema.Struct({
+  kind: Schema.mutableKey(Schema.Literal("directory")),
+  pattern: Schema.mutableKey(Schema.String),
+  extensions: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String))))
+})
+export type DirectoryLoaderDeclaration = typeof DirectoryLoaderDeclaration.Type
 
-export type SkillLoaderMode = "force" | "dynamic";
+export const SkillLoaderMode = Schema.Literals(["force", "dynamic"])
+export type SkillLoaderMode = typeof SkillLoaderMode.Type
 
 // `mode` omitted ⇒ treated as "dynamic" (progressive disclosure default).
-export interface SkillLoaderDeclaration {
-	kind: "skill";
-	name: string;
-	mode?: SkillLoaderMode;
-}
+export const SkillLoaderDeclaration = Schema.Struct({
+  kind: Schema.mutableKey(Schema.Literal("skill")),
+  name: Schema.mutableKey(Schema.String),
+  mode: Schema.mutableKey(Schema.optionalKey(SkillLoaderMode))
+})
+export type SkillLoaderDeclaration = typeof SkillLoaderDeclaration.Type
 
-export interface CommandLoaderDeclaration {
-	kind: "command";
-	command: string;
-	args?: string[];
-	timeoutMs?: number;
-}
+export const CommandLoaderDeclaration = Schema.Struct({
+  kind: Schema.mutableKey(Schema.Literal("command")),
+  command: Schema.mutableKey(Schema.String),
+  args: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
+  timeoutMs: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+})
+export type CommandLoaderDeclaration = typeof CommandLoaderDeclaration.Type
 
-export interface TextLoaderDeclaration {
-	kind: "text";
-	content: string;
-	label?: string;
-}
+export const TextLoaderDeclaration = Schema.Struct({
+  kind: Schema.mutableKey(Schema.Literal("text")),
+  content: Schema.mutableKey(Schema.String),
+  label: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type TextLoaderDeclaration = typeof TextLoaderDeclaration.Type
 
-export type KernelLoaderDeclaration =
-	| FileLoaderDeclaration
-	| DirectoryLoaderDeclaration
-	| SkillLoaderDeclaration
-	| CommandLoaderDeclaration
-	| TextLoaderDeclaration;
+export const KernelLoaderDeclaration = Schema.Union([FileLoaderDeclaration, DirectoryLoaderDeclaration, SkillLoaderDeclaration, CommandLoaderDeclaration, TextLoaderDeclaration])
+export type KernelLoaderDeclaration = typeof KernelLoaderDeclaration.Type
 
+// TODO(port:S-STRUCT) CustomLoaderDeclaration stays a TypeScript type: it mixes an index signature with named keys.
 export interface CustomLoaderDeclaration {
 	kind: string;
 	[key: string]: unknown;
 }
 
+// TODO(port:S-ALIAS) LoaderDeclaration stays a TypeScript type: it uses CustomLoaderDeclaration, which stays a TypeScript type.
 export type LoaderDeclaration =
 	| KernelLoaderDeclaration
 	| CustomLoaderDeclaration;
@@ -65,6 +71,7 @@ export type LoaderOfKind<K extends LoaderDeclaration["kind"]> = Extract<
 	{ kind: K }
 >;
 
+// TODO(port:S-STRUCT) LoaderResolveContext stays a TypeScript type: it uses `Record<string, any> & { _syntheticState?: Record<string, unknown> }`, which has no exact Schema.
 export interface LoaderResolveContext {
 	cwd: string;
 	activeSessionDir?: string;
@@ -74,13 +81,14 @@ export interface LoaderResolveContext {
 	sessionData?: Record<string, any> & { _syntheticState?: Record<string, unknown> };
 }
 
-export interface LoaderResult {
-	status: "ok" | "empty" | "error";
-	content: string;
-	bytes: number;
-	hash: string;
-	error?: string;
-}
+export const LoaderResult = Schema.Struct({
+  status: Schema.mutableKey(Schema.Literals(["ok", "empty", "error"])),
+  content: Schema.mutableKey(Schema.String),
+  bytes: Schema.mutableKey(Schema.Number),
+  hash: Schema.mutableKey(Schema.String),
+  error: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type LoaderResult = typeof LoaderResult.Type
 
 export interface Loader<D extends LoaderDeclaration = LoaderDeclaration> {
 	kind: D["kind"];

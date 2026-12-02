@@ -27,6 +27,7 @@ export function isSensitiveHeaderName(name: string): boolean {
 	return SENSITIVE_HEADER_NAMES.has(name.toLowerCase()) || SENSITIVE_HEADER_PATTERN.test(name);
 }
 
+// TODO(port:S-ALIAS) HeaderSource stays a TypeScript type: it uses the generic type `Iterable<readonly [string, string]>`.
 /** Header input accepted by the collectors: a plain record (null/undefined values ignored), entries, or a Headers object. */
 export type HeaderSource =
 	| Record<string, string | null | undefined>

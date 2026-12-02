@@ -41,6 +41,7 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// TODO(port:A-FN): runImmediateTransaction: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
  * Run a synchronous callback in one `BEGIN IMMEDIATE` transaction. Any throw
  * inside rolls everything back and rejects. SQLITE_BUSY is retried 5 times

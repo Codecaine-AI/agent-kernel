@@ -4,7 +4,9 @@ import {
 	type KernelDatabase,
 	type RunTrigger,
 } from "@codecaine-ai/agent-kernel-db";
+import { Schema } from "effect"
 
+// TODO(port:S-STRUCT) SetupPiSessionAndRunArgs stays a TypeScript type: it uses the imported type RunTrigger.
 export interface SetupPiSessionAndRunArgs {
 	piSessionUuid: string;
 	/** Primary grouping identity — required on both the session and run rows. */
@@ -29,10 +31,12 @@ export interface SetupPiSessionAndRunArgs {
 	inboundEventId?: string;
 }
 
-export interface SetupPiSessionAndRunResult {
-	runId: string;
-}
+export const SetupPiSessionAndRunResult = Schema.Struct({
+  runId: Schema.mutableKey(Schema.String)
+})
+export type SetupPiSessionAndRunResult = typeof SetupPiSessionAndRunResult.Type
 
+// TODO(port:A-FN): setupPiSessionAndRun: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Pre-insert the session + run rows before the agent starts working, so every
  * event the run emits already resolves (doctor invariants 2 and 7).

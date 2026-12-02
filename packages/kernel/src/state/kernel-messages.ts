@@ -19,6 +19,7 @@ import {
 } from "@codecaine-ai/agent-kernel-protocol";
 
 import type { AgentMessage } from "./types";
+import { Schema } from "effect"
 
 export {
 	KERNEL_CONTEXT_MESSAGE_CUSTOM_TYPE,
@@ -28,9 +29,8 @@ export {
 } from "@codecaine-ai/agent-kernel-protocol";
 
 /** A content block a kernel-authored message may carry. */
-export type KernelMessageBlock =
-	| { type: "text"; text: string }
-	| { type: "image"; data: string; mimeType: string };
+export const KernelMessageBlock = Schema.Union([Schema.Struct({ type: Schema.mutableKey(Schema.Literal("text")), text: Schema.mutableKey(Schema.String) }), Schema.Struct({ type: Schema.mutableKey(Schema.Literal("image")), data: Schema.mutableKey(Schema.String), mimeType: Schema.mutableKey(Schema.String) })])
+export type KernelMessageBlock = typeof KernelMessageBlock.Type
 
 /**
  * Build one kernel-authored message. `display: false` keeps it out of the

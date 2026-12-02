@@ -1,6 +1,9 @@
-export interface AssistantMessageSessionLike {
-	messages: any[];
-}
+import { Schema } from "effect"
+
+export const AssistantMessageSessionLike = Schema.Struct({
+  messages: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Any)))
+})
+export type AssistantMessageSessionLike = typeof AssistantMessageSessionLike.Type
 
 function extractText(content: unknown[]): string {
 	return content

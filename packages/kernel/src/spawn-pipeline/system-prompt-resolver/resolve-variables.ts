@@ -1,12 +1,13 @@
 import type { VariableDeclaration } from "../types";
+import { Schema } from "effect"
 
+// TODO(port:S-ALIAS) VariableSchema stays a TypeScript type: it uses the imported type VariableDeclaration.
 export type VariableSchema = Record<string, VariableDeclaration>;
-export type ResolvedVariables = Record<string, unknown>;
+export const ResolvedVariables = Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))
+export type ResolvedVariables = typeof ResolvedVariables.Type
 
-export type AgentVariableErrorCode =
-	| "UNKNOWN_VARIABLES"
-	| "UNRESOLVED_PLACEHOLDER"
-	| "MISSING_REQUIRED_VARIABLES";
+export const AgentVariableErrorCode = Schema.Literals(["UNKNOWN_VARIABLES", "UNRESOLVED_PLACEHOLDER", "MISSING_REQUIRED_VARIABLES"])
+export type AgentVariableErrorCode = typeof AgentVariableErrorCode.Type
 
 export class AgentVariableError extends Error {
 	readonly code: AgentVariableErrorCode;

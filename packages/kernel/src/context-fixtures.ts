@@ -1,12 +1,14 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Schema } from "effect"
 
-export interface ContextFixture {
-  id: string;
-  label: string;
-  variables: Record<string, unknown>;
-  sessionData: Record<string, unknown>;
-}
+export const ContextFixture = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  label: Schema.mutableKey(Schema.String),
+  variables: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))),
+  sessionData: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))
+})
+export type ContextFixture = typeof ContextFixture.Type
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /** Catalog previews only. Live agent spawning never reads fixture files. */

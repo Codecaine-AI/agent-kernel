@@ -9,16 +9,19 @@
  * looks like); the kernel only owns the routing + query normalization.
  */
 import { Elysia } from "elysia";
+import { Schema } from "effect"
 
-export interface KernelTraceReadQuery {
-	after?: string | null;
-	limit?: number;
-	/** List filters (trace-sessions only): container kind and trace tags. */
-	kind?: string;
-	engine?: string;
-	runId?: string;
-}
+export const KernelTraceReadQuery = Schema.Struct({
+  after: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
+  limit: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  /** List filters (trace-sessions only): container kind and trace tags. */
+  kind: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  engine: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  runId: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type KernelTraceReadQuery = typeof KernelTraceReadQuery.Type
 
+// TODO(port:S-STRUCT) KernelTraceBlobPayload stays a TypeScript type: it uses the type Uint8Array, which has no Schema here.
 /**
  * Blob bytes + serving metadata for the content-addressed blob route. `data`
  * may be a Node Buffer (what the db hands back) or any Uint8Array.
@@ -57,11 +60,12 @@ export interface KernelTraceReadService<TDetail = unknown, TList = unknown> {
 	) => Promise<unknown | null | undefined>;
 }
 
-export interface CreateKernelTraceReadApiOptions {
-	prefix?: string;
-	maxLimit?: number;
-	defaultLimit?: number;
-}
+export const CreateKernelTraceReadApiOptions = Schema.Struct({
+  prefix: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  maxLimit: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  defaultLimit: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+})
+export type CreateKernelTraceReadApiOptions = typeof CreateKernelTraceReadApiOptions.Type
 
 export function parseKernelTraceLimit(
 	value: string | number | null | undefined,
@@ -105,6 +109,7 @@ export function createKernelTraceReadApi<TDetail = unknown, TList = unknown>(
 		limit: parseKernelTraceLimit(query.limit, { fallback: defaultLimit, max: maxLimit }),
 	});
 
+	// TODO(port:A-CALLBACK): serveContainerTrace: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 	const serveContainerTrace = async (
 		containerId: string,
 		query: Record<string, string | undefined>,
@@ -124,6 +129,7 @@ export function createKernelTraceReadApi<TDetail = unknown, TList = unknown>(
 		}
 	};
 
+	// TODO(port:A-CALLBACK): get callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 	return new Elysia()
 		.get(`${prefix}/containers/:containerId/trace`, ({ params, query, set }) =>
 			serveContainerTrace(params.containerId, query, set),
