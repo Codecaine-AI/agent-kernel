@@ -21,8 +21,8 @@ import {
 	type TraceEventIds,
 } from "@codecaine-ai/agent-kernel-protocol";
 
-import type { ModelNodeContext } from "../context";
-import { resolveNodeScope } from "../scope";
+import { contextDb, type ModelNodeContext } from "../context";
+import { nodeScope } from "../scope";
 import {
 	KernelNodeError,
 	type JsonValue,
@@ -30,7 +30,9 @@ import {
 	type StepAttributeValue,
 	type StepSpan,
 } from "../types";
-import { Schema } from "effect"
+import { Effect, Schema } from "effect";
+
+import { ForeignFailure, fromPromise, runPromise } from "../../lib/run";
 
 /** step_end.output_summary cap (UTF-8 bytes of the JSON). */
 export const STEP_SUMMARY_MAX_BYTES = 4096;
@@ -68,21 +70,26 @@ export interface RecordStepInput<T> {
 }
 
 export function createStep(ctx: ModelNodeContext): KernelStepFn {
-	// TODO(port:A-CALLBACK): callback: convertible: no await or throw in try, no runner in reach, no returned Promise
-	return async (name, opts, fn) => {
-		assertSpanName("step", name);
-		const scope = await resolveSpanScope(ctx, opts);
-		const spanId = spanIdFor(ctx, opts.requestId);
-		const settled = await recordStep(ctx, fn, {
-			name,
-			scope,
-			spanId,
-			...(opts.attributes !== undefined && { attributes: opts.attributes }),
-			...(opts.summarize !== undefined && { summarize: opts.summarize }),
-		});
-		if (!settled.ok) throw settled.error;
-		return settled.value;
-	};
+	return (name, opts, fn) =>
+		runPromise(
+			Effect.gen(function* () {
+				yield* spanName("step", name);
+				const scope = yield* spanScope(ctx, opts);
+				const spanId = spanIdFor(ctx, opts.requestId);
+				const settled = yield* fromPromise("recordStep", () =>
+					recordStep(ctx, fn, {
+						name,
+						scope,
+						spanId,
+						...(opts.attributes !== undefined && { attributes: opts.attributes }),
+						...(opts.summarize !== undefined && { summarize: opts.summarize }),
+					}),
+				);
+				// The step rejects with the callback's own error, after step_end.
+				if (!settled.ok) return yield* new ForeignFailure({ source: "step callback", cause: settled.error });
+				return settled.value;
+			}),
+		);
 }
 
 /** Span id: deterministic from requestId (re-emission dedupes, §4.6), else random. */
@@ -95,30 +102,30 @@ export function spanEventId(spanId: string, type: string): string {
 	return kernelNodeEventId(`span:${spanId}`, 0, type);
 }
 
-// TODO(port:A-FN): resolveSpanScope: convertible: no await or throw in try, no runner in reach, no returned Promise
-/** Container and parent run for a step or gate; rejects before any write (§4.6). */
-export async function resolveSpanScope(
+/** Container and parent run for a step or gate; fails before any write (§4.6). */
+export const spanScope = Effect.fnUntraced(function* (
 	ctx: ModelNodeContext,
 	opts: { containerId?: string; parentRunId?: string | undefined },
-): Promise<SpanScope> {
-	const scope = await resolveNodeScope(
+): Effect.fn.Return<SpanScope, KernelNodeError | ForeignFailure> {
+	const db = yield* contextDb(ctx);
+	const scope = yield* nodeScope(
 		{
 			...(opts.containerId !== undefined && { containerId: opts.containerId }),
 			...(opts.parentRunId !== undefined && { parentRunId: opts.parentRunId }),
 		},
-		{ db: ctx.db() },
+		{ db },
 	);
 	return {
 		containerId: scope.containerId,
 		...(scope.parentRunId !== undefined && { parentRunId: scope.parentRunId }),
 	};
-}
+});
 
-export function assertSpanName(kind: "step" | "gate" | "check", name: unknown): void {
-	if (typeof name !== "string" || name.length === 0) {
-		throw new KernelNodeError("invalid-request", `${kind} name must be a non-empty string`);
-	}
-}
+/** Fails with KernelNodeError("invalid-request") unless `name` is a non-empty string. */
+export const spanName = (kind: "step" | "gate" | "check", name: unknown): Effect.Effect<void, KernelNodeError> =>
+	typeof name !== "string" || name.length === 0
+		? Effect.fail(new KernelNodeError("invalid-request", `${kind} name must be a non-empty string`))
+		: Effect.void;
 
 /** Envelope ids for step and gate events: the parent run, never a Pi session. */
 export function spanTraceIds(scope: SpanScope): TraceEventIds {

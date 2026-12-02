@@ -38,7 +38,7 @@ import {
 import type { ClassifierQuestion, JsonObject as PiJsonObject } from "@earendil-works/pi-ai";
 
 import { canonicalJson, defineOwn, jsonBlob } from "../blobs";
-import { resolveModelAlias, type ModelNodeContext } from "../context";
+import { contextDb, resolveModelAlias, type ModelNodeContext } from "../context";
 import {
 	requestFingerprint,
 	runModelNode,
@@ -49,7 +49,7 @@ import {
 import { splitModelRef } from "../pi-models";
 import { priceNodeUsage } from "../pricing";
 import { mergeSecrets, redactDeep, redactText } from "../redact";
-import { resolveNodeScope } from "../scope";
+import { nodeScope } from "../scope";
 import {
 	DEFAULT_DECIDE_MAX_RETRIES,
 	DEFAULT_DECIDE_MAX_RETRY_DELAY_MS,
@@ -80,7 +80,9 @@ import {
 } from "./thresholds";
 import { callOptionIssues, checkState, decideConfigIssues, effectiveThresholds, questionIssues } from "./validate";
 import { DEFAULT_WIRE_PRECISION, malformedAnswers, precisionFor } from "./validate-answers";
-import { Schema } from "effect"
+import { Effect, Schema } from "effect";
+
+import { ForeignFailure, fromPromise, runPromise, runSync } from "../../lib/run";
 
 export {
 	classifyError,
@@ -130,8 +132,16 @@ export function validateDecideRequest(
 	state: DecisionState,
 	questions: Record<string, DecisionQuestion>,
 ): void {
-	deciderFor(ctx).validate(state, questions, {});
+	runSync(decideRequestCheck(ctx, state, questions));
 }
+
+/** validateDecideRequest as an Effect: fails with KernelDecideValidationError. */
+export const decideRequestCheck = (
+	ctx: ModelNodeContext,
+	state: DecisionState,
+	questions: Record<string, DecisionQuestion>,
+): Effect.Effect<void, KernelDecideValidationError> =>
+	Effect.suspend(() => deciderFor(ctx).validate(state, questions, {})).pipe(Effect.asVoid);
 
 // ── per-kernel decider ─────────────────────────────────────────────────────────
 
@@ -152,7 +162,7 @@ interface Decider {
 		questions: unknown,
 		opts: { timeoutMs?: unknown; maxRetries?: unknown },
 		name?: { value: unknown },
-	): { state: PiJsonObject; stateJson: string };
+	): Effect.Effect<{ state: PiJsonObject; stateJson: string }, KernelDecideValidationError>;
 	run<Q extends Record<string, DecisionQuestion>>(
 		name: string,
 		state: DecisionState,
@@ -163,23 +173,23 @@ interface Decider {
 
 const deciders = new WeakMap<ModelNodeContext, Decider>();
 
+/** Throws KernelDecideValidationError for an invalid `ctx.decide` (createKernel's sync API). */
 function deciderFor(ctx: ModelNodeContext): Decider {
 	let decider = deciders.get(ctx);
 	if (!decider) {
-		decider = buildDecider(ctx);
+		decider = buildDecider(runSync(resolveConfig(ctx)), ctx);
 		deciders.set(ctx, decider);
 	}
 	return decider;
 }
 
-function resolveConfig(ctx: ModelNodeContext): ResolvedDecideConfig {
+function resolveConfig(ctx: ModelNodeContext): Effect.Effect<ResolvedDecideConfig, KernelDecideValidationError> {
 	const config = ctx.decide;
 	const issues = decideConfigIssues(config);
-	if (issues.length > 0) throw new KernelDecideValidationError(issues);
+	if (issues.length > 0) return Effect.fail(new KernelDecideValidationError(issues));
 	const maxRetryDelayMs = config?.maxRetryDelayMs ?? DEFAULT_DECIDE_MAX_RETRY_DELAY_MS;
 	const models = config?.models;
-	// TODO(port:A-CALLBACK): callback: it returns `ctx.piModels().registry()`, which may be a Promise
-	return {
+	return Effect.succeed({
 		engine:
 			config?.engine ??
 			createPiDecisionEngine({
@@ -192,11 +202,10 @@ function resolveConfig(ctx: ModelNodeContext): ResolvedDecideConfig {
 		tokenBudgets: { ...DEFAULT_TOKEN_BUDGETS, ...config?.tokenBudgets },
 		defaults: { ...(config?.defaults ?? DEFAULT_THRESHOLDS) },
 		wirePrecision: { ...DEFAULT_WIRE_PRECISION, ...config?.wirePrecision },
-	};
+	});
 }
 
-function buildDecider(ctx: ModelNodeContext): Decider {
-	const config = resolveConfig(ctx);
+function buildDecider(config: ResolvedDecideConfig, ctx: ModelNodeContext): Decider {
 
 	const validate: Decider["validate"] = (state, questions, opts, name) => {
 		const issues: string[] = [];
@@ -206,22 +215,20 @@ function buildDecider(ctx: ModelNodeContext): Decider {
 		const checked = checkState(state);
 		if (!checked.ok) issues.push(...checked.issues);
 		issues.push(...questionIssues(questions, config.defaults), ...callOptionIssues(opts));
-		if (issues.length > 0 || !checked.ok) throw new KernelDecideValidationError(issues);
-		return { state: checked.state, stateJson: checked.json };
+		if (issues.length > 0 || !checked.ok) return Effect.fail(new KernelDecideValidationError(issues));
+		return Effect.succeed({ state: checked.state, stateJson: checked.json });
 	};
 
-	// TODO(port:A-CALLBACK): run: convertible: no await or throw in try, no runner in reach, no returned Promise
-	return {
-		validate,
-		async run<Q extends Record<string, DecisionQuestion>>(
-			name: string,
-			rawState: DecisionState,
-			opts: KernelDecideOptions<Q>,
-			internal: DecideInternalOptions,
-		): Promise<DecisionOutcome<Q>> {
-			const { state, stateJson } = validate(rawState, opts?.questions, opts ?? {}, { value: name });
+	const decide = Effect.fnUntraced(function* <Q extends Record<string, DecisionQuestion>>(
+		name: string,
+		rawState: DecisionState,
+		opts: KernelDecideOptions<Q>,
+		internal: DecideInternalOptions,
+	): Effect.fn.Return<DecisionOutcome<Q>, KernelDecideValidationError | KernelNodeError | ForeignFailure> {
+			const { state, stateJson } = yield* validate(rawState, opts?.questions, opts ?? {}, { value: name });
 			const questions: Record<string, DecisionQuestion> = opts.questions;
-			const scope = await resolveNodeScope(
+			const db = yield* contextDb(ctx);
+			const scope = yield* nodeScope(
 				{
 					...(opts.containerId !== undefined && { containerId: opts.containerId }),
 					...(opts.parentRunId !== undefined && { parentRunId: opts.parentRunId }),
@@ -230,7 +237,7 @@ function buildDecider(ctx: ModelNodeContext): Decider {
 					...(opts.trigger !== undefined && { trigger: opts.trigger }),
 					...(opts.traceTags !== undefined && { traceTags: opts.traceTags }),
 				},
-				{ db: ctx.db(), defaultTrigger: "judge" },
+				{ db, defaultTrigger: "judge" },
 			);
 
 			const piQuestions = toPiQuestions(questions);
@@ -241,7 +248,11 @@ function buildDecider(ctx: ModelNodeContext): Decider {
 			const deadlineMs = operationDeadlineMs(timeoutMs, maxRetries, config.maxRetryDelayMs);
 
 			const synthetic = preflight(modelRef, stateJson, piQuestions, config.tokenBudgets);
-			const route = modelRef && isDescribedEngine(config.engine) ? await config.engine.describe(modelRef) : undefined;
+			const engine = config.engine;
+			const route =
+				modelRef && isDescribedEngine(engine)
+					? yield* fromPromise("describe the decision engine", async () => engine.describe(modelRef))
+					: undefined;
 			const split = modelRef ? splitModelRef(modelRef) : undefined;
 			const label = {
 				engine: route?.engine ?? ("pi-ai" as const),
@@ -270,8 +281,7 @@ function buildDecider(ctx: ModelNodeContext): Decider {
 				scope: { parentRunId: scope.parentRunId ?? null, parentToolUseId: scope.parentToolUseId ?? null },
 			});
 
-			// TODO(port:A-CALLBACK): execute: it sits inside a ported function, and a runner must not run inside an Effect
-			const result = await runModelNode<DecisionOutcome<Q>>(ctx, {
+			const result = yield* fromPromise("runModelNode", () => runModelNode<DecisionOutcome<Q>>(ctx, {
 				kind: "decision",
 				name,
 				scope,
@@ -331,9 +341,13 @@ function buildDecider(ctx: ModelNodeContext): Decider {
 					return execution;
 				},
 				replay: (prior) => replayOutcome<Q>(prior, { name, promptHash }),
-			});
+			}));
 			return { ...result.outcome, ids: result.ids, replayed: result.replayed, coalesced: result.coalesced };
-		},
+	});
+
+	return {
+		validate,
+		run: (name, rawState, opts, internal) => runPromise(decide(name, rawState, opts, internal)),
 	};
 }
 
@@ -410,45 +424,50 @@ function syntheticResult(
 	return result;
 }
 
-// TODO(port:A-FN): invokeEngine: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /** The engine contract is "never rejects"; a rejecting engine is mapped to a provider error, never propagated. */
-async function invokeEngine(engine: DecisionEngine, request: PiEngineRequest): Promise<EngineResult> {
-	try {
-		const result = await engine.classify(request);
-		if (result === null || typeof result !== "object") throw new TypeError("decision engine returned no result");
-		return {
-			...result,
-			// Persisted as trace enums: an engine-invented value is not carried through.
-			engine: ENGINE_IDS.has(result.engine) ? result.engine : "pi-ai",
-			...(result.error && {
-				error: { ...result.error, kind: ERROR_KINDS.has(result.error.kind) ? result.error.kind : "provider" },
-			}),
-			answers: result.answers ?? {},
-			secrets: Array.isArray(result.secrets) ? result.secrets : [],
-		};
-	} catch (error) {
-		const split = splitModelRef(request.model);
-		const result: EngineResult = {
-			ok: false,
-			engine: "pi-ai",
-			api: "",
-			provider: split?.provider ?? "",
-			requestedModel: request.model,
-			resolvedModel: request.model,
-			answers: {},
-			latencyMs: 0,
-			attempts: 0,
-			startedAtMs: Date.now(),
-			error: {
-				kind: request.signal?.aborted ? "aborted" : "provider",
-				message: "decision engine threw",
-			},
-			secrets: [],
-		};
-		kernelAuthored.add(result);
-		return result;
-	}
+function invokeEngine(engine: DecisionEngine, request: PiEngineRequest): Promise<EngineResult> {
+	return runPromise(engineResult(engine, request));
 }
+
+const engineResult = (engine: DecisionEngine, request: PiEngineRequest): Effect.Effect<EngineResult> =>
+	fromPromise("classify", () => engine.classify(request)).pipe(
+		Effect.flatMap((result) =>
+			result === null || typeof result !== "object"
+				? Effect.fail(new ForeignFailure({ source: "classify", cause: new TypeError("decision engine returned no result") }))
+				: Effect.succeed<EngineResult>({
+						...result,
+						// Persisted as trace enums: an engine-invented value is not carried through.
+						engine: ENGINE_IDS.has(result.engine) ? result.engine : "pi-ai",
+						...(result.error && {
+							error: { ...result.error, kind: ERROR_KINDS.has(result.error.kind) ? result.error.kind : "provider" },
+						}),
+						answers: result.answers ?? {},
+						secrets: Array.isArray(result.secrets) ? result.secrets : [],
+					}),
+		),
+		Effect.orElseSucceed(() => {
+			const split = splitModelRef(request.model);
+			const result: EngineResult = {
+				ok: false,
+				engine: "pi-ai",
+				api: "",
+				provider: split?.provider ?? "",
+				requestedModel: request.model,
+				resolvedModel: request.model,
+				answers: {},
+				latencyMs: 0,
+				attempts: 0,
+				startedAtMs: Date.now(),
+				error: {
+					kind: request.signal?.aborted ? "aborted" : "provider",
+					message: "decision engine threw",
+				},
+				secrets: [],
+			};
+			kernelAuthored.add(result);
+			return result;
+		}),
+	);
 
 // ── outcome and events ─────────────────────────────────────────────────────────
 
@@ -697,20 +716,24 @@ function clampMs(value: number, min: number, max: number): number {
 function replayOutcome<Q extends Record<string, DecisionQuestion>>(
 	prior: NodeReplayInput,
 	expected: { name: string; promptHash: string },
-): DecisionOutcome<Q> {
+): Effect.Effect<DecisionOutcome<Q>, KernelNodeError> {
 	const start = prior.events.find((e) => e.type === "call_start")?.eventData as CallStartData | undefined;
 	const made = prior.events.find((e) => e.type === "decision_made")?.eventData as DecisionMadeData | undefined;
 	const end = prior.events.find((e) => e.type === "call_end")?.eventData as CallEndData | undefined;
 	if (start && (start.function_name !== expected.name || start.prompt_hash !== expected.promptHash)) {
-		throw new KernelNodeError(
-			"invalid-request",
-			`requestId was already used for a different decision (run ${prior.ids.runId}): name or questions differ`,
+		return Effect.fail(
+			new KernelNodeError(
+				"invalid-request",
+				`requestId was already used for a different decision (run ${prior.ids.runId}): name or questions differ`,
+			),
 		);
 	}
 	if (!made) {
-		throw new KernelNodeError("invalid-request", `decision run ${prior.ids.runId} has no decision_made to replay`);
+		return Effect.fail(
+			new KernelNodeError("invalid-request", `decision run ${prior.ids.runId} has no decision_made to replay`),
+		);
 	}
-	return {
+	return Effect.succeed({
 		decisionName: made.decision_name,
 		ids: prior.ids as NodeIds,
 		answers: made.answers as Record<string, Decision> as DecisionOutcome<Q>["answers"],
@@ -734,5 +757,5 @@ function replayOutcome<Q extends Record<string, DecisionQuestion>>(
 		}),
 		replayed: true,
 		coalesced: false,
-	};
+	});
 }

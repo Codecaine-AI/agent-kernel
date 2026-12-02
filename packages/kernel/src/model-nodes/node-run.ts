@@ -39,12 +39,14 @@ import {
 } from "@codecaine-ai/agent-kernel-protocol";
 
 import { canonicalJson } from "./blobs";
-import type { ModelNodeContext } from "./context";
+import { contextDb, type InFlightNode, type ModelNodeContext } from "./context";
 import { toUsageDelta } from "./pricing";
 import { mergeSecrets, redactDeep, redactText } from "./redact";
 import type { ResolvedNodeScope } from "./scope";
 import { KernelNodeError, type NodeIds } from "./types";
-import { Schema } from "effect"
+import { Effect, Schema } from "effect";
+
+import { attempt, ForeignFailure, fromPromise, runPromise } from "../lib/run";
 
 export const ModelNodeKind = Schema.Literals(["call", "decision"])
 export type ModelNodeKind = typeof ModelNodeKind.Type
@@ -149,7 +151,7 @@ export interface NodeRunSpec<TOutcome> {
 	/** Runs the engine; must resolve for engine failures (status error/aborted). */
 	execute(run: NodeRunHandle): Promise<NodeExecution<TOutcome>>;
 	/** Rebuilds the outcome of a prior done run of the same requestId; writes nothing. */
-	replay(prior: NodeReplayInput): Promise<TOutcome> | TOutcome;
+	replay(prior: NodeReplayInput): Effect.Effect<TOutcome, KernelNodeError | ForeignFailure>;
 }
 
 export interface NodeRunResult<TOutcome> {
@@ -183,58 +185,66 @@ export function nodeSessionId(kernelId: string, requestId: string | undefined): 
 	return requestId === undefined ? randomUUID() : kernelRequestId(kernelId, "session", requestId);
 }
 
-// TODO(port:A-FN): runModelNode: it returns `runClaimed(ctx, db, spec, sessionId, runId)`, which may be a Promise
 /**
  * Runs one node through the acknowledged lifecycle. Rejects only with
  * KernelNodeError (`in-flight-elsewhere`, `row-write-failed`, `no-db`,
  * `invalid-request`) or with an error `execute` threw (a programmer error;
  * the run is closed as error first).
+ *
+ * The lifecycle is an Effect (claimedRun). This facade keeps the in-process
+ * coalescing map: an in-flight run is registered in the same tick that found
+ * none, so a second same-requestId call always finds it.
  */
-export async function runModelNode<TOutcome>(
+export function runModelNode<TOutcome>(
 	ctx: ModelNodeContext,
 	spec: NodeRunSpec<TOutcome>,
 ): Promise<NodeRunResult<TOutcome>> {
-	const db = ctx.db();
 	const sessionId = nodeSessionId(ctx.kernelId, spec.requestId);
 	const runId = randomUUID();
+	const run = claimedRun(ctx, spec, sessionId, runId);
 
-	if (spec.requestId === undefined) return runClaimed(ctx, db, spec, sessionId, runId);
+	if (spec.requestId === undefined) return runPromise(run);
 
 	const existing = ctx.inFlight.get(sessionId);
-	if (existing) {
-		if (existing.kind !== spec.kind) {
-			throw new KernelNodeError(
-				"invalid-request",
-				`requestId is already in flight as a ${existing.kind} node in this kernel`,
-			);
-		}
-		const existingFingerprint = inFlightFingerprints.get(existing.promise);
-		if (existingFingerprint !== undefined && spec.fingerprint !== undefined && existingFingerprint !== spec.fingerprint) {
-			throw requestMismatch();
-		}
-		const result = (await existing.promise) as NodeRunResult<TOutcome>;
-		return { ...result, coalesced: true };
-	}
+	if (existing) return runPromise(coalesce(ctx, spec, existing));
 
-	const promise = runClaimed(ctx, db, spec, sessionId, runId);
+	const promise = runPromise(run);
 	inFlightFingerprints.set(promise, spec.fingerprint);
 	const entry = { kind: spec.kind, promise };
 	ctx.inFlight.set(sessionId, entry);
-	try {
-		return await promise;
-	} finally {
+	return promise.finally(() => {
 		if (ctx.inFlight.get(sessionId) === entry) ctx.inFlight.delete(sessionId);
-	}
+	});
 }
 
-// TODO(port:A-FN): runClaimed: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
-async function runClaimed<TOutcome>(
+/** Awaits an identical in-flight run of this kernel, after checking it is the same request. */
+const coalesce = Effect.fnUntraced(function* <TOutcome>(
 	ctx: ModelNodeContext,
-	db: KernelDatabase,
+	spec: NodeRunSpec<TOutcome>,
+	existing: InFlightNode,
+) {
+	yield* contextDb(ctx);
+	if (existing.kind !== spec.kind) {
+		return yield* new KernelNodeError(
+			"invalid-request",
+			`requestId is already in flight as a ${existing.kind} node in this kernel`,
+		);
+	}
+	const existingFingerprint = inFlightFingerprints.get(existing.promise);
+	if (existingFingerprint !== undefined && spec.fingerprint !== undefined && existingFingerprint !== spec.fingerprint) {
+		return yield* requestMismatch();
+	}
+	const result = (yield* fromPromise("in-flight node run", () => existing.promise)) as NodeRunResult<TOutcome>;
+	return { ...result, coalesced: true };
+});
+
+const claimedRun = Effect.fnUntraced(function* <TOutcome>(
+	ctx: ModelNodeContext,
 	spec: NodeRunSpec<TOutcome>,
 	sessionId: string,
 	runId: string,
-): Promise<NodeRunResult<TOutcome>> {
+): Effect.fn.Return<NodeRunResult<TOutcome>, KernelNodeError | ForeignFailure> {
+	const db = yield* contextDb(ctx);
 	const { scope } = spec;
 	const ids: NodeIds = {
 		containerId: scope.containerId,
@@ -253,7 +263,7 @@ async function runClaimed<TOutcome>(
 	const recordedToolUseId = scope.parentToolUseId !== undefined ? recorded(scope.parentToolUseId) : undefined;
 	const logIds = { kind: spec.kind, name: recordedName, runId, sessionId };
 
-	await ctx.ensureSchema();
+	yield* fromPromise("ensureSchema", () => ctx.ensureSchema());
 
 	const startedAtMs = ctx.clock.nextMs();
 	const startedAt = new Date(startedAtMs).toISOString();
@@ -277,9 +287,8 @@ async function runClaimed<TOutcome>(
 	};
 	const startEvent = createCallStartEvent(traceIds, startData, { eventId: startEventId, timestamp: startedAt });
 
-	let claim: NodeClaim;
-	try {
-		claim = await claimAndStartNode(db, {
+	const claim: NodeClaim = yield* fromPromise("claimAndStartNode", () =>
+		claimAndStartNode(db, {
 			kind: spec.kind,
 			sessionId,
 			runId,
@@ -299,20 +308,24 @@ async function runClaimed<TOutcome>(
 			nowMs: ctx.clock.now(),
 			deadlineAt,
 			...(fingerprint !== undefined && { requestFingerprint: fingerprint }),
-		});
-	} catch (error) {
-		ctx.logger?.error("model node start write failed", { ...logIds, error: errorClass(error) });
-		throw new KernelNodeError("row-write-failed", `${spec.kind} ${spec.name}: start write failed`, { cause: error });
-	}
+		}),
+	).pipe(
+		Effect.mapError((failure) => {
+			ctx.logger?.error("model node start write failed", { ...logIds, error: errorClass(failure.cause) });
+			return new KernelNodeError("row-write-failed", `${spec.kind} ${spec.name}: start write failed`, {
+				cause: failure.cause,
+			});
+		}),
+	);
 
 	if (claim.kind === "mismatch") {
 		ctx.logger?.info("model node requestId reused for a different request", { ...logIds, priorRunId: claim.runId });
-		throw requestMismatch();
+		return yield* requestMismatch();
 	}
-	if (claim.kind === "replay") return replayRun(ctx, db, spec, sessionId, claim.runId);
+	if (claim.kind === "replay") return yield* replayRun(ctx, db, spec, sessionId, claim.runId);
 	if (claim.kind === "in-flight") {
 		ctx.logger?.info("model node request in flight elsewhere", { ...logIds, inFlightRunId: claim.runId });
-		throw new KernelNodeError(
+		return yield* new KernelNodeError(
 			"in-flight-elsewhere",
 			`${spec.kind} ${spec.name}: request is running in another kernel instance (run ${claim.runId})`,
 		);
@@ -350,100 +363,98 @@ async function runClaimed<TOutcome>(
 		},
 	};
 
-	let execution: NodeExecution<TOutcome>;
-	let stage: typeof CALLBACK_THREW | typeof EXECUTION_THREW = CALLBACK_THREW;
-	try {
-		spec.onNodeStarted?.(ids);
-		stage = EXECUTION_THREW;
-		execution = await spec.execute(handle);
-	} catch (error) {
-		clearTimeout(timer);
-		// A fixed classification: the thrown value's name and message are caller or kind text (§4.7).
-		ctx.logger?.error("model node execute threw", { ...logIds, error: stage });
-		// The execution error reaches the caller only once the error completion committed.
-		await persistOrReject(ctx, db, spec, handle, failedExecution(stage), logIds, { executionError: error });
-		throw error;
-	}
-	clearTimeout(timer);
+	const execution = yield* attempt(CALLBACK_THREW, () => spec.onNodeStarted?.(ids)).pipe(
+		Effect.andThen(fromPromise(EXECUTION_THREW, () => spec.execute(handle))),
+		Effect.ensuring(Effect.sync(() => clearTimeout(timer))),
+		Effect.catch((failure) => {
+			// A fixed classification: the thrown value's name and message are caller or kind text (§4.7).
+			const stage = failure.source === CALLBACK_THREW ? CALLBACK_THREW : EXECUTION_THREW;
+			ctx.logger?.error("model node execute threw", { ...logIds, error: stage });
+			// The execution error reaches the caller only once the error completion committed.
+			return persistOrReject(ctx, db, spec, handle, failedExecution<TOutcome>(stage), logIds, {
+				executionError: failure.cause,
+			}).pipe(Effect.andThen(Effect.fail(failure)));
+		}),
+	);
 
-	await persistOrReject(ctx, db, spec, handle, execution, logIds, { value: execution.outcome });
+	yield* persistOrReject(ctx, db, spec, handle, execution, logIds, { value: execution.outcome });
 
 	return { outcome: execution.outcome, ids, replayed: false, coalesced: false, attempt: claim.attempt };
-}
+});
 
-// TODO(port:A-FN): replayRun: convertible: no await or throw in try, no runner in reach, no returned Promise
-async function replayRun<TOutcome>(
+const replayRun = Effect.fnUntraced(function* <TOutcome>(
 	ctx: ModelNodeContext,
 	db: KernelDatabase,
 	spec: NodeRunSpec<TOutcome>,
 	sessionId: string,
 	priorRunId: string,
-): Promise<NodeRunResult<TOutcome>> {
-	const run = await getAgentRun(db, priorRunId);
+) {
+	const run = yield* fromPromise("getAgentRun", () => getAgentRun(db, priorRunId));
 	const ids: NodeIds = {
 		containerId: run?.containerId ?? spec.scope.containerId,
 		sessionId,
 		runId: priorRunId,
 		...(run?.parentRunId ? { parentRunId: run.parentRunId } : {}),
 	};
-	const events = await getTraceEventsForRun(db, priorRunId);
+	const events = yield* fromPromise("getTraceEventsForRun", () => getTraceEventsForRun(db, priorRunId));
 	ctx.logger?.debug("model node replayed", {
 		kind: spec.kind,
 		name: redactText(spec.name, spec.claimSecrets ?? []),
 		runId: priorRunId,
 		sessionId,
 	});
-	const outcome = await spec.replay({ db, ids, events });
-	return { outcome, ids, replayed: true, coalesced: false };
-}
+	const outcome = yield* spec.replay({ db, ids, events });
+	const result: NodeRunResult<TOutcome> = { outcome, ids, replayed: true, coalesced: false };
+	return result;
+});
 
-// TODO(port:A-FN): persist: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** One transaction: outcome events and blobs, usage, then run and session status (call_end last). */
-async function persist<TOutcome>(
+function persist<TOutcome>(
 	db: KernelDatabase,
 	spec: NodeRunSpec<TOutcome>,
 	handle: NodeRunHandle,
 	execution: NodeExecution<TOutcome>,
-): Promise<void> {
-	const endMs = Date.parse(handle.timestamp());
-	const endedAt = new Date(endMs).toISOString();
-	const secrets = completionSecrets(spec, execution);
-	const endData: CallEndData = {
-		run_id: handle.ids.runId,
-		node_kind: spec.kind,
-		function_name: redactText(spec.name, secrets),
-		...execution.end,
-		duration_ms: Math.max(0, endMs - handle.startedAtMs),
-		...(spec.start.gate_span_id !== undefined && { gate_span_id: redactText(spec.start.gate_span_id, secrets) }),
-	};
-	const callEnd = createCallEndEvent(handle.traceIds, endData, {
-		eventId: handle.eventId(0, "call_end"),
-		parentEventId: handle.startEventId,
-		timestamp: endedAt,
-	});
-	const events = execution.events.map((event) =>
-		event.parentEventId === undefined ? { ...event, parentEventId: handle.startEventId } : event,
-	);
-	await persistNodeCompletion(db, {
-		runId: handle.ids.runId,
-		sessionId: handle.ids.sessionId,
-		containerId: handle.ids.containerId,
-		runStatus: execution.runStatus,
-		sessionStatus: execution.runStatus === "done" ? "ended" : "error",
-		endedAt,
-		events: [...events, callEnd],
-		blobs: execution.blobs,
-		usage: toUsageDelta(execution.end.usage),
+): Effect.Effect<void, ForeignFailure> {
+	return fromPromise("persistNodeCompletion", () => {
+		const endMs = Date.parse(handle.timestamp());
+		const endedAt = new Date(endMs).toISOString();
+		const secrets = completionSecrets(spec, execution);
+		const endData: CallEndData = {
+			run_id: handle.ids.runId,
+			node_kind: spec.kind,
+			function_name: redactText(spec.name, secrets),
+			...execution.end,
+			duration_ms: Math.max(0, endMs - handle.startedAtMs),
+			...(spec.start.gate_span_id !== undefined && { gate_span_id: redactText(spec.start.gate_span_id, secrets) }),
+		};
+		const callEnd = createCallEndEvent(handle.traceIds, endData, {
+			eventId: handle.eventId(0, "call_end"),
+			parentEventId: handle.startEventId,
+			timestamp: endedAt,
+		});
+		const events = execution.events.map((event) =>
+			event.parentEventId === undefined ? { ...event, parentEventId: handle.startEventId } : event,
+		);
+		return persistNodeCompletion(db, {
+			runId: handle.ids.runId,
+			sessionId: handle.ids.sessionId,
+			containerId: handle.ids.containerId,
+			runStatus: execution.runStatus,
+			sessionStatus: execution.runStatus === "done" ? "ended" : "error",
+			endedAt,
+			events: [...events, callEnd],
+			blobs: execution.blobs,
+			usage: toUsageDelta(execution.end.usage),
+		});
 	});
 }
 
-// TODO(port:A-FN): persistOrReject: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
- * `persist`, or reject with KernelNodeError("row-write-failed") carrying the
+ * `persist`, or fail with KernelNodeError("row-write-failed") carrying the
  * write failure as `cause` (the run stays "running"; §4.6). `attach` keeps the
  * computed value, or the execution error of a run whose engine step threw.
  */
-async function persistOrReject<TOutcome>(
+function persistOrReject<TOutcome>(
 	ctx: ModelNodeContext,
 	db: KernelDatabase,
 	spec: NodeRunSpec<TOutcome>,
@@ -451,20 +462,20 @@ async function persistOrReject<TOutcome>(
 	execution: NodeExecution<TOutcome>,
 	logIds: Record<string, unknown>,
 	attach: { value: TOutcome } | { executionError: unknown },
-): Promise<void> {
-	try {
-		await persist(db, spec, handle, execution);
-	} catch (error) {
-		ctx.logger?.error("model node completion write failed", {
-			...logIds,
-			name: redactText(spec.name, completionSecrets(spec, execution)),
-			error: errorClass(error),
-		});
-		throw new KernelNodeError("row-write-failed", `${spec.kind} ${spec.name}: completion write failed`, {
-			cause: error,
-			...attach,
-		});
-	}
+): Effect.Effect<void, KernelNodeError> {
+	return persist(db, spec, handle, execution).pipe(
+		Effect.mapError((failure) => {
+			ctx.logger?.error("model node completion write failed", {
+				...logIds,
+				name: redactText(spec.name, completionSecrets(spec, execution)),
+				error: errorClass(failure.cause),
+			});
+			return new KernelNodeError("row-write-failed", `${spec.kind} ${spec.name}: completion write failed`, {
+				cause: failure.cause,
+				...attach,
+			});
+		}),
+	);
 }
 
 /** The credentials completion scrubs with: the claim's set and the run's complete set. */

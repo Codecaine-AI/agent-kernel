@@ -28,7 +28,17 @@
       "react-dom/*": ["./node_modules/@types/react-dom/*"]
     }
   },
-  "exclude": ["node_modules", "dist"],
+  // Three test files stay out of the gate project, with the reasons in
+  // preset/gate.json: two set a library's environment variable, and
+  // fake-baml mirrors the BAML client's own Error classes. The kernel's own
+  // tsconfig still type-checks them.
+  "exclude": [
+    "node_modules",
+    "dist",
+    "packages/kernel/src/archon-provider/provider.test.ts",
+    "packages/kernel/src/model-nodes/baml-engine/engine.test.ts",
+    "packages/kernel/src/model-nodes/baml-engine/__fixtures__/fake-baml.ts"
+  ],
   // The gate project: the batch 1.8 Effect half (root scripts, db, kernel and the
   // example's server side). Each package keeps its own tsconfig and include.
   "include": [

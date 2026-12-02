@@ -12,6 +12,9 @@ import type { TraceTags } from "@codecaine-ai/agent-kernel-protocol";
 
 import { runContextStore } from "../run-context";
 import { KernelNodeError, type NodeTrigger } from "./types";
+import { Effect } from "effect";
+
+import { ForeignFailure, fromPromise, runPromise } from "../lib/run";
 
 export interface NodeScopeInput {
 	containerId?: string;
@@ -47,25 +50,24 @@ export function defaultNodeTrigger(scope: { parentToolUseId?: string; parentRunI
 	return "system";
 }
 
-// TODO(port:A-FN): resolveNodeScope: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
- * Resolves container, parent run, and trigger before any write. Throws
+ * Resolves container, parent run, and trigger before any write. Fails with
  * KernelNodeError "unknown-parent-run" when the parent run (explicit or
  * ambient) is not in this kernel's database, and "no-container" when no
  * container can be derived or the explicit one does not exist.
  */
-export async function resolveNodeScope(
+export const nodeScope = Effect.fnUntraced(function* (
 	opts: NodeScopeInput,
 	ctx: ResolveNodeScopeContext,
-): Promise<ResolvedNodeScope> {
+): Effect.fn.Return<ResolvedNodeScope, KernelNodeError | ForeignFailure> {
 	const ambient = runContextStore.getStore();
 	const parentRunId = opts.parentRunId ?? ambient?.runId;
 
 	let parentContainerId: string | undefined;
 	if (parentRunId !== undefined) {
-		const run = await getAgentRun(ctx.db, parentRunId);
+		const run = yield* fromPromise("getAgentRun", () => getAgentRun(ctx.db, parentRunId));
 		if (!run) {
-			throw new KernelNodeError(
+			return yield* new KernelNodeError(
 				"unknown-parent-run",
 				`parent run ${parentRunId} does not exist in this kernel's database`,
 			);
@@ -75,13 +77,13 @@ export async function resolveNodeScope(
 
 	const containerId = opts.containerId ?? parentContainerId ?? ambient?.containerId;
 	if (!containerId) {
-		throw new KernelNodeError(
+		return yield* new KernelNodeError(
 			"no-container",
 			"no container: pass containerId or parentRunId, or call inside a run",
 		);
 	}
-	if (containerId !== parentContainerId && !(await getContainer(ctx.db, containerId))) {
-		throw new KernelNodeError("no-container", `container ${containerId} does not exist`);
+	if (containerId !== parentContainerId && !(yield* fromPromise("getContainer", () => getContainer(ctx.db, containerId)))) {
+		return yield* new KernelNodeError("no-container", `container ${containerId} does not exist`);
 	}
 
 	const traceTags = opts.traceTags ?? ambient?.traceTags;
@@ -96,6 +98,11 @@ export async function resolveNodeScope(
 		trigger: opts.trigger ?? ctx.defaultTrigger ?? defaultNodeTrigger(scope),
 		...(traceTags !== undefined && { traceTags }),
 	};
+});
+
+/** The Promise API of nodeScope. */
+export function resolveNodeScope(opts: NodeScopeInput, ctx: ResolveNodeScopeContext): Promise<ResolvedNodeScope> {
+	return runPromise(nodeScope(opts, ctx));
 }
 
 /**

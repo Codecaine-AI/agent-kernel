@@ -18,7 +18,10 @@ import {
 import { jsonBlob } from "../blobs";
 import type { NodeExecution, NodeRunHandle, NodeRunSpec } from "../node-run";
 import type { ResolvedNodeScope } from "../scope";
+import { Effect } from "effect";
+
 import { invariant } from "../../lib/invariant";
+import { fromPromise } from "../../lib/run";
 
 export const FAKE_MODEL = "fake/fake-model";
 
@@ -69,14 +72,15 @@ export function fakeNodeSpec(opts: FakeNodeOptions): NodeRunSpec<FakeNodeOutcome
 			if (run.signal.aborted) return abortedExecution(run);
 			return doneExecution(run, kind, name, answer, startedAtMs);
 		},
-		async replay({ db, ids, events }) {
-			const callEnd = events.find((e) => e.type === "call_end");
-			const hash = (callEnd?.eventData as Partial<CallEndData> | undefined)?.output_blob_hash;
-			const blob = hash ? await getTraceBlob(db, hash) : undefined;
-			invariant(blob, `replay: run ${ids.runId} has no output blob`);
-			const stored = JSON.parse(Buffer.from(blob.data).toString("utf8")) as { answer: string };
-			return { answer: stored.answer, runId: ids.runId };
-		},
+		replay: ({ db, ids, events }) =>
+			Effect.gen(function* () {
+				const callEnd = events.find((e) => e.type === "call_end");
+				const hash = (callEnd?.eventData as Partial<CallEndData> | undefined)?.output_blob_hash;
+				const blob = hash ? yield* fromPromise("getTraceBlob", () => getTraceBlob(db, hash)) : undefined;
+				invariant(blob, `replay: run ${ids.runId} has no output blob`);
+				const stored = JSON.parse(Buffer.from(blob.data).toString("utf8")) as { answer: string };
+				return { answer: stored.answer, runId: ids.runId };
+			}),
 	};
 }
 

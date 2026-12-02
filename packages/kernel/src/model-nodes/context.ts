@@ -7,6 +7,9 @@
  */
 import type { KernelDatabase } from "@codecaine-ai/agent-kernel-db";
 import type { ModelRegistry, ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { Effect } from "effect";
+
+import { runSync } from "../lib/run";
 
 import type { ModelPriceTable } from "../emitter";
 import { createNodeClock, type NodeClock } from "./scope";
@@ -89,19 +92,11 @@ export function createModelNodeContext<TCalls = unknown>(
 	const resolveDb = typeof opts.db === "function" ? opts.db : () => opts.db as KernelDatabase | undefined;
 	const piModels =
 		opts.piModels ??
-		(() => {
-			throw new KernelNodeError("no-engine", "this kernel has no Pi models source");
-		});
-	// TODO(port:A-CALLBACK): callback: convertible: no await or throw in try, no runner in reach, no returned Promise
+		((): PiModelsSource =>
+			runSync(Effect.fail(new KernelNodeError("no-engine", "this kernel has no Pi models source"))));
 	return {
 		kernelId: opts.kernelId,
-		db() {
-			const db = resolveDb();
-			if (!db) {
-				throw new KernelNodeError("no-db", "model nodes require a database — pass `db` to createKernel");
-			}
-			return db;
-		},
+		db: () => runSync(databaseOf(resolveDb())),
 		ensureSchema: opts.ensureSchema ?? (async () => {}),
 		clock: createNodeClock(opts.now),
 		...(opts.logger !== undefined && { logger: opts.logger }),
@@ -117,6 +112,21 @@ export function createModelNodeContext<TCalls = unknown>(
 		inFlight: new Map(),
 	};
 }
+
+const databaseOf = (db: KernelDatabase | undefined): Effect.Effect<KernelDatabase, KernelNodeError> =>
+	db
+		? Effect.succeed(db)
+		: Effect.fail(new KernelNodeError("no-db", "model nodes require a database — pass `db` to createKernel"));
+
+/** The context's database as an Effect: fails with the KernelNodeError of `ctx.db()`. */
+export const contextDb = (ctx: ModelNodeContext): Effect.Effect<KernelDatabase, KernelNodeError> =>
+	Effect.try({
+		try: () => ctx.db(),
+		catch: (error) =>
+			error instanceof KernelNodeError
+				? error
+				: new KernelNodeError("no-db", "model nodes require a database — pass `db` to createKernel", { cause: error }),
+	});
 
 /** Resolves a model ref through the kernel's aliases, one level, as spawn does (`spawn-config.ts`). */
 export function resolveModelAlias(ref: string, aliases: Readonly<Record<string, string>>): string {

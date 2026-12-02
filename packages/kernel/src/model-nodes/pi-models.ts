@@ -19,12 +19,21 @@ import {
 } from "./redact";
 import { defineOwn } from "./blobs";
 import type { EngineAttempt, PiTransport, PiTransportRequest, ResolvedRoute } from "./types";
-import { Schema } from "effect"
+import { Data, Effect, Schema } from "effect";
+
+import { fromPromise, runPromise } from "../lib/run";
 
 export const PiReasoning = Schema.Literals(["low", "medium", "high"])
 export type PiReasoning = typeof PiReasoning.Type
 
 export const SHORT_CREDENTIAL_MESSAGE = "credential too short to redact safely";
+
+/** The capture fetch refused to send a credential too short to redact safely. */
+export class ShortCredentialRefused extends Data.TaggedError("ShortCredentialRefused")<{ readonly message: string }> {
+	constructor() {
+		super({ message: SHORT_CREDENTIAL_MESSAGE });
+	}
+}
 export const PI_TRANSPORT_UNSUPPORTED_MESSAGE = "provider does not support the kernel's Pi transport";
 export const PI_TRANSPORT_NOT_ROUTED_MESSAGE = "provider did not send through the kernel's Pi transport";
 
@@ -361,13 +370,18 @@ function createFetchCapture(baseFetch: typeof fetch | undefined) {
 	let calls = 0;
 	let refused = false;
 
-	// TODO(port:A-CALLBACK): wrapped: it uses `readResponse` where the rule cannot yield an Effect, and a runner must not run inside an Effect
-	const wrapped = async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+	// The edge Pi calls as fetch: a refusal rejects, as a failed fetch does.
+	const wrapped = (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) =>
+		runPromise(captureExchange(input, init));
+	const captureExchange = Effect.fnUntraced(function* (
+		input: Parameters<typeof fetch>[0],
+		init?: Parameters<typeof fetch>[1],
+	) {
 		const headers = outboundHeaders(input, init);
 		for (const secret of collectSecrets(headers)) secrets.add(secret);
 		if (findShortCredential(headers) !== undefined) {
 			refused = true;
-			throw new Error(SHORT_CREDENTIAL_MESSAGE);
+			return yield* new ShortCredentialRefused();
 		}
 		calls++;
 		const exchange: CapturedExchange = {
@@ -377,12 +391,12 @@ function createFetchCapture(baseFetch: typeof fetch | undefined) {
 				method: (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase(),
 				url: typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
 				headers: redactHeaders(headers),
-				body: await requestBody(input, init),
+				body: yield* fromPromise("read the request body", () => requestBody(input, init)),
 			},
 			response: null,
 		};
 		exchanges.push(exchange);
-		const response = await (baseFetch ?? globalThis.fetch)(input, init);
+		const response = yield* fromPromise("fetch", () => (baseFetch ?? globalThis.fetch)(input, init));
 		exchange.status = response.status;
 		const responseHeaders = redactHeaders(response.headers);
 		exchange.response = { status: response.status, headers: responseHeaders, body: null };
@@ -395,7 +409,7 @@ function createFetchCapture(baseFetch: typeof fetch | undefined) {
 			),
 		);
 		return response;
-	};
+	});
 
 	// TODO(port:A-CALLBACK): settle: convertible: no await or throw in try, no runner in reach, no returned Promise
 	return {

@@ -27,8 +27,8 @@ import {
 	type GateStartData,
 } from "@codecaine-ai/agent-kernel-protocol";
 
-import type { ModelNodeContext } from "../context";
-import { decideInternal, validateDecideRequest } from "../decide";
+import { contextDb, type ModelNodeContext } from "../context";
+import { decideInternal, decideRequestCheck } from "../decide";
 import { callOptionIssues } from "../decide/validate";
 import {
 	KernelDecideValidationError,
@@ -43,98 +43,111 @@ import {
 	type KernelGateFn,
 } from "../types";
 import {
-	assertSpanName,
 	errorMessageOf,
 	errorName,
 	recordStep,
-	resolveSpanScope,
 	spanEventId,
 	spanIdFor,
+	spanName,
+	spanScope,
 	spanTraceIds,
 	type SpanScope,
 	type StepSettled,
 } from "./step";
+import { Cause, Effect } from "effect";
+
+import { ForeignFailure, fromPromise, runPromise } from "../../lib/run";
 
 type StepCheck = Extract<GateCheckSpec, { kind: "step" }>;
 type DecideCheck = Extract<GateCheckSpec, { kind: "decide" }>;
 
 export function createGate(ctx: ModelNodeContext): KernelGateFn {
-	// TODO(port:A-CALLBACK): callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
-	return async (name, opts, checks) => {
-		assertSpanName("gate", name);
-		validateChecks(ctx, checks, opts.stopOn);
-		const scope = await resolveSpanScope(ctx, opts);
+	return (name, opts, checks) => runPromise(gateRun(ctx, name, opts, checks));
+}
 
-		const db = ctx.db();
-		const spanId = spanIdFor(ctx, opts.requestId);
-		const ids = spanTraceIds(scope);
-		const startEventId = spanEventId(spanId, "gate_start");
-		const logIds = { spanId, gate: name };
+const gateRun = Effect.fnUntraced(function* (
+	ctx: ModelNodeContext,
+	name: string,
+	opts: Parameters<KernelGateFn>[1],
+	checks: Parameters<KernelGateFn>[2],
+): Effect.fn.Return<GateResult, KernelNodeError | KernelDecideValidationError | KernelGateError | ForeignFailure> {
+	yield* spanName("gate", name);
+	yield* validateChecks(ctx, checks, opts.stopOn);
+	const scope = yield* spanScope(ctx, opts);
 
-		await ctx.ensureSchema();
-		const startMs = ctx.clock.nextMs();
-		const startData: GateStartData = {
-			gate_name: name,
-			checks: checks.map((check) => ({ name: check.name, kind: check.kind })),
-		};
-		try {
-			await insertTraceEventsBatch(db, [
-				createGateStartEvent(ids, startData, {
-					eventId: startEventId,
-					spanId,
-					timestamp: new Date(startMs).toISOString(),
-				}),
-			]);
-		} catch (error) {
-			ctx.logger?.error("gate start write failed", { ...logIds, error: errorName(error) });
-			throw new KernelNodeError("row-write-failed", `gate ${name}: start write failed`, { cause: error });
-		}
+	const db = yield* contextDb(ctx);
+	const spanId = spanIdFor(ctx, opts.requestId);
+	const ids = spanTraceIds(scope);
+	const startEventId = spanEventId(spanId, "gate_start");
+	const logIds = { spanId, gate: name };
 
-		// gate_start is acknowledged: from here every exit writes gate_end first.
-		const run = await runChecks(ctx, checks, {
-			scope,
-			gate: { spanId, startEventId },
-			stopOn: opts.stopOn ?? "never",
-			...(opts.requestId !== undefined && { requestId: opts.requestId }),
-			...(opts.signal !== undefined && { signal: opts.signal }),
-		});
+	yield* fromPromise("ensureSchema", () => ctx.ensureSchema());
+	const startMs = ctx.clock.nextMs();
+	const startData: GateStartData = {
+		gate_name: name,
+		checks: checks.map((check) => ({ name: check.name, kind: check.kind })),
+	};
+	yield* fromPromise("insert gate_start", () =>
+		insertTraceEventsBatch(db, [
+			createGateStartEvent(ids, startData, {
+				eventId: startEventId,
+				spanId,
+				timestamp: new Date(startMs).toISOString(),
+			}),
+		]),
+	).pipe(
+		Effect.mapError((failure) => {
+			ctx.logger?.error("gate start write failed", { ...logIds, error: errorName(failure.cause) });
+			return new KernelNodeError("row-write-failed", `gate ${name}: start write failed`, { cause: failure.cause });
+		}),
+	);
 
-		const endMs = ctx.clock.nextMs();
-		const result: GateResult = {
-			gateName: name,
-			spanId,
-			verdict: combineVerdict(run.outcomes.map((o) => o.result), run.aborted),
-			aborted: run.aborted,
-			checks: run.outcomes.map(({ stepSpanId: _stepSpanId, ...check }) => check),
-			durationMs: Math.max(0, endMs - startMs),
-		};
-		const endData: GateEndData = {
-			gate_name: name,
-			verdict: result.verdict,
-			...(result.aborted && { aborted: true }),
-			checks: run.outcomes.map(toCheckRecord),
-			duration_ms: result.durationMs,
-		};
-		try {
-			await insertTraceEventsBatch(db, [
-				createGateEndEvent(ids, endData, {
-					eventId: spanEventId(spanId, "gate_end"),
-					spanId,
-					timestamp: new Date(endMs).toISOString(),
-				}),
-			]);
-		} catch (error) {
-			ctx.logger?.error("gate end write failed", { ...logIds, verdict: result.verdict, error: errorName(error) });
-			throw new KernelNodeError("row-write-failed", `gate ${name}: end write failed`, {
-				cause: error,
+	// gate_start is acknowledged: from here every exit writes gate_end first.
+	const run = yield* runChecks(ctx, checks, {
+		scope,
+		gate: { spanId, startEventId },
+		stopOn: opts.stopOn ?? "never",
+		...(opts.requestId !== undefined && { requestId: opts.requestId }),
+		...(opts.signal !== undefined && { signal: opts.signal }),
+	});
+
+	const endMs = ctx.clock.nextMs();
+	const result: GateResult = {
+		gateName: name,
+		spanId,
+		verdict: combineVerdict(run.outcomes.map((o) => o.result), run.aborted),
+		aborted: run.aborted,
+		checks: run.outcomes.map(({ stepSpanId: _stepSpanId, ...check }) => check),
+		durationMs: Math.max(0, endMs - startMs),
+	};
+	const endData: GateEndData = {
+		gate_name: name,
+		verdict: result.verdict,
+		...(result.aborted && { aborted: true }),
+		checks: run.outcomes.map(toCheckRecord),
+		duration_ms: result.durationMs,
+	};
+	yield* fromPromise("insert gate_end", () =>
+		insertTraceEventsBatch(db, [
+			createGateEndEvent(ids, endData, {
+				eventId: spanEventId(spanId, "gate_end"),
+				spanId,
+				timestamp: new Date(endMs).toISOString(),
+			}),
+		]),
+	).pipe(
+		Effect.mapError((failure) => {
+			ctx.logger?.error("gate end write failed", { ...logIds, verdict: result.verdict, error: errorName(failure.cause) });
+			return new KernelNodeError("row-write-failed", `gate ${name}: end write failed`, {
+				cause: failure.cause,
 				gateResult: result,
 			});
-		}
+		}),
+	);
 
-		if (run.rejection) throw new KernelGateError(result, run.rejection.error);
-		return result;
-	};
-}
+	if (run.rejection) return yield* new KernelGateError(result, run.rejection.error);
+	return result;
+});
 
 /**
  * The gate verdict (§3.6): any fail → fail; else any abstain or skipped →
@@ -148,40 +161,44 @@ function combineVerdict(results: readonly CheckResult[], aborted: boolean): Gate
 
 // ── validation (before gate_start) ────────────────────────────────────────────
 
-function validateChecks(ctx: ModelNodeContext, checks: readonly GateCheckSpec[], stopOn: unknown): void {
+const validateChecks = Effect.fnUntraced(function* (
+	ctx: ModelNodeContext,
+	checks: readonly GateCheckSpec[],
+	stopOn: unknown,
+): Effect.fn.Return<void, KernelNodeError | KernelDecideValidationError> {
 	if (stopOn !== undefined && stopOn !== "never" && stopOn !== "fail") {
-		throw new KernelNodeError("invalid-request", 'gate stopOn must be "never" or "fail"');
+		return yield* new KernelNodeError("invalid-request", 'gate stopOn must be "never" or "fail"');
 	}
 	if (!Array.isArray(checks) || checks.length === 0) {
-		throw new KernelNodeError("invalid-request", "a gate needs at least one check");
+		return yield* new KernelNodeError("invalid-request", "a gate needs at least one check");
 	}
 	const names = new Set<string>();
 	const questionIssues: string[] = [];
 	for (const [index, check] of checks.entries()) {
-		assertSpanName("check", (check as { name?: unknown } | null)?.name);
+		yield* spanName("check", (check as { name?: unknown } | null)?.name);
 		if (names.has(check.name)) {
-			throw new KernelNodeError("invalid-request", `gate check names must be unique: "${check.name}" repeats`);
+			return yield* new KernelNodeError("invalid-request", `gate check names must be unique: "${check.name}" repeats`);
 		}
 		names.add(check.name);
 		if (check.kind === "step") {
 			if (typeof check.run !== "function") {
-				throw new KernelNodeError("invalid-request", `step check "${check.name}" needs a run function`);
+				return yield* new KernelNodeError("invalid-request", `step check "${check.name}" needs a run function`);
 			}
 		} else if (check.kind === "decide") {
-			questionIssues.push(...decideCheckIssues(ctx, check));
+			questionIssues.push(...(yield* decideCheckIssues(ctx, check)));
 		} else {
-			throw new KernelNodeError("invalid-request", `check ${index} has an unknown kind`);
+			return yield* new KernelNodeError("invalid-request", `check ${index} has an unknown kind`);
 		}
 	}
-	if (questionIssues.length > 0) throw new KernelDecideValidationError(questionIssues);
-}
+	if (questionIssues.length > 0) return yield* new KernelDecideValidationError(questionIssues);
+});
 
 /**
  * A decide check asks bool questions only (its result needs pass/fail/abstain)
  * and must pass decide's own validation (state, questions with thresholds
  * merged, timeoutMs), so decide cannot reject it for validation mid-gate.
  */
-function decideCheckIssues(ctx: ModelNodeContext, check: DecideCheck): string[] {
+const decideCheckIssues = Effect.fnUntraced(function* (ctx: ModelNodeContext, check: DecideCheck) {
 	const questions: unknown = check.questions;
 	if (questions === null || typeof questions !== "object" || Array.isArray(questions)) {
 		return [`check "${check.name}": questions must be an object`];
@@ -195,14 +212,10 @@ function decideCheckIssues(ctx: ModelNodeContext, check: DecideCheck): string[] 
 	}
 	if (issues.length > 0) return issues;
 	const decideIssues = callOptionIssues({ timeoutMs: check.timeoutMs });
-	try {
-		validateDecideRequest(ctx, check.state, check.questions);
-	} catch (error) {
-		if (!(error instanceof KernelDecideValidationError)) throw error;
-		decideIssues.unshift(...error.issues);
-	}
+	const validation = yield* Effect.result(decideRequestCheck(ctx, check.state, check.questions));
+	if (validation._tag === "Failure") decideIssues.unshift(...validation.failure.issues);
 	return decideIssues.map((issue) => `check "${check.name}": ${issue}`);
-}
+});
 
 // ── the check loop ────────────────────────────────────────────────────────────
 
@@ -225,26 +238,27 @@ interface CheckLoopOptions {
 	signal?: AbortSignal;
 }
 
-// TODO(port:A-FN): runChecks: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
-/** Runs the checks in order. Never rejects: every exit leaves a result per check. */
-async function runChecks(
+/** Runs the checks in order. Never fails: every exit leaves a result per check. */
+function runChecks(
 	ctx: ModelNodeContext,
 	checks: readonly GateCheckSpec[],
 	opts: CheckLoopOptions,
-): Promise<CheckRun> {
+): Effect.Effect<CheckRun> {
 	const settled: Array<CheckOutcome | undefined> = checks.map(() => undefined);
 	let rejection: CheckRun["rejection"];
 	let current = -1;
-	try {
+	return Effect.gen(function* () {
 		for (const [index, check] of checks.entries()) {
 			if (opts.signal?.aborted || rejection) break;
 			current = index;
 			if (check.kind === "step") {
-				settled[index] = await runStepCheck(ctx, check, index, opts);
+				settled[index] = yield* fromPromise("step check", () => runStepCheck(ctx, check, index, opts));
 			} else {
-				try {
-					settled[index] = await runDecideCheck(ctx, check, opts);
-				} catch (error) {
+				const decided = yield* Effect.result(fromPromise("decide check", () => runDecideCheck(ctx, check, opts)));
+				if (decided._tag === "Success") {
+					settled[index] = decided.success;
+				} else {
+					const error = decided.failure.cause;
 					ctx.logger?.error("gate decide check rejected", {
 						spanId: opts.gate.spanId,
 						check: check.name,
@@ -256,20 +270,25 @@ async function runChecks(
 			}
 			if (opts.stopOn === "fail" && settled[index]?.result === "fail") break;
 		}
-	} catch (error) {
+	}).pipe(
 		// Not reachable through a check (both runners settle); kept so a defect still closes the gate.
-		ctx.logger?.error("gate check loop failed", { spanId: opts.gate.spanId, error: errorName(error) });
-		const check = checks[current];
-		if (check && settled[current] === undefined) {
-			settled[current] = { name: check.name, kind: check.kind, result: "abstain", error: rejectionCode(error) };
-		}
-		rejection ??= { error };
-	}
-	return {
-		outcomes: checks.map((check, index) => settled[index] ?? { name: check.name, kind: check.kind, result: "skipped" }),
-		aborted: opts.signal?.aborted === true,
-		...(rejection !== undefined && { rejection }),
-	};
+		Effect.catchCause((cause) =>
+			Effect.sync(() => {
+				const error = Cause.squash(cause);
+				ctx.logger?.error("gate check loop failed", { spanId: opts.gate.spanId, error: errorName(error) });
+				const check = checks[current];
+				if (check && settled[current] === undefined) {
+					settled[current] = { name: check.name, kind: check.kind, result: "abstain", error: rejectionCode(error) };
+				}
+				rejection ??= { error };
+			}),
+		),
+		Effect.map(() => ({
+			outcomes: checks.map((check, index) => settled[index] ?? { name: check.name, kind: check.kind, result: "skipped" }),
+			aborted: opts.signal?.aborted === true,
+			...(rejection !== undefined && { rejection }),
+		})),
+	);
 }
 
 // TODO(port:A-FN): runStepCheck: convertible: no await or throw in try, no runner in reach, no returned Promise

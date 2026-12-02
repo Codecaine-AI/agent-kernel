@@ -19,7 +19,10 @@
 import { traceTagHeaders, type TraceTags } from "@codecaine-ai/agent-kernel-protocol";
 import type { ClassifierAnswer, ClassifierModel, ClassifierResult } from "@earendil-works/pi-ai";
 
-import { SHORT_CREDENTIAL_MESSAGE, splitModelRef } from "../pi-models";
+import { SHORT_CREDENTIAL_MESSAGE, ShortCredentialRefused, splitModelRef } from "../pi-models";
+import { Effect } from "effect";
+
+import { fromPromise, runPromise } from "../../lib/run";
 import {
 	collectSecrets,
 	findShortCredential,
@@ -326,8 +329,14 @@ function createClassifyCapture(baseFetch: typeof fetch | undefined, traceHeaders
 	let lastBody: unknown;
 	let servedModel: string | undefined;
 
-	// TODO(port:A-CALLBACK): wrapped: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
-	const wrapped = async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+	// The edge Pi calls as fetch: a refusal rejects, as a failed fetch does.
+	const wrapped = (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) =>
+		runPromise(sendRequest(input, init));
+	const sendRequest = Effect.fnUntraced(function* (
+		input: Parameters<typeof fetch>[0],
+		requestInit?: Parameters<typeof fetch>[1],
+	) {
+		let init = requestInit;
 		const headers = outboundHeaders(input, init);
 		if (Object.keys(traceHeaders).length > 0) {
 			for (const [name, value] of Object.entries(traceHeaders)) headers.set(name, value);
@@ -336,20 +345,22 @@ function createClassifyCapture(baseFetch: typeof fetch | undefined, traceHeaders
 		for (const secret of collectSecrets(headers)) secrets.add(secret);
 		if (findShortCredential(headers) !== undefined) {
 			refused = true;
-			throw new Error(SHORT_CREDENTIAL_MESSAGE);
+			return yield* new ShortCredentialRefused();
 		}
 		sent++;
-		const response = await (baseFetch ?? globalThis.fetch)(input, init);
-		try {
-			const text = await response.clone().text();
+		const sentInit = init;
+		const response = yield* fromPromise("fetch", () => (baseFetch ?? globalThis.fetch)(input, sentInit));
+		// Body unreadable (aborted); Pi reports the failure itself.
+		const text = yield* fromPromise("read the response", () => response.clone().text()).pipe(
+			Effect.orElseSucceed(() => undefined),
+		);
+		if (text !== undefined) {
 			lastBody = parseJsonOrText(text);
 			const model = (lastBody as { model?: unknown } | null)?.model;
 			if (response.ok && typeof model === "string" && model.length > 0) servedModel = model;
-		} catch {
-			// Body unreadable (aborted); Pi reports the failure itself.
 		}
 		return response;
-	};
+	});
 
 	return {
 		fetch: wrapped as unknown as typeof fetch,
