@@ -28,13 +28,14 @@
       "react-dom/*": ["./node_modules/@types/react-dom/*"]
     }
   },
-  // Three test files stay out of the gate project, with the reasons in
-  // preset/gate.json: two set a library's environment variable, and
-  // fake-baml mirrors the BAML client's own Error classes. The kernel's own
-  // tsconfig still type-checks them.
+  // Four files stay out of the gate project, with the reasons in
+  // preset/gate.json: three set a library's environment variable, and
+  // fake-baml mirrors the BAML client's own Error classes. Each package's own
+  // tsconfig still type-checks its files.
   "exclude": [
     "node_modules",
     "dist",
+    "scripts/live",
     "packages/kernel/src/archon-provider/provider.test.ts",
     "packages/kernel/src/model-nodes/baml-engine/engine.test.ts",
     "packages/kernel/src/model-nodes/baml-engine/__fixtures__/fake-baml.ts"
@@ -48,6 +49,7 @@
     "examples/simple-research-kernel/src/server.ts",
     "examples/simple-research-kernel/src/simple-research-kernel-store.ts",
     "examples/simple-research-kernel/src/agent-catalog",
+    "examples/simple-research-kernel/src/lib",
     "examples/simple-research-kernel/scripts"
   ]
 }

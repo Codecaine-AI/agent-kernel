@@ -35,6 +35,8 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
+import { Data, Effect } from "effect";
+
 import {
 	buildRegistry,
 	discoverStateFixtures,
@@ -95,12 +97,14 @@ function findKernelManifest(startDir: string): string | null {
 	}
 }
 
-function readKernelManifest(path: string): KernelManifest {
-	const parsed = JSON.parse(readFileSync(path, "utf8"));
-	if (typeof parsed !== "object" || parsed === null) {
-		throw new Error(`kernel manifest is not an object: ${path}`);
-	}
-	return parsed as KernelManifest;
+/** A kernel manifest that is not a JSON object. */
+class KernelManifestError extends Data.TaggedError("KernelManifestError")<{ readonly message: string }> {}
+
+function readKernelManifest(path: string): Effect.Effect<KernelManifest, KernelManifestError> {
+	const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+	return typeof parsed !== "object" || parsed === null
+		? Effect.fail(new KernelManifestError({ message: `kernel manifest is not an object: ${path}` }))
+		: Effect.succeed(parsed as KernelManifest);
 }
 
 /** buildRegistry that reports per-agent errors instead of aborting the brief. */
@@ -318,7 +322,8 @@ async function main(argv: string[]): Promise<number> {
 	const manifestPath = findKernelManifest(startDir);
 	let projectRoots: string[] = [];
 	if (manifestPath) {
-		const manifest = readKernelManifest(manifestPath);
+		// The script's runner: a bad manifest stops the brief, as before.
+		const manifest = Effect.runSync(readKernelManifest(manifestPath));
 		console.log(`kernel: ${manifest.kernelId ?? "(unnamed)"}  (${manifestPath})`);
 		const projectDir = dirname(dirname(manifestPath));
 		for (const root of manifest.catalogRoots ?? []) {

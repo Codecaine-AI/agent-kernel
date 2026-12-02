@@ -22,7 +22,15 @@ import { createContainerStartEvent, createPhaseStartEvent } from "@codecaine-ai/
 import type { KernelTraceSessionSummary } from "@codecaine-ai/agent-kernel-viewer-core";
 import type { PromptDocument } from "@codecaine-ai/prompt-kit";
 import type { SimpleResearchToolRuntime, ToolResponse } from "./agent-catalog/tool-runtime";
-import { Schema } from "effect"
+import { Console, Data, Effect, Schema } from "effect";
+
+import { attempt, runSync } from "./lib/run";
+
+/** A requested path outside the research session. */
+export class SessionPathError extends Data.TaggedError("SessionPathError")<{ readonly message: string }> {}
+
+/** A research run whose required artifacts are missing or invalid at completion. */
+export class RunArtifactError extends Data.TaggedError("RunArtifactError")<{ readonly message: string }> {}
 
 export const KERNEL_ID = "simple-research-kernel";
 export const PHASE = "research";
@@ -275,16 +283,23 @@ export class SimpleResearchKernelStore {
 				const { containerId } = session;
 				if (session === firstTrace) return [{ containerId, count: scoutReports.length }];
 				const sessionDir = this.sessionDirForTrace(session);
-				try {
-					return [{ containerId, count: sessionDir ? this.listScoutReportFiles(sessionDir).length : 0 }];
-				} catch (error) {
-					// A historical count is optional. The main artifact read above stays strict.
-					if (!(error instanceof Error && "syscall" in error && error.syscall === "scandir")) {
-						throw error;
-					}
-					console.warn(`Could not count scout reports for research session ${containerId}: ${error.message}`);
-					return [];
-				}
+				// A historical count is optional: an unreadable folder is skipped. The main artifact read above stays strict.
+				return runSync(
+					attempt("count scout reports", () => [
+						{ containerId, count: sessionDir ? this.listScoutReportFiles(sessionDir).length : 0 }
+					]).pipe(
+						Effect.catchIf(
+							(failure) => {
+								const error = failure.cause;
+								return error instanceof Error && "syscall" in error && error.syscall === "scandir";
+							},
+							(failure) =>
+								Console.warn(
+									`Could not count scout reports for research session ${containerId}: ${(failure.cause as Error).message}`
+								).pipe(Effect.as([]))
+						)
+					)
+				);
 			}),
 			latestReport: this.latestReportText
 		};
@@ -352,7 +367,7 @@ export class SimpleResearchKernelStore {
 			})
 			.then(() => {
 				const artifactError = this.validateCompletedRun(sessionDir, artifactSnapshot);
-				if (artifactError) throw new Error(artifactError);
+				if (artifactError) return Promise.reject(new RunArtifactError({ message: artifactError }));
 				run.status = "completed";
 				run.completedAt = new Date().toISOString();
 				this.markSessionContainer(container.id, "done", run.completedAt);
@@ -537,10 +552,11 @@ export class SimpleResearchKernelStore {
 
 	private resolveSessionPath(sessionDir: string, requestedPath: string): string {
 		const fullPath = resolve(sessionDir, requestedPath);
-		if (fullPath !== sessionDir && !fullPath.startsWith(`${sessionDir}/`)) {
-			throw new Error(`Path escapes the research session: ${requestedPath}`);
-		}
-		return fullPath;
+		return runSync(
+			fullPath !== sessionDir && !fullPath.startsWith(`${sessionDir}/`)
+				? Effect.fail(new SessionPathError({ message: `Path escapes the research session: ${requestedPath}` }))
+				: Effect.succeed(fullPath)
+		);
 	}
 
 	private writeArtifact(dir: string, title: string, content: string): string {

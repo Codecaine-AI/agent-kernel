@@ -111,7 +111,23 @@ import {
 	type FauxProviderHandle,
 } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
-import { Schema } from "effect"
+import { Config, Console, Data, Effect, Option, Schema } from "effect";
+
+import { attempt, ForeignFailure, fromPromise, runPromise } from "../../src/lib/run";
+
+/** The live mode cannot start: no BAML client, no TypeSafe key. Or the command line is wrong. */
+class DemoSetupError extends Data.TaggedError("DemoSetupError")<{ readonly message: string }> {}
+
+const DEFAULT_GC_ROOT = "/Users/Ford/workspace/harnesses/gamecube-model-nodes";
+
+/** The demo's environment, read through Config. */
+const demoEnv = Config.all({
+	live: Config.String("MODEL_NODES_LIVE").pipe(Config.withDefault("")),
+	gcRoot: Config.String("MODEL_NODES_GC_ROOT").pipe(Config.withDefault(DEFAULT_GC_ROOT)),
+	piAgentDir: Config.option(Config.String("PI_CODING_AGENT_DIR")),
+	typesafeKey: Config.option(Config.String("TYPESAFE_API_KEY")),
+	codecaineEnvFile: Config.option(Config.String("CODECAINE_ENV_FILE")),
+});
 
 // ─── Identity ────────────────────────────────────────────────────────────────
 
@@ -541,21 +557,26 @@ async function offlineSetup(): Promise<ModeSetup> {
 	};
 }
 
-const DEFAULT_GC_ROOT = "/Users/Ford/workspace/harnesses/gamecube-model-nodes";
 
-// TODO(port:A-FN): liveSetup: convertible: no await or throw in try, no runner in reach, no returned Promise
-async function liveSetup(): Promise<ModeSetup> {
-	const typesafeKey = loadTypesafeKey();
-	const gcRoot = resolve(process.env.MODEL_NODES_GC_ROOT ?? DEFAULT_GC_ROOT);
+function liveSetup(): Promise<ModeSetup> {
+	return runPromise(liveSetupEffect);
+}
+
+const liveSetupEffect = Effect.gen(function* () {
+	const env = yield* demoEnv;
+	const typesafeKey = yield* loadTypesafeKey(env);
+	const gcRoot = resolve(env.gcRoot);
 	const clientDir = join(gcRoot, "apps/server/src/generated/baml_client");
 	if (!existsSync(join(clientDir, "index.ts"))) {
-		throw new Error(`no generated BAML client at ${clientDir} (set MODEL_NODES_GC_ROOT)`);
+		return yield* new DemoSetupError({ message: `no generated BAML client at ${clientDir} (set MODEL_NODES_GC_ROOT)` });
 	}
 	// One BAML copy: the module the generated client itself resolves, by absolute path.
-	const bamlPath = Bun.resolveSync("@boundaryml/baml", clientDir);
-	const baml = (await import(bamlPath)) as unknown as BamlRuntimeLike;
-	const { b } = (await import(join(clientDir, "index.ts"))) as { b: unknown };
-	const { getBamlFiles } = (await import(join(clientDir, "inlinedbaml.ts"))) as { getBamlFiles(): Record<string, string> };
+	const bamlPath = yield* attempt("resolve @boundaryml/baml", () => Bun.resolveSync("@boundaryml/baml", clientDir));
+	const baml = (yield* fromPromise("import BAML", () => import(bamlPath))) as unknown as BamlRuntimeLike;
+	const { b } = (yield* fromPromise("import the BAML client", () => import(join(clientDir, "index.ts")))) as { b: unknown };
+	const { getBamlFiles } = (yield* fromPromise("import the BAML sources", () => import(join(clientDir, "inlinedbaml.ts")))) as {
+		getBamlFiles(): Record<string, string>;
+	};
 	const manifest = (name: DemoFn, description: string): CallManifest => ({
 		$schema: "agent-kernel/call-v1",
 		name,
@@ -577,15 +598,17 @@ async function liveSetup(): Promise<ModeSetup> {
 		},
 		retryPolicy: "KernelCallRetry",
 	});
-	const agentDir = resolve(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"));
+	const agentDir = resolve(Option.getOrElse(env.piAgentDir, () => join(homedir(), ".pi/agent")));
 	let built: Promise<{ runtime: ModelRuntime; registry: ModelRegistry }> | undefined;
+	// The TypeSafe key is a runtime key of this ModelRuntime: Pi's typesafe provider reads it from there.
 	const load = () =>
 		(built ??= ModelRuntime.create({ authPath: join(agentDir, "auth.json"), modelsPath: join(agentDir, "models.json") }).then(
-			(runtime) => ({ runtime, registry: new ModelRegistry(runtime) }),
+			async (runtime) => {
+				await runtime.setRuntimeApiKey("typesafe", typesafeKey);
+				return { runtime, registry: new ModelRegistry(runtime) };
+			},
 		));
-	// TODO(port:A-CALLBACK): runtime: it sits inside a ported function, and a runner must not run inside an Effect
-	// TODO(port:A-CALLBACK): registry: it sits inside a ported function, and a runner must not run inside an Effect
-	return {
+	const setup: ModeSetup = {
 		calls: { engine, defaultTimeoutMs: 60_000 },
 		piModels: { runtime: async () => (await load()).runtime, registry: async () => (await load()).registry },
 		models: { defaults: { call: CALL_MODEL_LIVE, decide: DECIDE_MODEL }, prices: MODEL_PRICES },
@@ -595,28 +618,30 @@ async function liveSetup(): Promise<ModeSetup> {
 		failingCall: { timeoutMs: LIVE_SHORT_CALL_TIMEOUT_MS },
 		secrets: [typesafeKey, ...modelsJsonKeys(join(agentDir, "models.json"))],
 	};
-}
+	return setup;
+});
 
 /**
  * TYPESAFE_API_KEY for Pi's typesafe provider: the environment, else the
  * codecaine env file (read in-process; the value is never printed).
  */
-function loadTypesafeKey(): string {
-	const existing = process.env.TYPESAFE_API_KEY;
-	if (existing) return existing;
-	const file = process.env.CODECAINE_ENV_FILE ?? join(homedir(), ".config/codecaine/env");
-	if (!existsSync(file)) throw new Error(`TYPESAFE_API_KEY is not set and ${file} does not exist`);
-	for (const raw of readFileSync(file, "utf8").split("\n")) {
+const loadTypesafeKey = Effect.fnUntraced(function* (
+	env: Config.Success<typeof demoEnv>,
+): Effect.fn.Return<string, DemoSetupError | ForeignFailure> {
+	if (Option.isSome(env.typesafeKey) && env.typesafeKey.value) return env.typesafeKey.value;
+	const file = Option.getOrElse(env.codecaineEnvFile, () => join(homedir(), ".config/codecaine/env"));
+	if (!existsSync(file)) {
+		return yield* new DemoSetupError({ message: `TYPESAFE_API_KEY is not set and ${file} does not exist` });
+	}
+	const text = yield* attempt("read the codecaine env file", () => readFileSync(file, "utf8"));
+	for (const raw of text.split("\n")) {
 		const match = /^\s*(?:export\s+)?TYPESAFE_API_KEY\s*=\s*(.*)\s*$/.exec(raw);
 		if (!match) continue;
 		const value = match[1]!.replace(/^(['"])(.*)\1$/, "$2");
-		if (value) {
-			process.env.TYPESAFE_API_KEY = value;
-			return value;
-		}
+		if (value) return value;
 	}
-	throw new Error(`TYPESAFE_API_KEY is not set and ${file} does not define it`);
-}
+	return yield* new DemoSetupError({ message: `TYPESAFE_API_KEY is not set and ${file} does not define it` });
+});
 
 /** Literal provider api keys in a Pi models.json (scan targets only). */
 function modelsJsonKeys(path: string): string[] {
@@ -984,19 +1009,18 @@ export async function runRealDemo(opts: RunRealOptions): Promise<RunRealResult> 
 		log(`gate pass 2: ${gate.verdict} (${gate.checks.map((c) => `${c.name}=${c.result}`).join(", ")})`);
 
 		// Escalation of A3 to the BAML judge: fails.
-		try {
-			await kernel.call("JudgeAdvisoryWithRationale", [judgeCase("A3")], {
-				parentRunId: r1.runId,
-				requestId: REQUEST.FAILED_CALL,
-				trigger: "judge",
-				displayLabel: "JudgeAdvisoryWithRationale:A3",
-				...setup.failingCall,
-			});
-			log("call JudgeAdvisoryWithRationale:A3: ok (expected a failure)");
-		} catch (error) {
-			if (!(error instanceof KernelCallError)) throw error;
-			log(`call JudgeAdvisoryWithRationale:A3: failed (${error.failure.kind})`);
-		}
+		await expectCallFailure(
+			"call JudgeAdvisoryWithRationale:A3",
+			() =>
+				kernel.call("JudgeAdvisoryWithRationale", [judgeCase("A3")], {
+					parentRunId: r1.runId,
+					requestId: REQUEST.FAILED_CALL,
+					trigger: "judge",
+					displayLabel: "JudgeAdvisoryWithRationale:A3",
+					...setup.failingCall,
+				}),
+			log,
+		);
 
 		// R4: ContinueOrStop.
 		const r4 = await kernel.decide(
@@ -1052,13 +1076,11 @@ export async function runRealDemo(opts: RunRealOptions): Promise<RunRealResult> 
 		// ContractProbe under R5: attempt 1 fails; attempt 2 (same request, same requestId) is done.
 		const summaryArgs: [string] = [summaryText(`${R1_NOTE}\n\n${R5_NOTE}`)];
 		const summaryOpts = { parentRunId: r5.runId, requestId: REQUEST.SUMMARY, displayLabel: "ContractProbe" };
-		try {
-			await kernel.call("ContractProbe", summaryArgs, { ...summaryOpts, ...setup.failingCall });
-			log("call ContractProbe attempt 1: ok (expected a failure)");
-		} catch (error) {
-			if (!(error instanceof KernelCallError)) throw error;
-			log(`call ContractProbe attempt 1: failed (${error.failure.kind})`);
-		}
+		await expectCallFailure(
+			"call ContractProbe attempt 1",
+			() => kernel.call("ContractProbe", summaryArgs, { ...summaryOpts, ...setup.failingCall }),
+			log,
+		);
 		await kernel.call("ContractProbe", summaryArgs, summaryOpts);
 		log("call ContractProbe attempt 2: ok");
 
@@ -1268,6 +1290,19 @@ function formatReport(result: RunRealResult, dbPath: string): string {
 	return lines.join("\n");
 }
 
+/** Runs a call the story expects to fail and logs how it ended. Any failure but a KernelCallError rejects. */
+function expectCallFailure(label: string, call: () => Promise<unknown>, log: (line: string) => void): Promise<void> {
+	return runPromise(
+		fromPromise(label, call).pipe(
+			Effect.andThen(() => Effect.sync(() => log(`${label}: ok (expected a failure)`))),
+			Effect.catchIf(
+				(failure) => failure.cause instanceof KernelCallError,
+				(failure) => Effect.sync(() => log(`${label}: failed (${(failure.cause as KernelCallError).failure.kind})`)),
+			),
+		),
+	);
+}
+
 // ─── CLI ─────────────────────────────────────────────────────────────────────
 
 function removeDatabaseFiles(path: string): void {
@@ -1285,31 +1320,36 @@ function gitCheckoutOf(path: string): string | undefined {
 	}
 }
 
-function parseArgs(argv: string[]): { dbPath: string } {
+const parseArgs = Effect.fnUntraced(function* (argv: string[]): Effect.fn.Return<{ dbPath: string }, DemoSetupError> {
 	let dbPath = join("/tmp/model-nodes-real", `${new Date().toISOString().replace(/[:.]/g, "-")}.db`);
 	for (let i = 0; i < argv.length; i++) {
 		const flag = argv[i];
 		if (flag === "--db") {
 			const value = argv[++i];
-			if (value === undefined) throw new Error("--db needs a value");
+			if (value === undefined) return yield* new DemoSetupError({ message: "--db needs a value" });
 			dbPath = resolve(value);
-		} else throw new Error(`unknown flag ${flag}`);
+		} else return yield* new DemoSetupError({ message: `unknown flag ${flag}` });
 	}
 	const checkout = gitCheckoutOf(dirname(dbPath));
-	if (checkout !== undefined) throw new Error(`--db ${dbPath} is inside the git checkout ${checkout}; use a path outside it`);
-	if (existsSync(dbPath) && statSync(dbPath).isDirectory()) throw new Error(`--db ${dbPath} is a directory`);
+	if (checkout !== undefined) {
+		return yield* new DemoSetupError({ message: `--db ${dbPath} is inside the git checkout ${checkout}; use a path outside it` });
+	}
+	if (existsSync(dbPath) && statSync(dbPath).isDirectory()) {
+		return yield* new DemoSetupError({ message: `--db ${dbPath} is a directory` });
+	}
 	return { dbPath };
-}
+});
 
-// TODO(port:A-FN): main: it uses `runRealDemo` where the rule cannot yield an Effect, and a runner must not run inside an Effect
-async function main(): Promise<void> {
-	const { dbPath } = parseArgs(process.argv.slice(2));
-	const live = process.env.MODEL_NODES_LIVE === "1";
-	const result = await runRealDemo({ dbPath, live, log: (line) => console.log(`· ${line}`) });
-	console.log(`\n${formatReport(result, dbPath)}`);
+/** The demo, run once from the command line. */
+const main = Effect.gen(function* () {
+	const { dbPath } = yield* parseArgs(process.argv.slice(2));
+	const live = (yield* demoEnv).live === "1";
+	const result = yield* fromPromise("runRealDemo", () => runRealDemo({ dbPath, live, log: (line) => console.log(`· ${line}`) }));
+	yield* Console.log(`\n${formatReport(result, dbPath)}`);
 	const failed = !result.doctor.ok || (result.secretHits?.length ?? 0) > 0;
 	// Abandoned attempts (the killed gate pass, the dead call) leave promises that never settle.
 	process.exit(failed ? 1 : 0);
-}
+});
 
-if (import.meta.main) await main();
+// The one runner: a failure rejects, so bun prints it and exits 1.
+if (import.meta.main) await runPromise(main);

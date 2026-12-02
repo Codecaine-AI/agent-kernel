@@ -14,7 +14,10 @@
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
-import { Schema } from "effect"
+import { Data, Effect, Schema } from "effect";
+
+/** The baseline file is missing or has no diagnostics array. */
+class BaselineError extends Data.TaggedError("BaselineError")<{ readonly message: string }> {}
 
 const root = join(import.meta.dir, "..");
 const baselinePath = join(import.meta.dir, "tui-typecheck-baseline.json");
@@ -132,17 +135,21 @@ async function runCompiler(): Promise<CompilerRun> {
   }
 }
 
-// TODO(port:A-FN): readBaseline: convertible: no await or throw in try, no runner in reach, no returned Promise
-async function readBaseline(): Promise<Diagnostic[]> {
-  const text = await readFile(baselinePath, "utf-8").catch(() => {
-    throw new Error(`no baseline at ${relative(root, baselinePath)}; run --record`);
+const readBaseline = Effect.gen(function* () {
+  const text = yield* Effect.tryPromise({
+    try: () => readFile(baselinePath, "utf-8"),
+    catch: () => new BaselineError({ message: `no baseline at ${relative(root, baselinePath)}; run --record` }),
   });
-  const parsed = JSON.parse(text) as { diagnostics?: unknown };
+  const parsed = yield* Effect.try({
+    try: () => JSON.parse(text) as { diagnostics?: unknown },
+    catch: (error) =>
+      new BaselineError({ message: error instanceof Error ? error.message : String(error) }),
+  });
   if (!Array.isArray(parsed.diagnostics)) {
-    throw new Error(`${relative(root, baselinePath)} has no diagnostics array; rerun --record`);
+    return yield* new BaselineError({ message: `${relative(root, baselinePath)} has no diagnostics array; rerun --record` });
   }
   return parsed.diagnostics as Diagnostic[];
-}
+});
 
 function printProblems(problems: Problem[]) {
   for (const problem of problems) console.error(`  ${problem.kind}: ${problem.detail}`);
@@ -164,13 +171,12 @@ async function record(): Promise<number> {
 
 // TODO(port:A-FN): checkAgainstBaseline: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 async function checkAgainstBaseline(): Promise<number> {
-  let baseline: Diagnostic[];
-  try {
-    baseline = await readBaseline();
-  } catch (error) {
-    console.error(`TUI typecheck baseline check failed: ${error instanceof Error ? error.message : String(error)}`);
+  const read = await Effect.runPromise(Effect.result(readBaseline));
+  if (read._tag === "Failure") {
+    console.error(`TUI typecheck baseline check failed: ${read.failure.message}`);
     return 1;
   }
+  const baseline = read.success;
   const result = check(await runCompiler(), baseline);
   if (result.problems.length > 0) {
     console.error("TUI typecheck baseline check failed:");

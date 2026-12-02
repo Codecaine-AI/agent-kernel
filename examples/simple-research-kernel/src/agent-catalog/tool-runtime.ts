@@ -1,7 +1,13 @@
 import { defineSpawnerTool } from "@codecaine-ai/agent-kernel/agent-definition";
 import { Type } from "typebox";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { Schema } from "effect"
+import { Data, Effect, Schema } from "effect";
+
+import { invariant } from "../lib/invariant";
+import { fromPromise, runPromise } from "../lib/run";
+
+/** A spawn_scouts call with no assignment. */
+class ScoutAssignmentError extends Data.TaggedError("ScoutAssignmentError")<{ readonly message: string }> {}
 
 export const ToolTextResult = Schema.Struct({
   content: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Struct({ type: Schema.mutableKey(Schema.Literal("text")), text: Schema.mutableKey(Schema.String) })))),
@@ -34,9 +40,7 @@ export type SimpleResearchAgentRegisterFn = (
 ) => void | Promise<void>;
 
 function requireRuntime(runtime: SimpleResearchToolRuntime | undefined): SimpleResearchToolRuntime {
-	if (!runtime) {
-		throw new Error("Simple Research Kernel private tool runtime was not provided by the app adapter.");
-	}
+	invariant(runtime, "Simple Research Kernel private tool runtime was not provided by the app adapter.");
 	return runtime;
 }
 
@@ -136,38 +140,43 @@ export function createSpawnScoutsTool(toolName: "spawn_research_scouts" | "spawn
 		}),
 		spawns: ["source-scout"],
 		prepareArguments: (args) => normalizeScoutArguments(args),
-		execute: async (_toolCallId, params, { dispatch }) => {
-			const assignments = params.assignments.map((assignment) => ({
-				focus: assignment.focus,
-				prompt: assignment.prompt ?? assignment.focus
-			}));
-			if (assignments.length === 0) {
-				throw new Error(`${toolName} requires at least one scout assignment.`);
-			}
-			const records = await Promise.all(
-				assignments.map((assignment) =>
-					dispatch("source-scout", assignment.prompt, {
-						description: assignment.focus,
-						displayLabel: "Source Scout",
-						variables: subagentVariables(assignment.prompt)
-					})
-				)
-			);
-			const summary = records
-				.map((record, index) => {
-					const result = record.result?.trim() || record.error || record.status;
-					return `${index + 1}. ${record.status}: ${result}`;
+		execute: (_toolCallId, params, { dispatch }) =>
+			runPromise(
+				Effect.gen(function* () {
+					const assignments = params.assignments.map((assignment) => ({
+						focus: assignment.focus,
+						prompt: assignment.prompt ?? assignment.focus
+					}));
+					if (assignments.length === 0) {
+						return yield* new ScoutAssignmentError({ message: `${toolName} requires at least one scout assignment.` });
+					}
+					const records = yield* fromPromise("dispatch source scouts", () =>
+						Promise.all(
+							assignments.map((assignment) =>
+								dispatch("source-scout", assignment.prompt, {
+									description: assignment.focus,
+									displayLabel: "Source Scout",
+									variables: subagentVariables(assignment.prompt)
+								})
+							)
+						)
+					);
+					const summary = records
+						.map((record, index) => {
+							const result = record.result?.trim() || record.error || record.status;
+							return `${index + 1}. ${record.status}: ${result}`;
+						})
+						.join("\n");
+					return toolTextResult(`Completed ${records.length} source-scout run(s).\n${summary}`, {
+						records: records.map((record) => ({
+							id: record.id,
+							status: record.status,
+							result: record.result,
+							error: record.error
+						}))
+					});
 				})
-				.join("\n");
-			return toolTextResult(`Completed ${records.length} source-scout run(s).\n${summary}`, {
-				records: records.map((record) => ({
-					id: record.id,
-					status: record.status,
-					result: record.result,
-					error: record.error
-				}))
-			});
-		}
+			)
 	});
 }
 
