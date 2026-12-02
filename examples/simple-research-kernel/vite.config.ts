@@ -39,6 +39,8 @@ const DESIGN_SYSTEM_DIR = dirname(
 );
 
 export default defineConfig({
+	// EFFECT_UI_DEVTOOLS_SERVER reaches the dev build as import.meta.env (see src/main.ts).
+	envPrefix: ["VITE_", "EFFECT_UI_"],
 	resolve: {
 		// `@/` is this app's src (design-system guide/code-structure.md); scoped packages such
 		// as `@codecaine-ai/agent-kernel-viewer-shell` do not match the `@` key.

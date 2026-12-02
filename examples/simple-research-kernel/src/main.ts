@@ -68,4 +68,18 @@ const props = {
 	shortcut: shortcutLabel(navigator.userAgent)
 };
 
-Layer.launch(BrowserHost.mount(App, props, document.getElementById("root")!)).pipe(Effect.runFork);
+// Dev only: the machine's one DevTools server (`effect-ui-devtools --dispatch` on port 4774) holds the
+// session of every app. EFFECT_UI_DEVTOOLS_SERVER points the app at another one, such as a session proxy.
+// The import sits behind `import.meta.env.DEV`, so a production build holds no DevTools client, and the
+// production branch is the mount alone.
+const DevLive = import.meta.env.DEV
+	? (await import("@effect/ui-devtools")).DevTools.layer({
+			server: import.meta.env.EFFECT_UI_DEVTOOLS_SERVER ?? "http://127.0.0.1:4774"
+		})
+	: undefined;
+
+Layer.launch(
+	DevLive === undefined
+		? BrowserHost.mount(App, props, document.getElementById("root")!)
+		: BrowserHost.mount(App, props, document.getElementById("root")!).pipe(Layer.provide(DevLive))
+).pipe(Effect.runFork);

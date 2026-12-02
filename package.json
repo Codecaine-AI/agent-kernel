@@ -36,6 +36,7 @@
     "typescript": "^5"
   },
   "overrides": {
-    "@effect/ui": "file:.mirror/effect-ui-0.0.0-9a74c82.tgz"
+    "@effect/ui": "file:.mirror/effect-ui-0.0.0-9a74c82.tgz",
+    "@effect/ui-kit": "file:.mirror/effect-ui-kit-0.0.0-9a74c82.tgz"
   }
 }
