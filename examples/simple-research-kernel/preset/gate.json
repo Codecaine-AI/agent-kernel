@@ -1,0 +1,13 @@
+{
+  "lane": "all",
+  "exclude": [
+    "src/lib/invariant.ts",
+    "browser",
+    "src/**/*.browser.fixture.ts"
+  ],
+  "reason": {
+    "src/lib/invariant.ts": "The copy of @codecaine/invariant, the one module that may throw (plan question Q3).",
+    "browser": "The browser-check page: it runs the fixtures of the Mount checks. It runs only under the browser checks.",
+    "src/**/*.browser.fixture.ts": "Browser-check fixtures: test pages the browser checks load through browser/main.ts. They are test code, never shipped."
+  }
+}

@@ -21,7 +21,11 @@
     // React types to this repo's copy is the typecheck-side twin of the
     // `resolve.dedupe: ["react", "react-dom"]` the consuming Vite configs need.
     // Paths without `baseUrl` resolve relative to this file.
+    // The example app's `@/` alias, for its UI in the gate project. Linked sibling
+    // sources (prompt-kit's React mount entry) still hold TSX.
+    "jsx": "react-jsx",
     "paths": {
+      "@/*": ["./examples/simple-research-kernel/src/*"],
       "react": ["./node_modules/@types/react"],
       "react/*": ["./node_modules/@types/react/*"],
       "react-dom": ["./node_modules/@types/react-dom"],
@@ -40,16 +44,13 @@
     "packages/kernel/src/model-nodes/baml-engine/engine.test.ts",
     "packages/kernel/src/model-nodes/baml-engine/__fixtures__/fake-baml.ts"
   ],
-  // The gate project: the batch 1.8 Effect half (root scripts, db, kernel and the
-  // example's server side). Each package keeps its own tsconfig and include.
+  // The gate project: root scripts, db, kernel, and the whole example (its server
+  // side and its Effect UI app). Each package keeps its own tsconfig and include.
   "include": [
     "scripts",
     "packages/db/src",
     "packages/kernel/src",
-    "examples/simple-research-kernel/src/server.ts",
-    "examples/simple-research-kernel/src/simple-research-kernel-store.ts",
-    "examples/simple-research-kernel/src/agent-catalog",
-    "examples/simple-research-kernel/src/lib",
+    "examples/simple-research-kernel/src",
     "examples/simple-research-kernel/scripts"
   ]
 }

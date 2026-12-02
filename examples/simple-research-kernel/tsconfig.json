@@ -1,13 +1,20 @@
 {
   "extends": "../../tsconfig.json",
   "compilerOptions": {
-    "jsx": "react-jsx",
-    "types": ["bun", "react", "react-dom"],
+    // The preset's strict options, as the gate runs them: Effect UI needs exactOptionalPropertyTypes.
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["bun"],
     "noEmit": true,
+    // Linked sibling sources (prompt-kit's React mount entry) still hold TSX.
+    "jsx": "react-jsx",
     // prompt-snapshots.test.ts imports the repo's scripts/render-prompts-to-json.ts.
     "rootDir": "../..",
-    // `paths` replaces the extended config's paths, so its React pins are repeated here,
-    // relative to this file, beside the app's `@/` alias (design-system guide/code-structure.md).
+    // The app's `@/` alias (design-system guide/code-structure.md). `paths` replaces the extended
+    // config's paths, so its React pins are repeated here for the linked sibling sources that
+    // still carry React types.
     "paths": {
       "@/*": ["./src/*"],
       "react": ["../../node_modules/@types/react"],
@@ -16,5 +23,5 @@
       "react-dom/*": ["../../node_modules/@types/react-dom/*"]
     }
   },
-  "include": ["src", "scripts", "vite.config.ts"]
+  "include": ["src", "scripts", "browser", "vite.config.ts", "vitest.config.ts"]
 }
