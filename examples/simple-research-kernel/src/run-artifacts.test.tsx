@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, it } from "@effect/vitest"
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -16,7 +16,7 @@ function session(root: string, id: string, updatedAt: string): KernelTraceSessio
 	};
 }
 
-test("the active run keeps its scout report count when another session updates", async () => {
+it("the active run keeps its scout report count when another session updates", async () => {
 	const root = mkdtempSync(join(tmpdir(), "research-artifacts-"));
 	const database = openKernelDatabase({ path: ":memory:" });
 	try {

@@ -65,6 +65,7 @@ describe("agent catalog prompt snapshots", () => {
 
 			// The committed file must already be canonical bytes.
 			expect(canonicalizePrompt(doc)).toBe(raw);
+			// TODO(port:T-E-EXPECT) the matcher toStartWith has no exact vitest twin
 			expect(hashPrompt(doc)).toStartWith("pk1-");
 
 			// The committed rendered snapshot must match the renderer output.
