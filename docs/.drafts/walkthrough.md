@@ -10,7 +10,7 @@ runs:
 
 ```sh
 git checkout kernel-overhaul
-(cd .. && bun install)
+bun install
 rm -rf examples/simple-research-kernel/.agent-kernel
 ```
 
