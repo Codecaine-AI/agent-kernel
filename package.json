@@ -31,7 +31,7 @@
   "devDependencies": {
     "@codecaine-ai/prompt-kit": "link:@codecaine-ai/prompt-kit",
     "@types/bun": "latest",
-    "typescript": "^5"
+    "typescript": "7.0.2"
   },
   "overrides": {
     "@effect/ui": "file:.mirror/effect-ui-0.0.0-9a74c82.tgz",
