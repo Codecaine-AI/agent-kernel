@@ -31,8 +31,6 @@
   "devDependencies": {
     "@codecaine-ai/prompt-kit": "link:@codecaine-ai/prompt-kit",
     "@types/bun": "latest",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
     "typescript": "^5"
   },
   "overrides": {
