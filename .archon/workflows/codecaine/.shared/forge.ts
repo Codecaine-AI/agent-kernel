@@ -2,9 +2,8 @@
  * Standalone client for `archon forge`, the way publish-review reads and writes the
  * pull request. Every operation goes through an installed forge plugin, reached through
  * the host command (`ARCHON_CLI_COMMAND`). A plugin that cannot answer fails the
- * operation; this client falls back to no other CLI. Two callers do not use it and call
- * `gh` directly: the `rounds` loop's check reads the pull request's head, and
- * tag-outside-reviewers reads the pull request and posts the tag comment.
+ * operation; this client falls back to no other CLI. One caller does not use it and calls
+ * `gh` directly: the `rounds` loop's check reads the pull request's head.
  */
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';

@@ -18,7 +18,7 @@ Run every command from the repo root. Install first with `bun install` at the Co
 | `packages/kernel` | `createKernel`, registry, spawn pipeline, model nodes, read API, doctor, prompt edit sessions | `bun test ./packages/kernel/src` | 65 files, about 10 s |
 | `packages/tui` | Terminal UI | `bun run --cwd packages/tui test` | 5 files, under 1 s |
 | `examples/simple-research-kernel` | Example harness, prompt snapshots, model-nodes demo | `bun test ./examples/simple-research-kernel` | 3 files, about 3 s |
-| `.archon` | Pre-PR review workflow pack helpers | `bun test ./.archon/workflows/codecaine/.shared/outside-reviewers.test.ts ./.archon/workflows/codecaine/.shared/review-item.test.ts ./.archon/workflows/codecaine/.shared/scope.test.ts` | 3 files, under 1 s |
+| `.archon` | Pre-PR review workflow pack helpers | `bun test ./.archon/workflows/codecaine/.shared/review-item.test.ts ./.archon/workflows/codecaine/.shared/scope.test.ts` | 2 files, under 1 s |
 
 Routing rules:
 - A change in `packages/protocol` runs protocol, db, kernel, tui and examples. They all import `@codecaine-ai/agent-kernel-protocol`.
