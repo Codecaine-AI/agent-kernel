@@ -6,6 +6,6 @@
   ],
   "triggerOnDrafts": false,
   "autoReview": [],
-  "ignorePatterns": "**/dist/**\n**/build/**\n**/node_modules/**\nbun.lock\npackage-lock.json\npnpm-lock.yaml\nyarn.lock\n**/*.md\n**/docs/**\n**/doc.json\n!**/AGENTS.md\n!**/CLAUDE.md\n!**/SKILL.md",
+  "ignorePatterns": "**/dist/**\n**/build/**\n**/node_modules/**\nbun.lock\npackage-lock.json\npnpm-lock.yaml\nyarn.lock\n**/docs/**\n**/doc.json",
   "instructions": "Bun and TypeScript monorepo for an agent harness runtime on the Pi Agent SDK; packages live under packages/ (kernel, db, protocol, tui, core-harness), agent catalogs under catalog/ and a React example app under examples/. Docs pages (docs/**/doc.json) and rendered prompt snapshots (prompt/system.md) are written by tools, not by hand. Focus on correctness, types, error handling and missing tests. Skip style nits."
 }
