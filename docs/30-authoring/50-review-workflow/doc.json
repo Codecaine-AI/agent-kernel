@@ -77,7 +77,7 @@
           }
         },
         {
-          "insert": " node beside Claude Code and Codex nodes. Greptile and CodeRabbit then review what survives."
+          "insert": " node beside Claude Code and Codex nodes. The run ends after its own review and tags no outside reviewer."
         }
       ],
       "children": []
@@ -882,16 +882,7 @@
       },
       "text": [
         {
-          "insert": "Only the loop check and "
-        },
-        {
-          "insert": "tag-outside-reviewers",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " call "
+          "insert": "Only the loop check calls "
         },
         {
           "insert": "gh",
@@ -1048,7 +1039,7 @@
           }
         },
         {
-          "insert": ", so a failed cleanup tags nothing even after "
+          "insert": ". A failed cleanup fails the run even after "
         },
         {
           "insert": "publish",
@@ -1110,16 +1101,7 @@
           }
         },
         {
-          "insert": " call or a moved head fails the run, and "
-        },
-        {
-          "insert": "tag-outside-reviewers",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " does not run."
+          "insert": " call or a moved head fails the run."
         }
       ],
       "children": []
@@ -1250,7 +1232,7 @@
           }
         },
         {
-          "insert": " edits one marked comment, and the tag step checks its marker first, so a replayed round posts no second comment."
+          "insert": " edits one marked comment, so a replayed round posts no second comment."
         }
       ],
       "children": []
@@ -1263,7 +1245,7 @@
       },
       "text": [
         {
-          "insert": "Outside Reviewers"
+          "insert": "No Outside Reviewers"
         }
       ],
       "children": []
@@ -1274,16 +1256,7 @@
       "props": {},
       "text": [
         {
-          "insert": "The script node "
-        },
-        {
-          "insert": "tag-outside-reviewers",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " runs after the loop and tags Greptile and CodeRabbit in one PR comment. It searches the PR comments for its marker and the head sha, and posts nothing when a comment already holds both. It fails when the live head differs from the reviewed head, and it posts nothing when the PR is not open. For a working diff, it posts nothing."
+          "insert": "The workflow ends with the loop. No node tags Greptile or another outside reviewer, because each Greptile review costs money. A Greptile review runs only on request, and this workflow never makes that request."
         }
       ],
       "children": []
@@ -1733,7 +1706,7 @@
           }
         },
         {
-          "insert": " binding to the outside reviewers. Teal marks the kernel bundle node "
+          "insert": " binding to the published review. Teal marks the kernel bundle node "
         },
         {
           "insert": "pack-context",
@@ -1760,25 +1733,7 @@
           }
         },
         {
-          "insert": ". The kernel provider runs all 3 in process. Violet marks the other model-backed nodes. Only the 2 reviewers pin Archon's Codex and Claude providers, and "
-        },
-        {
-          "insert": "scope",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": ", "
-        },
-        {
-          "insert": "synthesize",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " and the verify nodes use the configured "
+          "insert": ", which the kernel provider runs in process. Violet marks the other model-backed nodes: the 2 reviewers pin Codex and Claude, and the rest use the "
         },
         {
           "insert": "@reviewer",
@@ -1820,7 +1775,7 @@
       "props": {},
       "text": [
         {
-          "insert": "The sequence follows one PR from the delivery to the outside reviewers. Each kernel provider call upserts its own "
+          "insert": "The sequence follows one PR from the delivery to the published review. Each kernel provider call upserts its own "
         },
         {
           "insert": "archon-node",

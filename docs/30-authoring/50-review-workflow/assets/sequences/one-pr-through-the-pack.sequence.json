@@ -298,7 +298,7 @@
                               "from": "p2",
                               "to": "p2",
                               "line": "sync",
-                              "text": "end the rounds with head and pr"
+                              "text": "end the run, tag no outside reviewer"
                             }
                           ]
                         },
@@ -333,33 +333,6 @@
                   ]
                 }
               ]
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "kind": "fragment",
-      "id": "f5",
-      "op": "opt",
-      "operands": [
-        {
-          "guard": "rounds completed",
-          "items": [
-            {
-              "kind": "message",
-              "id": "m29",
-              "from": "p2",
-              "to": "p8",
-              "line": "sync",
-              "text": "tag outside reviewers once per head"
-            },
-            {
-              "kind": "note",
-              "id": "n2",
-              "anchor": "p8",
-              "side": "over",
-              "text": "Searches the comments for its marker and the head sha first"
             }
           ]
         }
