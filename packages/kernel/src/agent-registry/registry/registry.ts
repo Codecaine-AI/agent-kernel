@@ -524,12 +524,34 @@ function registryOf(
 		return next;
 	}
 
+	/**
+	 * Check a re-read prompt.json against the cached manifest. When that fails,
+	 * agent.json may have changed with it (a new or renamed variable), so check
+	 * the two files on disk together, as boot does, and swap the manifest in.
+	 */
+	const checkPrompt = Effect.fnUntraced(function* (
+		current: AgentDefinition,
+		document: PromptDocument,
+	) {
+		const cached = yield* Effect.result(
+			agentPromptState(current.manifest, document, current.manifestFile),
+		);
+		if (cached._tag === "Success") return { def: current, state: cached.success };
+		const def = yield* reloadManifest(current.name, document);
+		const state: AgentPromptState = {
+			body: def.parsed.body,
+			promptHash: def.promptHash,
+			warnings: def.warnings,
+		};
+		return { def, state };
+	});
+
 	const reloadPrompt = Effect.fnUntraced(function* (name: string) {
 		const current = yield* lookup(name);
 		const { document, promptFile } = yield* loadPromptJson(current.manifestFile);
-		const state = yield* agentPromptState(current.manifest, document, current.manifestFile);
 		const mtimeMs = yield* promptFileMtime(promptFile);
-		return hotSwapPrompt(current, document, promptFile, state, mtimeMs);
+		const { def, state } = yield* checkPrompt(current, document);
+		return hotSwapPrompt(def, document, promptFile, state, mtimeMs);
 	});
 
 	const refreshPrompt = Effect.fnUntraced(function* (name: string) {
@@ -577,7 +599,8 @@ function registryOf(
 		);
 	});
 
-	const reloadManifest = Effect.fnUntraced(function* (name: string) {
+	/** `document`: the prompt to check the manifest against, when it is about to be swapped in too. */
+	const reloadManifest = Effect.fnUntraced(function* (name: string, document?: PromptDocument) {
 		const current = yield* lookup(name);
 
 		// Re-read + re-validate the manifest from disk (shape check first).
@@ -595,7 +618,7 @@ function registryOf(
 		const profileTools = yield* expandToolProfiles(manifest, toolProfiles, current.manifestFile);
 		const promptState = yield* agentPromptState(
 			manifest,
-			current.promptDocument,
+			document ?? current.promptDocument,
 			current.manifestFile,
 		);
 

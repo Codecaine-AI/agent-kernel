@@ -94,7 +94,9 @@ export interface AgentRegistry {
 	/**
 	 * Re-read an agent's prompt.json from disk, re-validate it against the
 	 * cached manifest, and hot-swap the registry entry (Phase 5 lab save).
-	 * The manifest and code sidecars are untouched; subsequent spawns render
+	 * A prompt the cached manifest rejects is checked with agent.json from
+	 * disk, and both are swapped in when they agree. Otherwise the manifest is
+	 * untouched, and code sidecars always are; subsequent spawns render
 	 * and stamp the new prompt revision without a process restart. Throws
 	 * RegistryError when the on-disk document fails validation.
 	 */
