@@ -528,6 +528,33 @@ describe("re-run on reply", () => {
 		spawned.disposeAll();
 	});
 
+	test("an applied proposal closes its thread until an undo, also when the agent never resolved it", async () => {
+		const annotationId = await addAgentRequest("para-0", "Make it direct.");
+		const { spawned, launches } = spawningService();
+		const created = await spawned.createSession(AGENT, {
+			requestIds: [annotationId],
+		});
+		if (!created.ok) throw new Error("create failed");
+		const sessionId = created.state.sessionId;
+		await spawned.getSession(sessionId)!.propose(
+			"R1",
+			[{ op: "update_node", nodeId: "para-0", patch: { content: ["Be direct."] } }],
+			"Rewrite the opening.",
+		);
+		expect((await spawned.acceptProposal(sessionId, "R1"))?.ok).toBe(true);
+
+		expect(spawned.replyToRequest(sessionId, "R1", "More.")?.ok).toBe(false);
+		await Bun.sleep(0);
+		expect(launches).toHaveLength(1);
+		expect(spawned.getState(sessionId)!.requests[0]?.replies).toEqual([]);
+
+		expect((await spawned.undoAccepted(sessionId, "R1"))?.ok).toBe(true);
+		expect(spawned.replyToRequest(sessionId, "R1", "More.")?.ok).toBe(true);
+		await Bun.sleep(0);
+		expect(launches).toHaveLength(2);
+		spawned.disposeAll();
+	});
+
 	test("a rejected reply (closed thread) starts no turn", async () => {
 		const annotationId = await addAgentRequest("para-0", "Make it direct.");
 		const { spawned, launches } = spawningService();

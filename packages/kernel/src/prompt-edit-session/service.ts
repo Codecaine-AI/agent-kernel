@@ -1096,6 +1096,14 @@ export function createPromptEditSessionService(
 				const reopened = m.session.reopenForRerun(entry.alias);
 				if (!reopened.ok) return reopened;
 			}
+			// The session cannot see the review, so an applied request that the
+			// agent never resolved still looks open to it.
+			if (entry?.status === "proposal-ready" && review === "applied") {
+				return {
+					ok: false,
+					message: `${entry.alias} is already applied — its thread is closed.`,
+				};
+			}
 			const result = m.session.appendHumanReply(requestAlias, body);
 			if (!result.ok) return result;
 			// RE-RUN ON REPLY (header): the reply is now on the thread, so a new
