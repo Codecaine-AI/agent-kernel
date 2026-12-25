@@ -63,6 +63,7 @@ import {
 import type { AgentConfig } from "./spawn-pipeline/types";
 import type { SessionBindingInput } from "./spawn-pipeline/pi-session-factory";
 import { AgentManager, bindSpawnerTools, type AgentSpawnResult } from "./subagents";
+import { DEFAULT_MAX_BACKGROUND_AGENTS, normalizeBackgroundAgentLimit } from "./subagents/background-agent-limit";
 import { createDbTraceWriter, type KernelTraceWriter } from "./trace-writer";
 import { Effect, Schema } from "effect";
 
@@ -71,7 +72,7 @@ import { fromPromise, runPromise, runSync } from "./lib/run";
 
 // Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
 
-export const DEFAULT_MAX_BACKGROUND_AGENTS = 4;
+export { DEFAULT_MAX_BACKGROUND_AGENTS, normalizeBackgroundAgentLimit };
 export const DEFAULT_SESSION_BINDING_CUSTOM_TYPE = "agent-kernel:session-binding";
 
 export const KernelConcurrencyConfig = Schema.Struct({
@@ -242,12 +243,6 @@ export interface KernelInstance<TToolRuntime = unknown, TCalls = unknown> {
 	gate(name: string, opts: KernelGateOptions, checks: readonly GateCheckSpec[]): Promise<GateResult>;
 	setMaxBackgroundAgents(limit: number): void;
 	dispose(): void;
-}
-
-export function normalizeBackgroundAgentLimit(limit: number | undefined): number {
-	if (limit === undefined) return DEFAULT_MAX_BACKGROUND_AGENTS;
-	if (!Number.isFinite(limit)) return DEFAULT_MAX_BACKGROUND_AGENTS;
-	return Math.max(1, Math.floor(limit));
 }
 
 function defaultSessionBinding(opts: KernelSpawnOptions): SessionBindingInput {

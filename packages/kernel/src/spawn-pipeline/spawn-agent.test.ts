@@ -270,6 +270,58 @@ describe("spawnAgent", () => {
 		}
 	});
 
+	/** A kernel over the faux provider, and the options of a run that stores its session. */
+	async function fauxKernel(provider: string, extension: ExtensionFactory = () => {}) {
+		const faux = fauxProvider({ provider, models: [{ id: "worker" }] });
+		const catalogRoot = join(root, "catalog");
+		writeWorker(catalogRoot, `${provider}/worker`);
+		const kernel = createKernel({
+			id: provider,
+			db: handle.db,
+			catalog: { roots: [catalogRoot] },
+			sharedTools: () => [(pi) => { pi.registerProvider(faux.provider); }, extension],
+			piSessionsDir: join(root, "pi-sessions"),
+			piAgentDir: join(root, "pi-agent"),
+			logger: quietLogger,
+		});
+		const container = await kernel.container({ kind: "session", key: [provider] });
+		// Pi resolves the model before loading the provider extension.
+		const ctx = { model: faux.getModel() } as Partial<ExtensionContext> as ExtensionContext;
+		return { faux, kernel, ctx, options: { workingDir: root, sessionDir: root, containerId: container.id } };
+	}
+
+	test("a run without text on a reused session does not report the previous run's answer", async () => {
+		const { faux, kernel, ctx, options } = await fauxKernel("no-text-test");
+		faux.setResponses([
+			fauxAssistantMessage("previous answer"),
+			fauxAssistantMessage(""),
+			fauxAssistantMessage("never read"),
+		]);
+		try {
+			const reuse = { ...options, reuseExistingSession: true };
+			const first = await kernel.spawnAgent("worker", "Give the first answer.", ctx, reuse);
+			expect(first.responseText).toBe("previous answer");
+
+			const empty = await kernel.spawnAgent("worker", "Say nothing.", ctx, reuse);
+			expect({ sameSession: empty.piSessionId === first.piSessionId, aborted: empty.aborted, text: empty.responseText })
+				.toEqual({ sameSession: true, aborted: false, text: "" });
+
+			const controller = new AbortController();
+			const aborted = await kernel.spawnAgent("worker", "Stop early.", ctx, {
+				...reuse,
+				signal: controller.signal,
+				onSessionCreated: (session) => {
+					session.subscribe((event) => { if (event.type === "turn_start") controller.abort(); });
+				},
+			});
+			expect({ sameSession: aborted.piSessionId === first.piSessionId, aborted: aborted.aborted, text: aborted.responseText })
+				.toEqual({ sameSession: true, aborted: true, text: "" });
+		} finally {
+			await kernel.traceWriter.flush();
+			kernel.dispose();
+		}
+	});
+
 	describe("trace headers", () => {
 		let stub: TraceHeaderStub;
 		let kernel: KernelInstance;

@@ -123,8 +123,8 @@ const callNode = Effect.fnUntraced(function* <TCalls, K extends FnName<TCalls>>(
 			return yield* new KernelNodeError("unknown-function", `${name} is not a function of the configured call engine`);
 		}
 		const timeoutMs = opts.timeoutMs ?? calls.defaultTimeoutMs ?? DEFAULT_CALL_TIMEOUT_MS;
-		if (!isPositiveFinite(timeoutMs)) {
-			return yield* new KernelNodeError("invalid-request", `${name}: timeoutMs must be a positive finite number`);
+		if (!isPositiveFinite(timeoutMs) || timeoutMs > MAX_TIMER_DELAY_MS) {
+			return yield* new KernelNodeError("invalid-request", `${name}: timeoutMs must be a number > 0 and ≤ ${MAX_TIMER_DELAY_MS}`);
 		}
 		const reasoning = opts.reasoning ?? calls.reasoning ?? DEFAULT_CALL_REASONING;
 		if (!REASONING_LEVELS.includes(reasoning)) {
@@ -537,6 +537,9 @@ const callsConfigProblem = <TCalls>(calls: KernelCallsConfig<TCalls>): Effect.Ef
 	}
 	return Effect.void;
 };
+
+/** The longest delay setTimeout takes. A longer one fires at once. */
+const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 
 function isPositiveFinite(value: number): boolean {
 	return Number.isFinite(value) && value > 0;

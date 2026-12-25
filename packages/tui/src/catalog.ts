@@ -346,7 +346,12 @@ export async function loadCatalog(
 
 	const projectKernelFile = findProjectKernelFile(cwd);
 	if (projectKernelFile) {
-		const declared = readCatalogRoots(projectKernelFile);
+		let declared: string[] = [];
+		try {
+			declared = readCatalogRoots(projectKernelFile);
+		} catch (err) {
+			warnings.push(`project manifest could not be read (skipped): ${projectKernelFile}: ${flattenError(err)}`);
+		}
 		const roots = declared.filter((root) => {
 			if (existsSync(root)) return true;
 			warnings.push(`catalog root not found (skipped): ${root}`);

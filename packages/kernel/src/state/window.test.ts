@@ -233,6 +233,12 @@ describe("window — sizing strategies", () => {
 		expect(applyWindow(turnsOf(6), keepOne).elisionMarker).toBe("[turns 1–5 elided]");
 	});
 
+	test("a maxTurns below 1 keeps the live turn instead of breaking the window", () => {
+		const messages = turnsOf(2);
+		const windowed = applyWindow(messages, resolveWindowPolicy({ strategy: "turns", maxTurns: 0.5 }));
+		expect(windowed.messages.at(-1)).toEqual(messages.at(-1)!);
+	});
+
 	test.each([
 		["aborted", "aborted"],
 		["errored", "error"],

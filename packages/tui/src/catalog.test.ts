@@ -95,6 +95,16 @@ describe("catalog resolution", () => {
 		expect(resolved?.source).toBe("project");
 	});
 
+	test.each(["{", "null"])("a project kernel.json that holds %p degrades to a warning", async (content) => {
+		const projectDir = makeTempDir("tui-malformed-");
+		const kernelFile = join(projectDir, ".agent-kernel", "kernel.json");
+		mkdirSync(join(projectDir, ".agent-kernel"));
+		writeFileSync(kernelFile, content);
+		const listing = await listAgentsDetailed(projectDir, { genericRoot: fixturesCatalog });
+		expect(listing.agents.map((agent) => agent.name)).toContain("state-echo");
+		expect(listing.warnings).toEqual([expect.stringContaining(kernelFile)]);
+	});
+
 	test("one broken bundle degrades per-bundle, not per-layer", async () => {
 		const projectDir = makeTempDir("tui-isolate-");
 		const catalogDir = join(projectDir, "catalog");

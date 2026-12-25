@@ -15,10 +15,10 @@ import type {
 	TraceWriterSink,
 } from "./types";
 import { invariant } from "../lib/invariant";
+import { normalizeBackgroundAgentLimit } from "./background-agent-limit";
 
 // Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
 
-const DEFAULT_MAX_CONCURRENT = 4;
 const DEFAULT_SUBAGENT_LINK_CUSTOM_TYPE = "agent-kernel:subagent-link";
 
 export interface AgentSpawnResult {
@@ -86,6 +86,13 @@ interface SpawnArgs {
 	parentRunCtx: RunContext | undefined;
 }
 
+/** How a started agent ended. */
+type RunOutcome =
+	| { status: "completed" | "aborted"; responseText: string; session: AgentSpawnResult["session"] }
+	| { status: "error"; error: string };
+
+const errorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
 export class AgentManager {
 	private agents = new Map<string, AgentRecord>();
 	private cleanupInterval: ReturnType<typeof setInterval>;
@@ -115,14 +122,14 @@ export class AgentManager {
 
 	constructor(
 		onComplete?: OnAgentComplete,
-		maxConcurrent = DEFAULT_MAX_CONCURRENT,
+		maxConcurrent?: number,
 		onStart?: OnAgentStart,
 		deps?: AgentManagerDeps,
 	) {
 		invariant(deps?.spawnAgent, "AgentManager requires a spawnAgent adapter");
 		this.onComplete = onComplete;
 		this.onStart = onStart;
-		this.maxConcurrent = maxConcurrent;
+		this.maxConcurrent = normalizeBackgroundAgentLimit(maxConcurrent);
 		this.spawnAgent = deps.spawnAgent;
 		this.subagentLinkCustomType =
 			deps.subagentLinkCustomType ?? DEFAULT_SUBAGENT_LINK_CUSTOM_TYPE;
@@ -131,7 +138,7 @@ export class AgentManager {
 	}
 
 	setMaxConcurrent(n: number): void {
-		this.maxConcurrent = Math.max(1, n);
+		this.maxConcurrent = normalizeBackgroundAgentLimit(n);
 		this.drainQueue();
 	}
 
@@ -187,7 +194,12 @@ export class AgentManager {
 			return id;
 		}
 
-		this.startAgent(id, record, args);
+		try {
+			this.startAgent(record, args);
+		} catch (err) {
+			this.drainQueue();
+			throw err;
+		}
 		return id;
 	}
 
@@ -207,32 +219,44 @@ export class AgentManager {
 		return record;
 	}
 
-	private startAgent(
-		id: string,
-		record: AgentRecord,
-		{ ctx, agentName, prompt, options, parentRunCtx }: SpawnArgs,
-	): void {
+	/** Starts an agent. When the start itself throws, ends the agent as an error and rethrows. */
+	private startAgent(record: AgentRecord, args: SpawnArgs): void {
 		record.status = "running";
 		record.startedAt = Date.now();
-		if (options.isBackground) this.runningBackground++;
-		this.onStart?.(record);
+		if (record.isBackground) this.runningBackground++;
 
 		// Track the abort listener so the completion path can remove it: a
 		// long-lived coordinator signal would otherwise accrue one listener
 		// (and one retained record closure) per dispatched child.
 		let detachAbortListener: (() => void) | undefined;
-		if (options.signal) {
-			if (options.signal.aborted) {
+		const end = (outcome: RunOutcome) => {
+			detachAbortListener?.();
+			this.endAgent(record, outcome);
+		};
+		try {
+			this.onStart?.(record);
+			const { signal } = args.options;
+			if (signal?.aborted) {
 				record.abortController?.abort();
-			} else {
-				const signal = options.signal;
+			} else if (signal) {
 				const onAbort = () => record.abortController?.abort();
 				signal.addEventListener("abort", onAbort, { once: true });
 				detachAbortListener = () =>
 					signal.removeEventListener("abort", onAbort);
 			}
+			this.launchRun(record, args, end);
+		} catch (err) {
+			end({ status: "error", error: errorMessage(err) });
+			throw err;
 		}
+	}
 
+	/** Calls the spawn adapter and gives the run's outcome to `end`. */
+	private launchRun(
+		record: AgentRecord,
+		{ ctx, agentName, prompt, options, parentRunCtx }: SpawnArgs,
+		end: (outcome: RunOutcome) => void,
+	): void {
 		const parentPiSessionUuid =
 			options.parentPiSessionUuid ?? ctx.sessionManager.getSessionId();
 		const adapterOptions: AgentSpawnOptions = {
@@ -287,42 +311,46 @@ export class AgentManager {
 			onTurnEnd: options.onTurnEnd,
 		};
 
-		const promise = this.spawnAgent(agentName, prompt, ctx, adapterOptions)
-			.then(({ responseText, session, aborted }) => {
-				if (record.status !== "stopped") {
-					record.status = aborted ? "aborted" : "completed";
-				}
-				record.result = responseText;
-				record.session = session;
-				record.completedAt ??= Date.now();
-				detachAbortListener?.();
-				this.settleCompletion(record);
-
-				if (options.isBackground) {
-					this.runningBackground--;
-					this.onComplete?.(record);
-					this.drainQueue();
-				}
-				return responseText;
-			})
-			.catch((err) => {
-				if (record.status !== "stopped") {
-					record.status = "error";
-				}
-				record.error = err instanceof Error ? err.message : String(err);
-				record.completedAt ??= Date.now();
-				detachAbortListener?.();
-				this.settleCompletion(record);
-
-				if (options.isBackground) {
-					this.runningBackground--;
-					this.onComplete?.(record);
-					this.drainQueue();
-				}
-				return "";
+		record.promise = this.spawnAgent(agentName, prompt, ctx, adapterOptions)
+			.then(
+				({ responseText, session, aborted }): RunOutcome => ({
+					status: aborted ? "aborted" : "completed",
+					responseText,
+					session,
+				}),
+			)
+			.catch((err): RunOutcome => ({ status: "error", error: errorMessage(err) }))
+			.then((outcome) => {
+				end(outcome);
+				this.drainQueue();
+				return outcome.status === "error" ? "" : outcome.responseText;
 			});
+	}
 
-		record.promise = promise;
+	/**
+	 * The one end of a started agent: settles its waiters, gives its slot back
+	 * and calls onComplete, each exactly once. It never throws. The caller
+	 * drains the queue.
+	 */
+	private endAgent(record: AgentRecord, outcome: RunOutcome): void {
+		// A stopped agent stays stopped, whatever its run returned.
+		if (record.status !== "stopped") record.status = outcome.status;
+		if (outcome.status === "error") {
+			record.error = outcome.error;
+		} else {
+			record.result = outcome.responseText;
+			record.session = outcome.session;
+		}
+		record.completedAt ??= Date.now();
+		this.settleCompletion(record);
+		if (!record.isBackground) return;
+		this.runningBackground--;
+		try {
+			this.onComplete?.(record);
+		} catch (err) {
+			// The callback's own failure says nothing about the agent's run.
+			console.error(`AgentManager onComplete failed for "${record.type}":`, err);
+		}
 	}
 
 	/** Resolve the record's completion deferred (idempotent). */
@@ -354,7 +382,12 @@ export class AgentManager {
 			const next = this.queue.shift()!;
 			const record = this.agents.get(next.id);
 			if (!record || record.status !== "queued") continue;
-			this.startAgent(next.id, record, next.args);
+			try {
+				this.startAgent(record, next.args);
+			} catch {
+				// startAgent recorded the failure on this record. The spawn() caller
+				// is gone, and the agent that freed the slot did not fail.
+			}
 		}
 	}
 
@@ -482,10 +515,10 @@ export class AgentManager {
 			this.drainQueue();
 			const pending = [...this.agents.values()]
 				.filter((r) => r.status === "running" || r.status === "queued")
-				.map((r) => r.promise)
-				.filter(Boolean);
+				// Not record.promise: a queued agent has none until it starts.
+				.flatMap((r) => this.completionWaiters.get(r.id)?.promise ?? []);
 			if (pending.length === 0) break;
-			await Promise.allSettled(pending);
+			await Promise.all(pending);
 		}
 	}
 

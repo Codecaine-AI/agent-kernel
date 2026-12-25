@@ -140,8 +140,9 @@ export const decideRequestCheck = (
 	ctx: ModelNodeContext,
 	state: DecisionState,
 	questions: Record<string, DecisionQuestion>,
+	name?: { value: unknown },
 ): Effect.Effect<void, KernelDecideValidationError> =>
-	Effect.suspend(() => deciderFor(ctx).validate(state, questions, {})).pipe(Effect.asVoid);
+	Effect.suspend(() => deciderFor(ctx).validate(state, questions, {}, name)).pipe(Effect.asVoid);
 
 // ── per-kernel decider ─────────────────────────────────────────────────────────
 
@@ -156,7 +157,7 @@ interface ResolvedDecideConfig {
 }
 
 interface Decider {
-	/** `name` is checked only when given (kernel.decide always gives it; gate pre-validation has none yet). */
+	/** `name` is checked only when given (kernel.decide and gate pre-validation always give it). */
 	validate(
 		state: DecisionState,
 		questions: unknown,

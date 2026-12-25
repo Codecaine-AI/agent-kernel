@@ -555,11 +555,28 @@ describe("kernel.call", () => {
 		const engine = createFakeCallEngine<TestClient>({ functions: ["Extract"], respond: () => fakeOk(VALUE) });
 		const withDefault = await createTempKernel<TestClient>({ calls: { engine }, models: { defaults: { call: FAKE_CALL_MODEL_REF } } });
 		const withoutModel = await createTempKernel<TestClient>({ calls: { engine } });
+		// The kernel is still created: each call can pass its own valid timeout.
+		const longDefault = await createTempKernel<TestClient>({
+			calls: { engine, defaultTimeoutMs: 2 ** 31 },
+			models: { defaults: { call: FAKE_CALL_MODEL_REF } },
+		});
 		try {
 			const cases: Array<{ name: string; code: KernelNodeError["code"]; run: () => Promise<unknown> }> = [
 				{ name: "unknown function", code: "unknown-function", run: () => withDefault.kernel.call("Summarize", ["t", 1]) },
 				{ name: "no model", code: "invalid-request", run: () => withoutModel.kernel.call("Extract", ["n"]) },
 				{ name: "zero timeout", code: "invalid-request", run: () => withDefault.kernel.call("Extract", ["n"], { timeoutMs: 0 }) },
+				// setTimeout takes at most 2 ** 31 - 1 ms; a longer delay fires at once.
+				{ name: "timeout past the timer limit", code: "invalid-request", run: () => withDefault.kernel.call("Extract", ["n"], { containerId: withDefault.tempDb.containerId, timeoutMs: 2 ** 31 }) },
+				{
+					name: "timeout past the date range",
+					code: "invalid-request",
+					run: () => withDefault.kernel.call("Extract", ["n"], { containerId: withDefault.tempDb.containerId, timeoutMs: Number.MAX_SAFE_INTEGER }),
+				},
+				{
+					name: "default timeout past the timer limit",
+					code: "invalid-request",
+					run: () => longDefault.kernel.call("Extract", ["n"], { containerId: longDefault.tempDb.containerId }),
+				},
 				{
 					name: "unknown parent run",
 					code: "unknown-parent-run",
@@ -570,15 +587,22 @@ describe("kernel.call", () => {
 				const error = await rejection(c.run(), KernelNodeError);
 				expect({ name: c.name, code: error.code }).toEqual({ name: c.name, code: c.code });
 			}
-			for (const { tempDb } of [withDefault, withoutModel]) {
+			for (const { tempDb } of [withDefault, withoutModel, longDefault]) {
 				for (const table of ["pi_agent_sessions", "agent_runs", "trace_events", "trace_blobs"]) {
 					expect({ table, rows: countRows(tempDb.db, table) }).toEqual({ table, rows: 0 });
 				}
 			}
 			expect(engine.invocations).toHaveLength(0);
+			// A valid timeout of its own gets the call past the check, to the unknown model of this kernel.
+			const accepted = await rejection(
+				longDefault.kernel.call("Extract", ["n"], { containerId: longDefault.tempDb.containerId, timeoutMs: 1_000 }),
+				KernelCallError,
+			);
+			expect(accepted.failure.kind).toBe("route");
 		} finally {
 			withDefault.cleanup();
 			withoutModel.cleanup();
+			longDefault.cleanup();
 		}
 	});
 

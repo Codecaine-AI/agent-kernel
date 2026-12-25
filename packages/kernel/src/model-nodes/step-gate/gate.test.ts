@@ -394,6 +394,22 @@ describe("kernel.gate validation", () => {
 		expect(countRows(db, "trace_events")).toBe(0);
 	});
 
+	test("a decide check with a blank name is rejected before gate_start", async () => {
+		const { db, containerId } = temp.tempDb;
+		let stepRan = false;
+		const rejected = await rejectionOf(
+			temp.kernel.gate("blank", { containerId }, [
+				stepCheck("first", () => {
+					stepRan = true;
+					return true;
+				}),
+				{ kind: "decide", name: " ", state: { text: "cast" }, questions: { cast_ok: boolQuestion() } },
+			]),
+		);
+		expect(rejected).toBeInstanceOf(KernelDecideValidationError);
+		expect({ stepRan, calls: engine.calls, rows: countRows(db, "trace_events") }).toEqual({ stepRan: false, calls: 0, rows: 0 });
+	});
+
 	test("invalid decide-check questions are rejected before gate_start", async () => {
 		const { db, containerId } = temp.tempDb;
 		const rejected = await rejectionOf(
