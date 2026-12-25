@@ -2,7 +2,7 @@
  * Read API helpers — container-first. All reads are keyed by containerId;
  * there is no app-session identity in this package.
  */
-import { and, asc, count, desc, eq, exists, gt, inArray, max, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, gt, inArray, max, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 
 import type { KernelDatabase } from "../client";
@@ -60,6 +60,9 @@ export const KernelTraceDeleteResult = Schema.Struct({
   deleted: Schema.mutableKey(Schema.Struct({ traceEvents: Schema.mutableKey(Schema.Number), agentRuns: Schema.mutableKey(Schema.Number), piAgentSessions: Schema.mutableKey(Schema.Number), containers: Schema.mutableKey(Schema.Number) }))
 })
 export type KernelTraceDeleteResult = typeof KernelTraceDeleteResult.Type
+
+/** How many containers a subtree read walks when the caller sets no limit. */
+const DEFAULT_TREE_CONTAINERS = 500;
 
 function clampLimit(limit: number | undefined, fallback: number, max: number): number {
   if (limit === undefined || !Number.isFinite(limit)) return fallback;
@@ -162,10 +165,15 @@ export async function listSessionContainersWithStats(
 		]),
 	);
 
+	const treeLatest = readTreeLatestEventAt(
+		db,
+		rows.filter((row) => row.hasChildren).map((row) => row.id),
+	);
+
 	return rows.map(({ hasChildren, ...container }) => {
 		const stats = eventStatsByContainer.get(container.id);
 		const latestEventAt = hasChildren
-			? readLatestEventAt(db, readContainerTree(db, container.id).map((row) => row.id))
+			? treeLatest.get(container.id) ?? null
 			: stats?.latestEventAt ?? null;
 		return {
 			container,
@@ -190,7 +198,7 @@ function readContainerTree(
   rootContainerId: string,
   limit?: number,
 ): Container[] {
-  const maxContainers = clampLimit(limit, 500, 5000);
+  const maxContainers = clampLimit(limit, DEFAULT_TREE_CONTAINERS, 5000);
   const selection = containerSelection(db);
   const root = db
     .select(selection)
@@ -234,6 +242,46 @@ function readLatestEventAt(db: KernelDatabase, containerIds: string[]): string |
     .where(inArray(traceEvents.containerId, containerIds))
     .get();
   return row?.latestEventAt ?? null;
+}
+
+/**
+ * The latest event timestamp in the subtree of each root, in one statement.
+ * The walk of one root stops one row past the default tree limit. Only a
+ * subtree over that limit goes through readContainerTree, which decides
+ * which containers count.
+ */
+function readTreeLatestEventAt(
+  db: KernelDatabase,
+  rootIds: string[],
+): Map<string, string | null> {
+  if (rootIds.length === 0) return new Map();
+  const rows = db.all<{ id: string; stats: string }>(sql`
+    SELECT root.id AS id, (
+      WITH RECURSIVE tree(id) AS (
+        SELECT root.id
+        UNION
+        SELECT child.id FROM tree
+        JOIN containers AS child ON child.parent_container_id = tree.id
+        LIMIT ${DEFAULT_TREE_CONTAINERS + 1}
+      )
+      SELECT json_array(count(*), max((
+        SELECT max(event.timestamp) FROM trace_events AS event
+        WHERE event.container_id = tree.id
+      ))) FROM tree
+    ) AS stats
+    FROM containers AS root
+    WHERE ${inArray(sql`root.id`, rootIds)}`);
+  return new Map(
+    rows.map(({ id, stats }) => {
+      const [size, latest] = JSON.parse(stats) as [number, string | null];
+      return [
+        id,
+        size > DEFAULT_TREE_CONTAINERS
+          ? readLatestEventAt(db, readContainerTree(db, id).map((row) => row.id))
+          : latest,
+      ];
+    }),
+  );
 }
 
 /**

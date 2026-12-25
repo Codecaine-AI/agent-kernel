@@ -189,6 +189,36 @@ describe("createContainerReadService", () => {
 		expect(list.trace_sessions[0]).toMatchObject({ id: "node-1", ...expected });
 	});
 
+	test("session list and detail agree on a subtree over the 500 container limit", async () => {
+		const walked = "2026-10-07T12:00:01.000Z";
+		const beyondLimit = "2026-10-07T12:00:02.000Z";
+		const child = (index: number) => `child-${String(index).padStart(3, "0")}`;
+		await upsertContainer(handle.db, {
+			id: "root", kernelId: "demo", kind: "session", appKey: ["root"], createdAt: NOW,
+		});
+		for (let index = 0; index < 500; index += 1) {
+			await upsertContainer(handle.db, {
+				id: child(index),
+				kernelId: "demo",
+				kind: "node",
+				appKey: [child(index)],
+				parentContainerId: "root",
+				createdAt: `2026-10-07T12:00:00.${String(index).padStart(3, "0")}Z`,
+			});
+		}
+		await insertTraceEventsBatch(handle.db, [
+			createPiTurnStartEvent({ containerId: child(498) }, { turnNumber: 1, timestamp: walked }),
+			createPiTurnStartEvent({ containerId: child(499) }, { turnNumber: 1, timestamp: beyondLimit }),
+		]);
+
+		const service = createContainerReadService({ db: handle.db });
+		const list = await service.listSessionContainers();
+		const detail = await service.getContainerTrace("root");
+
+		expect(detail?.session.updatedAt).toBe(walked);
+		expect(list.trace_sessions[0]?.updatedAt).toBe(walked);
+	});
+
 	test("listSessionContainers filters by kind, engine and runId", async () => {
 		const db = handle.db;
 		const rows = [
