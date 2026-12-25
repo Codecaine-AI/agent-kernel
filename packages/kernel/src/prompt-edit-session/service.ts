@@ -101,7 +101,7 @@ import {
 	type LaunchedPromptEditSession,
 	type LaunchPromptEditSessionFailure,
 } from "./launch";
-import type { PromptEditSession } from "./session";
+import { setAppliedLookup, type PromptEditSession } from "./session";
 import type {
 	PromptEditProposal,
 	PromptEditRequestEntry,
@@ -798,6 +798,10 @@ export function createPromptEditSessionService(
 				pendingRerunAliases: new Set(),
 				disposed: false,
 			};
+			setAppliedLookup(
+				launch.session,
+				(alias) => m.review.get(alias) === "applied",
+			);
 			// Forward session events enriched with the review overlay, so the
 			// wire always carries DTO-shaped requests/proposals.
 			m.unsubscribeSession = launch.session.subscribe((event) => {

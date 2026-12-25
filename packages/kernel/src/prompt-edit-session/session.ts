@@ -169,6 +169,21 @@ export interface PromptEditSession {
 	addRequest(input: PromptEditRequestInput): AddPromptEditNoteResult;
 }
 
+/** Per session: tells whether the review applied the proposal of an alias. */
+const appliedLookups = new WeakMap<PromptEditSession, (alias: string) => boolean>();
+
+/**
+ * Lets the session service, which owns the review state, stop the agent from
+ * declining a request whose proposal is applied. Module-internal: the barrel
+ * does not export it.
+ */
+export function setAppliedLookup(
+	session: PromptEditSession,
+	isApplied: (alias: string) => boolean,
+): void {
+	appliedLookups.set(session, isApplied);
+}
+
 let sessionCounter = 0;
 
 export function createPromptEditSession(
@@ -404,6 +419,13 @@ export function createPromptEditSession(
 				};
 			}
 		} else if (entry.proposalId) {
+			// An applied proposal must stay staged: undo makes it acceptable again.
+			if (appliedLookups.get(session)?.(entry.alias)) {
+				return {
+					ok: false,
+					message: `The human already applied the proposal for ${entry.alias} — it can no longer be declined. Resolve it done.`,
+				};
+			}
 			// Declining discards the staged proposal; Phase 1 allows that only
 			// for the most recently staged one (clean revert).
 			const latest = stagedProposals[stagedProposals.length - 1];
@@ -624,7 +646,7 @@ export function createPromptEditSession(
 		return { ok: true, request: entry };
 	}
 
-	return {
+	const session: PromptEditSession = {
 		id,
 		targetAgent: options.targetAgent,
 		baseHash,
@@ -649,6 +671,7 @@ export function createPromptEditSession(
 		discardProposal,
 		addRequest,
 	};
+	return session;
 }
 
 function diagnosticKey(diagnostic: PromptDiagnostic): string {

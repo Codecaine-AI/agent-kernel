@@ -35,6 +35,7 @@ import {
 	type PromptEditSessionStreamEvent,
 } from "./service";
 import type { LaunchedPromptEditSession } from "./launch";
+import { toolResolveRequest } from "./tools";
 
 const AGENT = "prompt-edit-service-agent";
 const DOC_ID = "prompt-edit-service-doc";
@@ -832,6 +833,29 @@ describe("undoAccepted", () => {
 		const reaccepted = await service.acceptProposal(sessionId, "R2");
 		expect(reaccepted?.ok).toBe(true);
 		if (reaccepted?.ok) expect(reaccepted.hash).toBe(second.hash);
+	});
+
+	test("the agent cannot decline an applied proposal, so an undo still re-opens the accept", async () => {
+		const { sessionId, session } = await sessionWithTwoProposals();
+		await service.acceptProposal(sessionId, "R1");
+		await service.acceptProposal(sessionId, "R2");
+		const decline = () =>
+			toolResolveRequest(session, {
+				alias: "R2",
+				outcome: "declined",
+				note: "The base moved.",
+			});
+
+		const refused = decline();
+		expect((await service.undoAccepted(sessionId, "R2"))?.ok).toBe(true);
+		expect(service.getState(sessionId)!.nextAcceptAlias).toBe("R2");
+		expect(refused.isError).toBe(true);
+		expect((await service.acceptProposal(sessionId, "R2"))?.ok).toBe(true);
+
+		// Undone, the proposal is only staged again, and a decline discards it.
+		await service.undoAccepted(sessionId, "R2");
+		expect(decline().isError).toBeUndefined();
+		expect(session.proposals().map((proposal) => proposal.requestAlias)).toEqual(["R1"]);
 	});
 
 	test("undoing a never-applied request is typed", async () => {
