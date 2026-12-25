@@ -197,7 +197,7 @@ const validateChecks = Effect.fnUntraced(function* (
 
 /**
  * A decide check asks bool questions only (its result needs pass/fail/abstain)
- * and must pass decide's own validation (state, questions with thresholds
+ * and must pass decide's own validation (name, state, questions with thresholds
  * merged, timeoutMs), so decide cannot reject it for validation mid-gate.
  */
 const decideCheckIssues = Effect.fnUntraced(function* (ctx: ModelNodeContext, check: DecideCheck) {
@@ -214,7 +214,7 @@ const decideCheckIssues = Effect.fnUntraced(function* (ctx: ModelNodeContext, ch
 	}
 	if (issues.length > 0) return issues;
 	const decideIssues = callOptionIssues({ timeoutMs: check.timeoutMs });
-	const validation = yield* Effect.result(decideRequestCheck(ctx, check.state, check.questions));
+	const validation = yield* Effect.result(decideRequestCheck(ctx, check.state, check.questions, { value: check.name }));
 	if (validation._tag === "Failure") decideIssues.unshift(...validation.failure.issues);
 	return decideIssues.map((issue) => `check "${check.name}": ${issue}`);
 });
