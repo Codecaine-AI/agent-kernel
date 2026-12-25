@@ -30,8 +30,14 @@ export function subscribeToSession<TSession extends KernelAgentSessionLike>(
 	let turnCount = 0;
 	let softLimitReached = false;
 	let turnLimitAborted = false;
+	/** Streamed text of the message in progress. */
 	let currentText = "";
-	let lastAssistantText = "";
+	/** The last text of an ended message of this run. */
+	let lastText = "";
+	const endMessage = (wholeText = "") => {
+		lastText = currentText.trim() || wholeText || lastText;
+		currentText = "";
+	};
 	let started = false;
 	const cancelledBeforeAgentStart = () => !started && opts.signal?.aborted === true;
 
@@ -65,15 +71,18 @@ export function subscribeToSession<TSession extends KernelAgentSessionLike>(
 				}
 			}
 		}
-		if (event.type === "message_start") currentText = "";
+		if (event.type === "message_start") endMessage();
 		const evt = event as any;
 		if (
 			evt.type === "message_update" &&
 			evt.assistantMessageEvent?.type === "text_delta"
 		) {
 			currentText += evt.assistantMessageEvent.delta;
-			lastAssistantText = currentText;
 			opts.onTextDelta?.(evt.assistantMessageEvent.delta);
+		}
+		if (event.type === "message_end") {
+			// A provider can send a whole message without deltas.
+			endMessage(evt.message ? getLastAssistantText({ messages: [evt.message] }) : "");
 		}
 		// Tool activity counts the agent's own tool calls; calls a tool makes
 		// (codemode nested calls, marked with parentToolCallId) are not the
@@ -98,9 +107,9 @@ export function subscribeToSession<TSession extends KernelAgentSessionLike>(
 		cleanupAbort,
 		cancelledBeforeAgentStart,
 		readResult: () => ({
-			responseText:
-				lastAssistantText.trim() ||
-				(cancelledBeforeAgentStart() ? "" : getLastAssistantText(session)),
+			// Never read session.messages here: a reused session holds the
+			// answers of its earlier runs, and can rebuild that list.
+			responseText: currentText.trim() || lastText,
 			session,
 			aborted: turnLimitAborted || opts.signal?.aborted === true,
 		}),

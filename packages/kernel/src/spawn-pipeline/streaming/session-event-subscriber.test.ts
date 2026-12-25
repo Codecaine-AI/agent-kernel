@@ -71,6 +71,83 @@ describe("subscribeToSession", () => {
 		}
 	});
 
+	describe("the text of a run on a session with an earlier answer", () => {
+		const assistant = (text: string) => ({ role: "assistant", content: [{ type: "text", text }] });
+		const delta = (text: string) => ({
+			type: "message_update",
+			assistantMessageEvent: { type: "text_delta", delta: text },
+		});
+		type Fake = ReturnType<typeof fakeSession>;
+		const cases: Array<{ name: string; aborted?: boolean; expected: string; run: (fake: Fake) => void }> = [
+			{
+				name: "an empty run after the session rebuilt its messages with an edited earlier answer",
+				expected: "",
+				run: ({ session, emit }) => {
+					session.messages = [assistant("previous answer, edited"), assistant("")];
+					emit({ type: "message_start" });
+					emit({ type: "message_end", message: assistant("") });
+				},
+			},
+			{
+				name: "a text that arrives without deltas, in a message object the session already held",
+				expected: "whole answer",
+				run: ({ session, emit }) => {
+					emit({ type: "message_start" });
+					const message = Object.assign(session.messages[0], assistant("whole answer"));
+					emit({ type: "message_end", message });
+				},
+			},
+			{
+				name: "a final text without deltas after a streamed one",
+				expected: "final answer",
+				run: ({ emit }) => {
+					emit({ type: "message_start" });
+					emit(delta("let me look"));
+					emit({ type: "message_end", message: assistant("let me look") });
+					emit({ type: "message_start" });
+					emit({ type: "message_end", message: { role: "toolResult", content: [{ type: "text", text: "file" }] } });
+					emit({ type: "message_start" });
+					emit({ type: "message_end", message: assistant("final answer") });
+				},
+			},
+			{
+				name: "a last message that streams only a line break after a streamed answer",
+				expected: "the answer",
+				run: ({ session, emit }) => {
+					for (const text of ["the answer", "\n"]) {
+						session.messages.push(assistant(text));
+						emit({ type: "message_start" });
+						emit(delta(text));
+						emit({ type: "message_end", message: assistant(text) });
+					}
+				},
+			},
+			{
+				name: "a cancel in the middle of a message",
+				aborted: true,
+				expected: "partial te",
+				run: ({ emit }) => {
+					emit({ type: "message_start" });
+					emit(delta("partial "));
+					emit(delta("te"));
+					emit({ type: "message_end", message: assistant("") });
+				},
+			},
+		];
+		test.each(cases)("$name", ({ run, expected, aborted }) => {
+			const fake = fakeSession();
+			fake.session.messages.push(assistant("previous answer"));
+			const controller = new AbortController();
+			const sub = subscribeToSession(fake.session, { signal: controller.signal }, undefined);
+			fake.emit({ type: "agent_start" });
+			run(fake);
+			if (aborted) controller.abort();
+			expect(sub.readResult()).toMatchObject({ responseText: expected, aborted: aborted === true });
+			sub.unsub();
+			sub.cleanupAbort();
+		});
+	});
+
 	test("onToolActivity ignores nested calls", () => {
 		const { session, emit } = fakeSession();
 		const activity: Array<{ type: "start" | "end"; toolName: string }> = [];
