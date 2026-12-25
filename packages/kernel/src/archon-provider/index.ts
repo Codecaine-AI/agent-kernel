@@ -267,6 +267,55 @@ export function traceTagsFromEnv(env: Record<string, string | undefined>): Trace
 	return tags;
 }
 
+/**
+ * Records in `ends` where each `{` that is outside a string, read from `start`,
+ * closes (-1 when it does not). It stops where `start` closes, or at a
+ * backslash outside a string, which no JSON has.
+ */
+function matchBraces(text: string, start: number, ends: Map<number, number>): void {
+	const open: number[] = [];
+	let inString = false;
+	for (let i = start; i < text.length; i += 1) {
+		const char = text[i];
+		if (inString) {
+			if (char === "\\") i += 1;
+			else if (char === '"') inString = false;
+		} else if (char === '"') inString = true;
+		else if (char === "\\") return;
+		else if (char === "{") {
+			ends.set(i, -1);
+			open.push(i);
+		} else if (char === "}") {
+			ends.set(open.pop()!, i);
+			if (open.length === 0) return;
+		}
+	}
+}
+
+/**
+ * The last balanced JSON object in `text`, for a reply with a `}` in the prose
+ * after its JSON. Linear: a pass covers every brace it reads outside a string,
+ * so at most 2 passes, one inside a string and one outside, read a character.
+ */
+function lastBalancedObject(text: string): Record<string, unknown> | undefined {
+	const ends = new Map<number, number>();
+	let last: Record<string, unknown> | undefined;
+	let start = text.indexOf("{");
+	while (start >= 0) {
+		if (!ends.has(start)) matchBraces(text, start, ends);
+		const end = ends.get(start) ?? -1;
+		if (end >= 0) {
+			try {
+				last = JSON.parse(text.slice(start, end + 1)) as Record<string, unknown>;
+			} catch {
+				// Braces in prose, or a broken object. An object inside it is not the answer.
+			}
+		}
+		start = text.indexOf("{", (end >= 0 ? end : start) + 1);
+	}
+	return last;
+}
+
 /** The last JSON object in `text`, or undefined when it holds none. */
 export function lastJsonObject(text: string): Record<string, unknown> | undefined {
 	const end = text.lastIndexOf("}");
@@ -281,7 +330,7 @@ export function lastJsonObject(text: string): Record<string, unknown> | undefine
 		}
 		if (start === 0) break;
 	}
-	return undefined;
+	return lastBalancedObject(text);
 }
 
 /**

@@ -25,6 +25,7 @@ import {
 	archonKernel,
 	createAgentKernelProvider,
 	createArchonKernel,
+	lastJsonObject,
 	type AgentKernelChunk,
 	type AgentKernelSendQueryOptions,
 } from "./index";
@@ -284,6 +285,24 @@ describe("Archon provider", () => {
 		expect(result.structuredOutput).toEqual({ echo: "hello" });
 		expect(result.sessionId).toBeString();
 		expect(result.isError).toBeUndefined();
+	});
+
+	test.each([
+		['{"echo":"x"}\nI kept the {name} placeholder.', { echo: "x" }],
+		['Use {name}: {"a":{"b":"} {"}} done :-}', { a: { b: "} {" } }],
+		['First {"echo":"x"}, then {"echo":"y"} and {name}.', { echo: "y" }],
+		['Open { and "quoted {" text, then {"echo":"x"}', { echo: "x" }],
+		// A broken object does not count as the object inside it.
+		['{"a":{"echo":"x"},}', undefined],
+		["{name} only", undefined],
+	])("the last JSON object of %p", (text, expected) => {
+		expect(lastJsonObject(text)).toEqual(expected);
+	});
+
+	// One scan to the end of the text per open brace would take minutes here.
+	test.each(["{", '{"', '{\\"', '"{'])("many unmatched %p before the answer do not slow the search down", (unmatched) => {
+		const text = `${unmatched.repeat(400_000)}\n"\n{"echo":"x"} and {name}`;
+		expect(lastJsonObject(text)).toEqual({ echo: "x" });
 	});
 
 	test("a bundle that answers in prose gives no structured output after 1 model request, so the enforced node fails", async () => {
