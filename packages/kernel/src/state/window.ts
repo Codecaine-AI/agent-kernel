@@ -40,7 +40,7 @@ export function resolveWindowPolicy(
 	return {
 		strategy: policy.strategy ?? DEFAULT_WINDOW.strategy,
 		maxTurns:
-			policy.maxTurns !== undefined && policy.maxTurns > 0
+			policy.maxTurns !== undefined && policy.maxTurns >= 1
 				? Math.floor(policy.maxTurns)
 				: DEFAULT_WINDOW.maxTurns,
 		maxTokens:
