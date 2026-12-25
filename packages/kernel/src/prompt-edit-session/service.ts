@@ -668,6 +668,20 @@ export function createPromptEditSessionService(
 		}
 	}
 
+	/** The refusal for an agent that already has a live session, else null. */
+	function agentBusy(targetAgent: string): CreatePromptEditSessionFailure | null {
+		const holder = [...sessions.values()].find(
+			(candidate) => candidate.targetAgent === targetAgent,
+		);
+		if (!holder) return null;
+		return {
+			ok: false,
+			reason: "agent-busy",
+			targetAgent,
+			sessionId: holder.session.id,
+		};
+	}
+
 	/**
 	 * The one save behind accept and undo. `committed` on a failed save means
 	 * prompt.json already holds the document, so the edit counts as saved: the
@@ -733,17 +747,8 @@ export function createPromptEditSessionService(
 			// a base the first invalidates on its first accept — refusing here is
 			// cheaper than bouncing the agent's work later. dispose() is the
 			// escape hatch; other agents are unaffected.
-			const busy = [...sessions.values()].find(
-				(candidate) => candidate.targetAgent === targetAgent,
-			);
-			if (busy) {
-				return {
-					ok: false,
-					reason: "agent-busy",
-					targetAgent,
-					sessionId: busy.session.id,
-				};
-			}
+			const busy = agentBusy(targetAgent);
+			if (busy) return busy;
 
 			const registry = await opts.registry();
 			const launch = await launchPromptEditSession({
@@ -764,6 +769,11 @@ export function createPromptEditSessionService(
 					: {}),
 			});
 			if (!launch.ok) return launch;
+			// Another create for this agent may have opened its session during the
+			// awaits above. Nothing awaits from here to sessions.set, so the first
+			// one to get here holds the agent and a failed one never does.
+			const openedMeanwhile = agentBusy(targetAgent);
+			if (openedMeanwhile) return openedMeanwhile;
 
 			const m: ManagedSession = {
 				session: launch.session,

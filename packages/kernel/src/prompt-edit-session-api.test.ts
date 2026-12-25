@@ -253,6 +253,51 @@ describe("create / read routes", () => {
 		).toBe(201);
 	});
 
+	test("two creates at once open one session; the other answers 409 with its id", async () => {
+		await addAgentRequest("Sharpen the opening.");
+		const create = () => post(`/kernel/catalog/agents/${AGENT}/edit-sessions`);
+		const responses = await Promise.all([create(), create()]);
+		expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
+
+		const refused = (await responses
+			.find((response) => response.status === 409)!
+			.json()) as { failure: { reason: string; sessionId: string } };
+		const open = sessions.list();
+		expect(open).toHaveLength(1);
+		expect(refused.failure).toMatchObject({
+			reason: "agent-busy",
+			sessionId: open[0]!.sessionId,
+		});
+	});
+
+	test("a create that fails halfway leaves the agent free for the create beside it and the next one", async () => {
+		await addAgentRequest("Sharpen the opening.");
+		let listings = 0;
+		const flaky = createPromptEditSessionService({
+			registry: async () => registry,
+			catalog: {
+				...catalog,
+				listAnnotations: async (name) => {
+					listings += 1;
+					if (listings === 1) throw new Error("listing failed");
+					return catalog.listAnnotations(name);
+				},
+			},
+			allowWrites: true,
+		});
+		const [failed, created] = await Promise.allSettled([
+			flaky.createSession(AGENT),
+			flaky.createSession(AGENT),
+		]);
+		expect(failed.status).toBe("rejected");
+		if (created.status !== "fulfilled" || !created.value.ok) {
+			throw new Error("the second create did not open a session");
+		}
+		flaky.dispose(created.value.state.sessionId);
+		expect((await flaky.createSession(AGENT)).ok).toBe(true);
+		flaky.disposeAll();
+	});
+
 	test("a scope with nothing actionable answers 409 empty-scope with per-id reasons", async () => {
 		await addAgentRequest("Sharpen the opening.");
 		const response = await post(
