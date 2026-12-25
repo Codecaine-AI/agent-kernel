@@ -124,6 +124,13 @@ async function flush(): Promise<void> {
 	for (let i = 0; i < 20; i++) await Promise.resolve();
 }
 
+/** The context of a parent whose Pi session was disposed: reading it throws. */
+const staleCtx: KernelExtensionContext = {
+	get sessionManager(): KernelExtensionContext["sessionManager"] {
+		throw new Error("stale context");
+	},
+};
+
 test("a throwing onComplete leaves its child completed, runs once per child and keeps the concurrency limit", async () => {
 	const completions: string[] = [];
 	const logged = spyOn(console, "error").mockImplementation(() => {});
@@ -154,6 +161,69 @@ test("a throwing onComplete leaves its child completed, runs once per child and 
 		]);
 	} finally {
 		logged.mockRestore();
+		manager.dispose();
+	}
+});
+
+test("a queued child that throws while it starts ends as an error and does not touch the child that drained the queue", async () => {
+	const completions: string[] = [];
+	const { manager, gates, running, start } = gatedManager(1, (record) => {
+		completions.push(record.description);
+	});
+	try {
+		const a = start("a");
+		const broken = [start("b", staleCtx), start("c", staleCtx)];
+		const d = start("d");
+		const e = start("e");
+		const settled: string[] = [];
+		for (const id of broken) void manager.waitForAgent(id).then((record) => settled.push(record.status));
+		gates.get("a")!.resolve();
+		await flush();
+
+		expect(manager.getRecord(a)).toMatchObject({ status: "completed", result: "a done" });
+		expect(manager.getRecord(a)?.error).toBeUndefined();
+		expect(settled).toEqual(["error", "error"]);
+		expect(manager.getRecord(broken[0]!)?.error).toBe("stale context");
+		// The queue goes on, still one child at a time.
+		expect([d, e].map((id) => manager.getRecord(id)?.status)).toEqual(["running", "queued"]);
+		expect(running()).toBe(1);
+		gates.get("d")!.resolve();
+		await flush();
+		gates.get("e")!.resolve();
+		await manager.waitForContainer(CONTAINER_ID);
+		expect([...completions].sort()).toEqual(["a", "b", "c", "d", "e"]);
+	} finally {
+		manager.dispose();
+	}
+});
+
+test("a background spawn that throws while it starts gives its slot back and settles its waiters", async () => {
+	let failStart = true;
+	const completions: string[] = [];
+	const { manager, gates, running, start } = gatedManager(
+		1,
+		(record) => completions.push(`${record.description}: ${record.status}`),
+		() => {
+			if (failStart) throw new Error("start hook failed");
+		},
+	);
+	try {
+		expect(() => start("a")).toThrow("start hook failed");
+		failStart = false;
+		expect(() => start("b", staleCtx)).toThrow("stale context");
+		expect(manager.hasRunning()).toBe(false);
+		expect(completions).toEqual(["a: error", "b: error"]);
+
+		const c = start("c");
+		const d = start("d");
+		expect([c, d].map((id) => manager.getRecord(id)?.status)).toEqual(["running", "queued"]);
+		expect(running()).toBe(1);
+		gates.get("c")!.resolve();
+		await flush();
+		gates.get("d")!.resolve();
+		await manager.waitForContainer(CONTAINER_ID);
+		expect(manager.getRecord(d)?.status).toBe("completed");
+	} finally {
 		manager.dispose();
 	}
 });

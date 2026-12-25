@@ -194,7 +194,12 @@ export class AgentManager {
 			return id;
 		}
 
-		this.startAgent(id, record, args);
+		try {
+			this.startAgent(record, args);
+		} catch (err) {
+			this.drainQueue();
+			throw err;
+		}
 		return id;
 	}
 
@@ -214,32 +219,44 @@ export class AgentManager {
 		return record;
 	}
 
-	private startAgent(
-		id: string,
-		record: AgentRecord,
-		{ ctx, agentName, prompt, options, parentRunCtx }: SpawnArgs,
-	): void {
+	/** Starts an agent. When the start itself throws, ends the agent as an error and rethrows. */
+	private startAgent(record: AgentRecord, args: SpawnArgs): void {
 		record.status = "running";
 		record.startedAt = Date.now();
-		if (options.isBackground) this.runningBackground++;
-		this.onStart?.(record);
+		if (record.isBackground) this.runningBackground++;
 
 		// Track the abort listener so the completion path can remove it: a
 		// long-lived coordinator signal would otherwise accrue one listener
 		// (and one retained record closure) per dispatched child.
 		let detachAbortListener: (() => void) | undefined;
-		if (options.signal) {
-			if (options.signal.aborted) {
+		const end = (outcome: RunOutcome) => {
+			detachAbortListener?.();
+			this.endAgent(record, outcome);
+		};
+		try {
+			this.onStart?.(record);
+			const { signal } = args.options;
+			if (signal?.aborted) {
 				record.abortController?.abort();
-			} else {
-				const signal = options.signal;
+			} else if (signal) {
 				const onAbort = () => record.abortController?.abort();
 				signal.addEventListener("abort", onAbort, { once: true });
 				detachAbortListener = () =>
 					signal.removeEventListener("abort", onAbort);
 			}
+			this.launchRun(record, args, end);
+		} catch (err) {
+			end({ status: "error", error: errorMessage(err) });
+			throw err;
 		}
+	}
 
+	/** Calls the spawn adapter and gives the run's outcome to `end`. */
+	private launchRun(
+		record: AgentRecord,
+		{ ctx, agentName, prompt, options, parentRunCtx }: SpawnArgs,
+		end: (outcome: RunOutcome) => void,
+	): void {
 		const parentPiSessionUuid =
 			options.parentPiSessionUuid ?? ctx.sessionManager.getSessionId();
 		const adapterOptions: AgentSpawnOptions = {
@@ -304,8 +321,7 @@ export class AgentManager {
 			)
 			.catch((err): RunOutcome => ({ status: "error", error: errorMessage(err) }))
 			.then((outcome) => {
-				detachAbortListener?.();
-				this.endAgent(record, outcome);
+				end(outcome);
 				this.drainQueue();
 				return outcome.status === "error" ? "" : outcome.responseText;
 			});
@@ -366,7 +382,12 @@ export class AgentManager {
 			const next = this.queue.shift()!;
 			const record = this.agents.get(next.id);
 			if (!record || record.status !== "queued") continue;
-			this.startAgent(next.id, record, next.args);
+			try {
+				this.startAgent(record, next.args);
+			} catch {
+				// startAgent recorded the failure on this record. The spawn() caller
+				// is gone, and the agent that freed the slot did not fail.
+			}
 		}
 	}
 
