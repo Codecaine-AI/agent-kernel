@@ -18,6 +18,7 @@ import {
 } from "@codecaine-ai/agent-kernel-db";
 import {
 	canonicalizePrompt,
+	hashPrompt,
 	PROMPT_KIT_SCHEMA_VERSION,
 	type PromptDocument,
 } from "@codecaine-ai/prompt-kit";
@@ -29,6 +30,7 @@ import {
 } from "../catalog-service";
 import {
 	createPromptEditSessionService,
+	type PromptEditReviewStatus,
 	type PromptEditSessionService,
 	type PromptEditSessionStreamEvent,
 } from "./service";
@@ -635,6 +637,72 @@ describe("acceptProposal", () => {
 			service.getState(sessionId)!.requests.find((entry) => entry.alias === "R1")
 				?.review,
 		).toBe("pending");
+	});
+
+	const renderedFile = () => join(agentDir, "prompt.rendered.md");
+	test.each([
+		{
+			step: "the revision write",
+			fail: () => handle.db.run("PRAGMA query_only = ON"),
+			repair: () => handle.db.run("PRAGMA query_only = OFF"),
+		},
+		{
+			step: "the rendered copy",
+			fail: () => {
+				rmSync(renderedFile(), { force: true });
+				mkdirSync(renderedFile());
+			},
+			repair: () => rmSync(renderedFile(), { recursive: true }),
+		},
+	])(
+		"accept and undo follow the disk when prompt.json is written but $step fails",
+		async ({ fail, repair }) => {
+			const { sessionId } = await sessionWithTwoProposals();
+			const expectSession = (review: Record<string, PromptEditReviewStatus>, undoable: string) => {
+				const state = service.getState(sessionId)!;
+				expect(state.currentHash).toBe(hashPrompt(JSON.parse(diskPromptText())));
+				expect(
+					Object.fromEntries(state.requests.map((entry) => [entry.alias, entry.review])),
+				).toEqual(review);
+				expect(state.undoableAlias).toBe(undoable);
+			};
+
+			// Two clicks at once: one edit lands, and it lands once.
+			fail();
+			const clicks = await Promise.all([
+				service.acceptProposal(sessionId, "R1"),
+				service.acceptProposal(sessionId, "R1"),
+			]);
+			expect(diskPromptText()).toContain("Be direct.");
+			expectSession({ R1: "applied", R2: "pending" }, "R1");
+			expect(clicks.filter((result) => result?.ok)).toHaveLength(1);
+			const retry = await service.acceptProposal(sessionId, "R1");
+			expect(retry && !retry.ok && retry.failure.kind).toBe("already_applied");
+			repair();
+
+			expect((await service.acceptProposal(sessionId, "R2"))?.ok).toBe(true);
+			fail();
+			expect((await service.undoAccepted(sessionId, "R2"))?.ok).toBe(true);
+			repair();
+			expect(diskPromptText()).toContain("Keep answers short.");
+			expectSession({ R1: "applied", R2: "undone" }, "R1");
+			expect((await service.acceptProposal(sessionId, "R2"))?.ok).toBe(true);
+			expectSession({ R1: "applied", R2: "applied" }, "R2");
+		},
+	);
+
+	test("a save that wrote nothing leaves the proposal pending, and a retry applies it", async () => {
+		const { sessionId } = await sessionWithTwoProposals();
+		// The save checks agent.json before it writes the prompt.
+		const manifestFile = join(agentDir, "agent.json");
+		const manifest = readFileSync(manifestFile, "utf8");
+		writeFileSync(manifestFile, "{}", "utf8");
+		const failed = await service.acceptProposal(sessionId, "R1");
+		expect(failed && !failed.ok && failed.failure.kind).toBe("save_failed");
+		expect(service.getState(sessionId)!.undoableAlias).toBeNull();
+
+		writeFileSync(manifestFile, manifest, "utf8");
+		expect((await service.acceptProposal(sessionId, "R1"))?.ok).toBe(true);
 	});
 
 	test("re-accepting an applied proposal is refused", async () => {

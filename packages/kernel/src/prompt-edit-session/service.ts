@@ -84,7 +84,7 @@
  *   independent (separate documents, separate hashes) and never conflict.
  */
 import { PROMPT_REVISION_SOURCE } from "@codecaine-ai/agent-kernel-db";
-import type { PromptDocument } from "@codecaine-ai/prompt-kit";
+import { hashPrompt, type PromptDocument } from "@codecaine-ai/prompt-kit";
 import {
 	applySteps,
 	revertSteps,
@@ -668,6 +668,62 @@ export function createPromptEditSessionService(
 		}
 	}
 
+	/**
+	 * The one save behind accept and undo. `committed` on a failed save means
+	 * prompt.json already holds the document, so the edit counts as saved: the
+	 * session must move with the disk, or every retry sends a stale hash. A
+	 * later catalog operation records the missing revision row.
+	 */
+	async function saveDocument(
+		m: ManagedSession,
+		document: PromptDocument,
+	): Promise<
+		| { ok: true; hash: string }
+		| {
+				ok: false;
+				failure: Extract<
+					AcceptPromptEditProposalFailure,
+					{ kind: "stale_base" } | { kind: "save_failed" }
+				>;
+		  }
+	> {
+		const saved = await opts.catalog.savePrompt(
+			m.targetAgent,
+			document,
+			m.currentHash,
+			PROMPT_REVISION_SOURCE.AGENT_RUN,
+		);
+		if (saved === null) {
+			return {
+				ok: false,
+				failure: {
+					kind: "save_failed",
+					errors: [`agent ${m.targetAgent} no longer in catalog`],
+				},
+			};
+		}
+		if (saved.ok) return saved;
+		if ("currentHash" in saved) {
+			return {
+				ok: false,
+				failure: {
+					kind: "stale_base",
+					expectedHash: m.currentHash,
+					currentHash: saved.currentHash,
+				},
+			};
+		}
+		if (saved.committed) {
+			console.error("Prompt saved, but a later step failed:", saved.errors);
+			// No hash when the store failed before it could answer with one.
+			return { ok: true, hash: saved.hash ?? hashPrompt(document) };
+		}
+		return {
+			ok: false,
+			failure: { kind: "save_failed", errors: saved.errors },
+		};
+	}
+
 	return {
 		allowWrites,
 
@@ -839,37 +895,8 @@ export function createPromptEditSessionService(
 			// with optimistic concurrency. savePrompt canonicalizes, writes disk,
 			// upserts the revision (source "agent-run") and hot-swaps the registry.
 			const nextDocument = applySteps(m.currentDocument, proposal.steps);
-			const saved = await opts.catalog.savePrompt(
-				m.targetAgent,
-				nextDocument,
-				m.currentHash,
-				PROMPT_REVISION_SOURCE.AGENT_RUN,
-			);
-			if (saved === null) {
-				return {
-					ok: false,
-					failure: {
-						kind: "save_failed",
-						errors: [`agent ${m.targetAgent} no longer in catalog`],
-					},
-				};
-			}
-			if (!saved.ok) {
-				if ("currentHash" in saved) {
-					return {
-						ok: false,
-						failure: {
-							kind: "stale_base",
-							expectedHash: m.currentHash,
-							currentHash: saved.currentHash,
-						},
-					};
-				}
-				return {
-					ok: false,
-					failure: { kind: "save_failed", errors: saved.errors },
-				};
-			}
+			const saved = await saveDocument(m, nextDocument);
+			if (!saved.ok) return saved;
 
 			m.currentDocument = nextDocument;
 			m.currentHash = saved.hash;
@@ -1008,37 +1035,8 @@ export function createPromptEditSessionService(
 			}
 
 			const revertedDocument = revertSteps(m.currentDocument, top.steps);
-			const saved = await opts.catalog.savePrompt(
-				m.targetAgent,
-				revertedDocument,
-				m.currentHash,
-				PROMPT_REVISION_SOURCE.AGENT_RUN,
-			);
-			if (saved === null) {
-				return {
-					ok: false,
-					failure: {
-						kind: "save_failed",
-						errors: [`agent ${m.targetAgent} no longer in catalog`],
-					},
-				};
-			}
-			if (!saved.ok) {
-				if ("currentHash" in saved) {
-					return {
-						ok: false,
-						failure: {
-							kind: "stale_base",
-							expectedHash: m.currentHash,
-							currentHash: saved.currentHash,
-						},
-					};
-				}
-				return {
-					ok: false,
-					failure: { kind: "save_failed", errors: saved.errors },
-				};
-			}
+			const saved = await saveDocument(m, revertedDocument);
+			if (!saved.ok) return saved;
 
 			m.currentDocument = revertedDocument;
 			m.currentHash = saved.hash;
