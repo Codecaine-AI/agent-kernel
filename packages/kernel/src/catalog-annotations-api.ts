@@ -52,11 +52,12 @@ type MutationResult =
 	| KernelCatalogAnnotationPruneResult;
 
 /** Shared failure mapping for every annotation mutation route. */
-function answerMutation(
+async function answerMutation(
+	service: Pick<KernelCatalogService, "listAnnotations">,
 	result: MutationResult | null,
 	agentName: string,
 	set: { status?: number | string },
-): unknown {
+): Promise<unknown> {
 	if (result === null) {
 		set.status = 404;
 		return { error: `Agent ${agentName} not found in catalog` };
@@ -70,7 +71,14 @@ function answerMutation(
 		set.status = 404;
 		return { error: `Annotation ${result.annotationNotFound} not found` };
 	}
-	set.status = 400;
+	// A corrupt sidecar and bad input both arrive as `errors`. It is the
+	// sidecar when a plain read of it fails with the same errors.
+	const listed = await service.listAnnotations(agentName).catch(() => null);
+	const corrupt =
+		listed !== null &&
+		!listed.ok &&
+		listed.errors.join("\n") === result.errors.join("\n");
+	set.status = corrupt ? 422 : 400;
 	return { errors: result.errors };
 }
 
@@ -114,7 +122,8 @@ export function createKernelCatalogAnnotationsApi(
 		.post(`${prefix}/catalog/agents/:name/annotations`, async ({ params, body, set }) => {
 			if (!allowWrites) return readOnly(set);
 			try {
-				return answerMutation(
+				return await answerMutation(
+					service,
 					await service.addAnnotation(params.name, body),
 					params.name,
 					set,
@@ -128,7 +137,8 @@ export function createKernelCatalogAnnotationsApi(
 		.post(`${prefix}/catalog/agents/:name/annotations/prune`, async ({ params, body, set }) => {
 			if (!allowWrites) return readOnly(set);
 			try {
-				return answerMutation(
+				return await answerMutation(
+					service,
 					await service.pruneAnnotations(params.name, body),
 					params.name,
 					set,
@@ -142,7 +152,8 @@ export function createKernelCatalogAnnotationsApi(
 		.post(`${prefix}/catalog/agents/:name/annotations/:id/replies`, async ({ params, body, set }) => {
 			if (!allowWrites) return readOnly(set);
 			try {
-				return answerMutation(
+				return await answerMutation(
+					service,
 					await service.addAnnotationReply(params.name, params.id, body),
 					params.name,
 					set,
@@ -156,7 +167,8 @@ export function createKernelCatalogAnnotationsApi(
 		.post(`${prefix}/catalog/agents/:name/annotations/:id/resolve`, async ({ params, body, set }) => {
 			if (!allowWrites) return readOnly(set);
 			try {
-				return answerMutation(
+				return await answerMutation(
+					service,
 					await service.resolveAnnotation(params.name, params.id, body),
 					params.name,
 					set,
@@ -170,7 +182,8 @@ export function createKernelCatalogAnnotationsApi(
 		.post(`${prefix}/catalog/agents/:name/annotations/:id/agent-run`, async ({ params, body, set }) => {
 			if (!allowWrites) return readOnly(set);
 			try {
-				return answerMutation(
+				return await answerMutation(
+					service,
 					await service.attachAnnotationAgentRun(params.name, params.id, body),
 					params.name,
 					set,
@@ -186,7 +199,8 @@ export function createKernelCatalogAnnotationsApi(
 			try {
 				const expectedHash =
 					typeof query.expectedHash === "string" ? query.expectedHash : undefined;
-				return answerMutation(
+				return await answerMutation(
+					service,
 					await service.removeAnnotation(params.name, params.id, expectedHash),
 					params.name,
 					set,
