@@ -228,6 +228,55 @@ test("a background spawn that throws while it starts gives its slot back and set
 	}
 });
 
+test("waitForAll waits for a queued child while an aborted child still holds the slot", async () => {
+	const { manager, gates, start } = gatedManager(1);
+	try {
+		const a = start("a");
+		const b = start("b");
+		const c = start("c");
+		manager.abort(a);
+		manager.abort(b);
+		let ended = false;
+		const waiting = manager.waitForAll().then(() => { ended = true; });
+		await flush();
+		expect({ ended, queued: manager.getRecord(c)?.status }).toEqual({ ended: false, queued: "queued" });
+
+		gates.get("a")!.reject(new Error("aborted"));
+		await flush();
+		expect({ ended, started: manager.getRecord(c)?.status }).toEqual({ ended: false, started: "running" });
+		gates.get("c")!.resolve();
+		await waiting;
+		expect([a, b, c].map((id) => manager.getRecord(id)?.status)).toEqual(["stopped", "stopped", "completed"]);
+		expect(gates.has("b")).toBe(false);
+	} finally {
+		manager.dispose();
+	}
+});
+
+test.each([[0, 1], [-2, 1], [0.5, 1], [2.7, 2], [Number.NaN, 4]])(
+	"a limit of %p runs %p background children at a time and waitForAll ends",
+	async (limit, expected) => {
+		const { manager, gates, running, start } = gatedManager(limit);
+		try {
+			const prompts = ["a", "b", "c", "d", "e"];
+			for (const prompt of prompts) start(prompt);
+			expect({ limit: manager.getMaxConcurrent(), running: running() }).toEqual({ limit: expected, running: expected });
+
+			let ended = false;
+			void manager.waitForAll().then(() => { ended = true; });
+			for (const prompt of prompts) {
+				gates.get(prompt)!.resolve();
+				await flush();
+			}
+			expect(ended).toBe(true);
+			manager.setMaxConcurrent(limit);
+			expect(manager.getMaxConcurrent()).toBe(expected);
+		} finally {
+			manager.dispose();
+		}
+	},
+);
+
 describe("AgentManager.steer", () => {
 	test("emits exactly one run_steered event per steering message, store or flush", async () => {
 		const submitted: TraceEvent[] = [];

@@ -15,10 +15,10 @@ import type {
 	TraceWriterSink,
 } from "./types";
 import { invariant } from "../lib/invariant";
+import { normalizeBackgroundAgentLimit } from "./background-agent-limit";
 
 // Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
 
-const DEFAULT_MAX_CONCURRENT = 4;
 const DEFAULT_SUBAGENT_LINK_CUSTOM_TYPE = "agent-kernel:subagent-link";
 
 export interface AgentSpawnResult {
@@ -122,14 +122,14 @@ export class AgentManager {
 
 	constructor(
 		onComplete?: OnAgentComplete,
-		maxConcurrent = DEFAULT_MAX_CONCURRENT,
+		maxConcurrent?: number,
 		onStart?: OnAgentStart,
 		deps?: AgentManagerDeps,
 	) {
 		invariant(deps?.spawnAgent, "AgentManager requires a spawnAgent adapter");
 		this.onComplete = onComplete;
 		this.onStart = onStart;
-		this.maxConcurrent = maxConcurrent;
+		this.maxConcurrent = normalizeBackgroundAgentLimit(maxConcurrent);
 		this.spawnAgent = deps.spawnAgent;
 		this.subagentLinkCustomType =
 			deps.subagentLinkCustomType ?? DEFAULT_SUBAGENT_LINK_CUSTOM_TYPE;
@@ -138,7 +138,7 @@ export class AgentManager {
 	}
 
 	setMaxConcurrent(n: number): void {
-		this.maxConcurrent = Math.max(1, n);
+		this.maxConcurrent = normalizeBackgroundAgentLimit(n);
 		this.drainQueue();
 	}
 
@@ -515,10 +515,10 @@ export class AgentManager {
 			this.drainQueue();
 			const pending = [...this.agents.values()]
 				.filter((r) => r.status === "running" || r.status === "queued")
-				.map((r) => r.promise)
-				.filter(Boolean);
+				// Not record.promise: a queued agent has none until it starts.
+				.flatMap((r) => this.completionWaiters.get(r.id)?.promise ?? []);
 			if (pending.length === 0) break;
-			await Promise.allSettled(pending);
+			await Promise.all(pending);
 		}
 	}
 
