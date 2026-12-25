@@ -87,13 +87,7 @@ function isPiSessionKind(kind: string | null | undefined): boolean {
 	return kind == null || kind === SESSION_KIND.PI;
 }
 
-const ViolationCollector = Schema.Struct({
-  invariant: Schema.mutableKey(Schema.Number),
-  name: Schema.mutableKey(Schema.String),
-  description: Schema.mutableKey(Schema.String),
-  ids: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
-})
-type ViolationCollector = typeof ViolationCollector.Type
+type ViolationCollector = Omit<DoctorViolation, "count" | "sampleIds"> & { ids: string[] };
 
 function collect(
 	violations: DoctorViolation[],

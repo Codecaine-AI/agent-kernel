@@ -33,7 +33,7 @@ const out = `/**
  */
 import type { RunTurnContextResponse } from "../request-snapshot-api";
 
-export const realTurnContext: RunTurnContextResponse = ${JSON.stringify(captured, null, "\t").replace(/\n/g, "\n")} as RunTurnContextResponse;
+export const realTurnContext: RunTurnContextResponse = ${JSON.stringify(captured, null, "\t")} as RunTurnContextResponse;
 `;
 
 // viewer-ui lives in the sibling trace-viewer repo; its entry resolves to its src/index.ts.

@@ -12,7 +12,7 @@ Run every command from the repo root. Install first with `bun install` at the Co
 
 | Area | Owns | Command | Size, wall time |
 |---|---|---|---|
-| `scripts` | Package boundary check, TUI typecheck baseline | `bun run test:boundaries` | 2 files, under 1 s |
+| `scripts` | Package boundary check | `bun run test:boundaries` | 1 file, under 1 s |
 | `packages/protocol` | Event envelopes, factories, deterministic ids | `bun test ./packages/protocol/src` | 4 files, under 1 s |
 | `packages/db` | SQLite observability store, schema upgrades | `bun test ./packages/db/src` | 6 files, about 1 s |
 | `packages/kernel` | `createKernel`, registry, spawn pipeline, model nodes, read API, doctor, prompt edit sessions | `bun test ./packages/kernel/src` | 65 files, about 10 s |

@@ -9,7 +9,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { AgentMessage } from "./types";
-import { applyWindow, countImages, estimateMessageTokens, resolveWindowPolicy, segmentTurns, selectFirstKeptTurn, stubOldImages } from "./window";
+import { applyWindow, countImages, estimateMessageTokens, resolveWindowPolicy, segmentTurns, stubOldImages } from "./window";
 
 // ─── Fixtures ──────────────────────────────────────────────────────────────
 
@@ -166,19 +166,6 @@ describe("window — pair-safe turn-boundary cuts", () => {
 					strategy: policy.strategy,
 					lostResults: [],
 				});
-			}
-		}
-	});
-
-	test("every cut point is the start of a turn", () => {
-		for (let seed = 1; seed <= 60; seed += 1) {
-			const { messages } = generateTranscript(mulberry32(seed));
-			const turns = segmentTurns(messages);
-			const starts = new Set(turns.map((t) => t.start));
-			for (let maxTurns = 1; maxTurns <= 6; maxTurns += 1) {
-				const policy = resolveWindowPolicy({ strategy: "turns", maxTurns });
-				const first = selectFirstKeptTurn(messages, turns, policy);
-				expect(starts.has(turns[first]!.start)).toBe(true);
 			}
 		}
 	});

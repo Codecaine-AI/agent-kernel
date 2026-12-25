@@ -150,11 +150,10 @@ describe("bamlEngine construction", () => {
 		expect(mixed.transportFor("ExtractNote")).toBe("pi");
 		expect(mixed.transportFor("ScoreText")).toBe("baml-http");
 
-		// Typing against the generated client shape: names, positional args without the options bag, result.
+		// Compile-time check only, against the generated client shape: names, positional args without the options bag, result.
 		const name: FnName<FakeBamlClient> = "ScoreText";
 		const args: Parameters<typeof mixed.invoke<"ScoreText">>[0]["args"] = ["text", 5];
 		const result: CallResult<FakeBamlClient, "ExtractNote"> = { disposition: "FIX", items: [] };
-		expect([name, args, result]).toHaveLength(3);
 	});
 
 	test("rejects a manifest whose name is not a generated function", () => {

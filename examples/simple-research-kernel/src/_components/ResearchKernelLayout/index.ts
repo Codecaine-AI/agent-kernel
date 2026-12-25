@@ -12,13 +12,6 @@
  *   the inspector's Theme tab both write it. The head writes it to `data-theme` on <html>,
  *   and the page's nav label to the document title.
  *
- * Events (EVENT MAPPING RULE: the React prop -> the event):
- *
- *   | React                        | Event                              |
- *   |------------------------------|------------------------------------|
- *   | onWorkspaceChange(workspace) | RequestedWorkspace { workspace }   |
- *   | onStyleSettingsChange(patch) | RequestedStyleSettings { patch }   |
- *
  * Slot: `main`, the active workspace.
  */
 import { Command, Component, Head, UiSchema } from "@effect/ui";

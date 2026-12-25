@@ -47,14 +47,10 @@ describe("guarded agent-run trace emission", () => {
 	});
 
 	for (const status of ["ok", "error"] as const) {
-		test(`a throwing ${status} end sink does not block terminal bookkeeping`, () => {
+		test(`a throwing ${status} end sink is logged and suppressed`, () => {
 			const { logger, warnings } = recordingLogger();
-			let terminalStatusWritten = false;
 
 			safeEmitAgentRunEnd(throwingSink(), ids, "researcher", status, logger, "original error");
-			terminalStatusWritten = true;
-
-			expect(terminalStatusWritten).toBe(true);
 			expect(warnings).toEqual([
 				{
 					message: "emitAgentRunEnd failed",

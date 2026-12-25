@@ -8,7 +8,6 @@ import { createHash } from "node:crypto";
 
 import { Effect } from "effect";
 
-import { runSync } from "../../lib/run";
 import { KernelNodeError } from "../types";
 
 export type BamlCallable = (...args: unknown[]) => unknown;
@@ -24,11 +23,6 @@ export const bamlCallable = (obj: unknown, name: string): Effect.Effect<BamlCall
 	}
 	return Effect.succeed((...args) => (member as BamlCallable).apply(obj, args));
 };
-
-/** `obj[name]` bound to `obj`; throws KernelNodeError("unknown-function") when it is not a function. */
-export function callableAt(obj: unknown, name: string): BamlCallable {
-	return runSync(bamlCallable(obj, name));
-}
 
 /**
  * The generated BAML functions: capitalized own methods of the client's

@@ -35,10 +35,6 @@ describe("deriveContainerId", () => {
 		expect(
 			deriveContainerId("demo-kernel", "epoch", ["p1", "s1", "r1", "e1"]),
 		).toBe("43efd84d-617e-50c2-b1e7-eccda4e4b0db");
-		// Same inputs, same id — every time.
-		expect(deriveContainerId("demo-kernel", "session", ["req-1"])).toBe(
-			deriveContainerId("demo-kernel", "session", ["req-1"]),
-		);
 	});
 
 	test("changes with kernelId, kind, and key", () => {
@@ -68,9 +64,6 @@ describe("createContainerApi", () => {
 	});
 
 	test("validates kind and key", async () => {
-		const container = createContainerApi({ kernelId: "demo", db: undefined });
-		// Validation errors are the same with or without a db configured
-		// (db check runs first), so use a real db here.
 		const dir = mkdtempSync(join(tmpdir(), "kernel-container-"));
 		const handle: KernelDatabaseHandle = openKernelDatabase({
 			path: join(dir, "trace.db"),
@@ -84,7 +77,6 @@ describe("createContainerApi", () => {
 			handle.close();
 			rmSync(dir, { recursive: true, force: true });
 		}
-		void container;
 	});
 
 	test("upserts idempotently: same (kind, key) resolves to the same row", async () => {

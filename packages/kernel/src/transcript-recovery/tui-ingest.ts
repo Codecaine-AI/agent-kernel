@@ -116,8 +116,6 @@ const ParsedTuiFile = Schema.Struct({
   sessionTimestamp: Schema.mutableKey(Schema.NullOr(Schema.String)),
   lastTimestamp: Schema.mutableKey(Schema.NullOr(Schema.String)),
   boots: Schema.mutableKey(Schema.mutable(Schema.Array(TuiBoot))),
-  /** True when at least one tui-session-meta entry exists (even if unusable). */
-  hasMeta: Schema.mutableKey(Schema.Boolean),
   warnings: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
 })
 type ParsedTuiFile = typeof ParsedTuiFile.Type
@@ -161,7 +159,6 @@ function parseTuiFile(events: PiEvent[], filePath: string): ParsedTuiFile {
     sessionTimestamp: null,
     lastTimestamp: null,
     boots: [],
-    hasMeta: false,
     warnings: [],
   };
   const bindings = new Map<string, { runId: string | null; timestamp: string }>();
@@ -191,7 +188,6 @@ function parseTuiFile(events: PiEvent[], filePath: string): ParsedTuiFile {
     }
 
     if (custom.customType === TUI_SESSION_META_CUSTOM_TYPE) {
-      parsed.hasMeta = true;
       const containerId = str(custom.data.containerId);
       const targetKernelRoot = str(custom.data.targetKernelRoot);
       const binding = containerId ? bindings.get(containerId) : undefined;
@@ -313,8 +309,8 @@ async function ingestFiles(options: TuiIngestOptions, files: string[]): Promise<
       }
       const parsed = parseTuiFile(events, filePath);
       summary.warnings.push(...parsed.warnings);
-      // No meta marker → a plain pi session; not ours, skip silently.
-      if (!parsed.hasMeta) continue;
+      // No meta marker → a plain pi session; not ours, skip silently. An unusable
+      // marker has already warned.
       if (parsed.boots.length === 0) continue;
       if (!parsed.piSessionUuid) {
         summary.warnings.push(

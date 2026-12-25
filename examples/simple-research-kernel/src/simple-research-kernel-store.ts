@@ -352,7 +352,9 @@ export class SimpleResearchKernelStore {
 
 		void this.kernel
 			.spawnAgent("research-coordinator", prompt, null, {
-				variables: this.variablesFor("research-coordinator", prompt),
+				// Subagent variables (focus) come from the spawner tools in the agent
+				// catalog; the store only seeds the coordinator run.
+				variables: { researchMemoryDir: RESEARCH_MEMORY_REL_PATH, phase: PHASE, userPrompt: prompt },
 				containerId: container.id,
 				trigger: "operator",
 				sessionDir,
@@ -362,7 +364,7 @@ export class SimpleResearchKernelStore {
 				// thinking/maxTurns overrides) resolve inside the kernel.
 				...(options.variant
 					? { variant: options.variant }
-					: { displayLabel: this.displayLabel("research-coordinator") })
+					: { displayLabel: "Research Coordinator" })
 			})
 			.then(() => {
 				const artifactError = this.validateCompletedRun(sessionDir, artifactSnapshot);
@@ -380,25 +382,6 @@ export class SimpleResearchKernelStore {
 			});
 
 		return run;
-	}
-
-	private variablesFor(agentName: string, prompt: string): Record<string, unknown> {
-		// Subagent variables (focus) are now supplied by the spawner tools in
-		// the agent catalog; the store only seeds the coordinator run.
-		const common = {
-			researchMemoryDir: "research-memory",
-			phase: PHASE
-		};
-		if (agentName === "research-coordinator") {
-			return {
-				...common,
-				userPrompt: prompt
-			};
-		}
-		return {
-			...common,
-			focus: prompt
-		};
 	}
 
 	private createToolRuntime(): SimpleResearchToolRuntime {
@@ -693,12 +676,5 @@ export class SimpleResearchKernelStore {
 				updatedAt: stats.mtime.toISOString()
 			};
 		});
-	}
-
-	private displayLabel(agentName: string): string {
-		return agentName
-			.split("-")
-			.map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-			.join(" ");
 	}
 }

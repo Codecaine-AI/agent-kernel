@@ -69,8 +69,6 @@ export type ResearchHarnessInfo = {
 };
 
 export type RenderedPromptSummary = {
-	agentName: string;
-	piSessionId: string | null;
 	timestamp: string;
 	renderedPrompt: string;
 	toolsAllowlist: string[];
@@ -79,8 +77,6 @@ export type RenderedPromptSummary = {
 };
 
 export type AgentContextPreviewSummary = {
-	agentName: string;
-	piSessionId: string | null;
 	timestamp: string;
 	inputs: Array<{
 		loaderKind: string;

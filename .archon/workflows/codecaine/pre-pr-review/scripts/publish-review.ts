@@ -91,7 +91,7 @@ try {
     note('publish-review: the review scope is a working diff, so no comment was published.');
   } else {
     const comment = upsertComment(
-      { kind: 'pr', ref: pr },
+      pr,
       REVIEW_MARKER,
       reviewCommentBody(head, verdict.ready, coverage, report)
     );

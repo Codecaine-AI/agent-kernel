@@ -6,7 +6,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { isObject, type ListedArtifact } from './typed.ts';
+import { isObject } from './typed.ts';
 
 export type LoopFrame = { readonly groupId: string; readonly iteration: number };
 
@@ -39,24 +39,4 @@ export function sameFrames(left: readonly LoopFrame[] = [], right: readonly Loop
     left.length === right.length &&
     left.every((frame, index) => frame.groupId === right[index]?.groupId && frame.iteration === right[index]?.iteration)
   );
-}
-
-/**
- * The latest outcome of the node that produced a typed artifact. A typed artifact names
- * its producer by bare node id and loop frames; the outcome's `node_id` is the step
- * path, which is that id or ends in `.` plus it. The artifact's own invocation fixes
- * the exact path, and the last entry for that path is the node's latest invocation.
- */
-export function latestOutcomeOf(
-  outcomes: readonly NodeOutcome[],
-  artifact: ListedArtifact
-): NodeOutcome | undefined {
-  const { nodeId } = artifact;
-  if (nodeId === undefined) return undefined;
-  const own = outcomes.find(
-    entry =>
-      (entry.node_id === nodeId || entry.node_id.endsWith(`.${nodeId}`)) &&
-      sameFrames(entry.loop_group_path, artifact.loopGroupPath)
-  );
-  return own && [...outcomes].reverse().find(entry => entry.node_id === own.node_id);
 }

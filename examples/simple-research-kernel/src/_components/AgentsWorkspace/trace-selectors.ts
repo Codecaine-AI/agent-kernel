@@ -48,8 +48,6 @@ export function collectLatestRenderedPrompts(
 		if (existing && existing.timestamp >= event.timestamp) continue;
 
 		byAgent[agentName] = {
-			agentName,
-			piSessionId: event.piSessionId ?? null,
 			timestamp: event.timestamp,
 			renderedPrompt: event.eventData.rendered_prompt,
 			toolsAllowlist: event.eventData.tools_allowlist,
@@ -83,8 +81,6 @@ export function collectLatestContextPreviews(
 		if (existing && existing.timestamp >= event.timestamp) continue;
 
 		byAgent[agentName] = {
-			agentName,
-			piSessionId: event.piSessionId,
 			timestamp: event.timestamp,
 			inputs: event.eventData.inputs.map((input) => ({
 				loaderKind: input.loader_kind,
