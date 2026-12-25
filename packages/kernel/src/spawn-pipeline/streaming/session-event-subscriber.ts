@@ -34,6 +34,8 @@ export function subscribeToSession<TSession extends KernelAgentSessionLike>(
 	let currentText = "";
 	/** The last text of an ended message of this run. */
 	let lastText = "";
+	/** The whole text of a failed message. A retry that starts a new message drops it. */
+	let failedText = "";
 	const endMessage = (wholeText = "") => {
 		lastText = currentText.trim() || wholeText || lastText;
 		currentText = "";
@@ -71,7 +73,10 @@ export function subscribeToSession<TSession extends KernelAgentSessionLike>(
 				}
 			}
 		}
-		if (event.type === "message_start") endMessage();
+		if (event.type === "message_start") {
+			failedText = "";
+			endMessage();
+		}
 		const evt = event as any;
 		if (
 			evt.type === "message_update" &&
@@ -82,7 +87,9 @@ export function subscribeToSession<TSession extends KernelAgentSessionLike>(
 		}
 		if (event.type === "message_end") {
 			// A provider can send a whole message without deltas.
-			endMessage(evt.message ? getLastAssistantText({ messages: [evt.message] }) : "");
+			const wholeText = evt.message ? getLastAssistantText({ messages: [evt.message] }) : "";
+			if (evt.message?.stopReason === "error" && !currentText.trim()) failedText = wholeText;
+			else endMessage(wholeText);
 		}
 		// Tool activity counts the agent's own tool calls; calls a tool makes
 		// (codemode nested calls, marked with parentToolCallId) are not the
@@ -109,7 +116,7 @@ export function subscribeToSession<TSession extends KernelAgentSessionLike>(
 		readResult: () => ({
 			// Never read session.messages here: a reused session holds the
 			// answers of its earlier runs, and can rebuild that list.
-			responseText: currentText.trim() || lastText,
+			responseText: currentText.trim() || failedText || lastText,
 			session,
 			aborted: turnLimitAborted || opts.signal?.aborted === true,
 		}),

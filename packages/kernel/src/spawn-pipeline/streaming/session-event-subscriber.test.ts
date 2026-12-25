@@ -123,6 +123,24 @@ describe("subscribeToSession", () => {
 				},
 			},
 			{
+				name: "an empty answer after a retry of a failed message that came whole",
+				expected: "",
+				run: ({ emit }) => {
+					emit({ type: "message_start" });
+					emit({ type: "message_end", message: { ...assistant("discarded"), stopReason: "error" } });
+					emit({ type: "message_start" });
+					emit({ type: "message_end", message: assistant("") });
+				},
+			},
+			{
+				name: "a failed last message that came whole",
+				expected: "as far as it got",
+				run: ({ emit }) => {
+					emit({ type: "message_start" });
+					emit({ type: "message_end", message: { ...assistant("as far as it got"), stopReason: "error" } });
+				},
+			},
+			{
 				name: "a cancel in the middle of a message",
 				aborted: true,
 				expected: "partial te",
