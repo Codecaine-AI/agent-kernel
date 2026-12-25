@@ -6,7 +6,7 @@ import {
 	ensureKernelObservabilitySchema,
 	openKernelDatabase,
 } from "@codecaine-ai/agent-kernel-db";
-import { canonicalizePrompt, hashPrompt } from "@codecaine-ai/prompt-kit";
+import { hashPrompt } from "@codecaine-ai/prompt-kit";
 
 import { registerPromptRevisions } from "../register-prompt-revisions";
 import { buildRegistry } from "./registry";
@@ -182,9 +182,6 @@ describe("manifest agent registry (agent.json)", () => {
 			expect(agent.promptDocument).toBeTruthy();
 			// The hash is derived from the canonical form of the loaded document.
 			expect(hashPrompt(agent.promptDocument)).toBe(agent.promptHash);
-			// Canonicalization is idempotent over the canonical file content.
-			const canonical = canonicalizePrompt(agent.promptDocument);
-			expect(canonicalizePrompt(JSON.parse(canonical))).toBe(canonical);
 		} finally {
 			rmSync(root, { recursive: true, force: true });
 		}

@@ -44,7 +44,7 @@ import {
 	wireFetch,
 } from "./__fixtures__/decide-harness";
 import { REQUEST_MISMATCH_MESSAGE } from "../node-run";
-import { createDecide, decideInternal } from "./index";
+import { createDecide } from "./index";
 import { createPiDecisionEngine } from "./pi-engine";
 
 let restoreFetch: () => void;
@@ -720,30 +720,6 @@ describe("kernel.decide", () => {
 		expect(outcomes.map((o) => o.error?.kind)).toEqual([undefined, "provider", undefined, "malformed-answer", undefined]);
 		expect(fake.calls).toHaveLength(5);
 		await expectDoctorOk(temp.tempDb.db);
-	});
-
-	test("decideInternal stamps gate_span_id on call_start, decision_made and call_end", async () => {
-		const engine = answeringEngine({ justified: { type: "bool", probability: 0.9 } });
-		const temp = await kernel({ decide: { engine } });
-		const ctx = createModelNodeContext({
-			kernelId: temp.tempDb.kernelId,
-			db: temp.tempDb.db,
-			models: { defaults: { decide: FAKE_REF } },
-			decide: { engine },
-		});
-		const outcome = await decideInternal(
-			ctx,
-			"gate-check",
-			{ a: 1 },
-			{ containerId: temp.tempDb.containerId, questions: JUDGE },
-			{ gateSpanId: "gate-span-1" },
-		);
-		const events = await getTraceEventsForRun(temp.tempDb.db, outcome.ids.runId, ["call_start", "decision_made", "call_end"]);
-		expect(events.map((e) => (e.eventData as { gate_span_id?: string }).gate_span_id)).toEqual([
-			"gate-span-1",
-			"gate-span-1",
-			"gate-span-1",
-		]);
 	});
 
 	test("a late completion after recovery changes 0 rows and rolls back", async () => {

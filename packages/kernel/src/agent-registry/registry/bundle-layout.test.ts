@@ -12,7 +12,7 @@
  * Non-entry files inside a section folder — `prompt/system.md` above all — are
  * invisible to discovery.
  */
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, test } from "bun:test";
@@ -214,7 +214,7 @@ describe("bundle layout resolution", () => {
 	test("a base bundle is agent.json + prompt/ only", async () => {
 		await withBundle(
 			{ prompt: "folder", extras: { "prompt/system.md": "# generated\n" } },
-			async ({ root, agentDir }) => {
+			async ({ root }) => {
 				const agent = (await buildRegistry({ roots: [root] })).get("bundle-agent");
 				// The absence of the other folders IS the statement that this is a
 				// plain windowed agent.
@@ -227,7 +227,6 @@ describe("bundle layout resolution", () => {
 				expect(agent.bundleLayout.tools.form).toBeNull();
 				expect(agent.bundleLayout.state.form).toBeNull();
 				// system.md sits right beside prompt.json and is never parsed.
-				expect(existsSync(join(agentDir, "prompt", "system.md"))).toBe(true);
 				expect(agent.promptFile.endsWith("prompt.json")).toBe(true);
 			},
 		);

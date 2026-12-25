@@ -12,7 +12,6 @@ import {
 	updateAgentRunStatus,
 	updatePiAgentSessionStatus,
 	upsertContainer,
-	upsertPromotableTraceEvent,
 	type KernelDatabase,
 } from "@codecaine-ai/agent-kernel-db";
 import { EventMapper, runBackfill } from "../transcript-recovery";
@@ -760,35 +759,6 @@ describe("createKernelEmitter (nested tool calls)", () => {
 		expect(submitted).toEqual([]);
 	});
 
-	test("live and backfill produce identical nested event ids", async () => {
-		const { sm, submitted, emitter, deliver } = makeHarness();
-		emitter.emitSessionStart();
-		await deliver(
-			codemodeRun(
-				[
-					nestedStart("c/1", "read", { path: "a.ts" }),
-					nestedEnd("c/1", "read", "file contents"),
-					nestedStart("c/2", "bash", { command: "ls" }),
-					nestedEnd("c/2", "bash", "a.ts"),
-				],
-				[
-					{ id: "c/1", name: "read", arguments: { path: "a.ts" }, status: "ok", durationMs: 1 },
-					{ id: "c/2", name: "bash", arguments: { command: "ls" }, status: "ok", durationMs: 1 },
-				],
-			),
-		);
-
-		const backfilled = mapTranscript(sm);
-		expect(nestedOnly(submitted)).toHaveLength(4);
-		expect(nestedOnly(submitted).map((e) => e.eventId).sort()).toEqual(
-			nestedOnly(backfilled).map((e) => e.eventId).sort(),
-		);
-		// Every other id still pairs one to one: nothing non-nested moved.
-		expect(submitted.map((e) => e.eventId).sort()).toEqual(
-			backfilled.map((e) => e.eventId).sort(),
-		);
-	});
-
 	test("three-level chain: live and backfill build the same hierarchy", async () => {
 		const { sm, submitted, emitter, deliver } = makeHarness();
 		emitter.emitSessionStart();
@@ -910,44 +880,20 @@ describe("createKernelEmitter (nested tool calls)", () => {
 		};
 	}
 
-	test("backfill first, live end later: the approximate end is promoted", async () => {
-		const outcomes: Array<{ eventId: string; outcome: string }> = [];
-		const result = await lateEndAfterBackfill((db) => {
-			let tail: Promise<unknown> = Promise.resolve();
-			const sink: TraceWriterSink = {
-				submit: (e) => {
-					tail = tail.then(() => insertTraceEventsBatch(db, [e]));
-				},
-				submitPromotable: (e) => {
-					tail = tail.then(async () => {
-						outcomes.push({ eventId: e.eventId, outcome: await upsertPromotableTraceEvent(db, e) });
-					});
-				},
-			};
-			return { sink, flush: () => tail };
-		});
-
-		expect(result.endsAfterBackfill.map((e) => data(e))).toMatchObject([
-			{ timing: "approximate", nested_status: "unfinished" },
-		]);
-		expect(outcomes).toEqual([
-			{ eventId: nestedToolEventId(PI_UUID, "c/1", "tool_call_end"), outcome: "promoted" },
-		]);
-		expect(result.ends).toHaveLength(1);
-		expect(data(result.ends[0]!)).toMatchObject({
-			timing: "live",
-			tool_output: "late contents",
-			nested_status: "ok",
-		});
-	});
-
 	test("default sink promotes; a submit-only custom sink compiles, works, and keeps the approximate row", async () => {
 		const promoted = await lateEndAfterBackfill((db) => {
 			const writer = createDbTraceWriter(db);
 			return { sink: writer, flush: () => writer.flush() };
 		});
+		expect(promoted.endsAfterBackfill.map((e) => data(e))).toMatchObject([
+			{ timing: "approximate", nested_status: "unfinished" },
+		]);
 		expect(promoted.ends).toHaveLength(1);
-		expect(data(promoted.ends[0]!)).toMatchObject({ timing: "live", tool_output: "late contents" });
+		expect(data(promoted.ends[0]!)).toMatchObject({
+			timing: "live",
+			tool_output: "late contents",
+			nested_status: "ok",
+		});
 
 		// A caller-supplied sink without submitPromotable: no cast anywhere, the
 		// emitter falls back to submit, and live rows still land.

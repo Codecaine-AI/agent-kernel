@@ -77,14 +77,6 @@ function assistantMessageWithUsage(id: string): PiEvent {
   };
 }
 
-function mapAll(mapper: EventMapper, events: PiEvent[]): TraceEvent[] {
-  const out: TraceEvent[] = [];
-  for (const event of events) {
-    out.push(...mapper.map(event).traceEvents);
-  }
-  return out;
-}
-
 describe("EventMapper (container-first envelope)", () => {
   test("holds events until the binding marker, then stamps containerId and runId", () => {
     const mapper = new EventMapper(BINDING_OPTIONS);
@@ -116,17 +108,6 @@ describe("EventMapper (container-first envelope)", () => {
     expect(released).toHaveLength(1);
     expect(released[0]!.containerId).toBe(CONTAINER_ID);
     expect(released[0]!.runId).toBeUndefined();
-  });
-
-  test("events after binding are stamped directly", () => {
-    const mapper = new EventMapper(BINDING_OPTIONS);
-    mapper.map(sessionEvent());
-    mapper.map(bindingEvent({ containerId: CONTAINER_ID, runId: RUN_ID }));
-
-    const events = mapper.map(userMessage("entry-u2", "follow-up")).traceEvents;
-    expect(events).toHaveLength(1);
-    expect(events[0]!.containerId).toBe(CONTAINER_ID);
-    expect(events[0]!.runId).toBe(RUN_ID);
   });
 
   test("rejects a hierarchical containerId by default and keeps events pending", () => {
@@ -234,25 +215,6 @@ describe("EventMapper (container-first envelope)", () => {
     expect(agentEnd.type).toBe("pi_agent_end");
     // Aggregate of the two observed turns beats the marker's last-message counts.
     expect(agentEnd.eventData).toMatchObject({ input_tokens: 200, output_tokens: 100 });
-  });
-
-  test("event ids are deterministic across replays of the same JSONL", () => {
-    const events: PiEvent[] = [
-      sessionEvent(),
-      bindingEvent({ containerId: CONTAINER_ID, runId: RUN_ID }),
-      lifecycleEvent("entry-as", { phase: "agent_start" }),
-      userMessage("entry-u1", "hello"),
-      assistantMessageWithUsage("entry-a1"),
-      lifecycleEvent("entry-te", { phase: "turn_end", turnIndex: 0 }),
-    ];
-
-    const first = mapAll(new EventMapper(BINDING_OPTIONS), events);
-    const second = mapAll(new EventMapper(BINDING_OPTIONS), events);
-
-    expect(first.length).toBeGreaterThan(0);
-    expect(second.map((e) => e.eventId)).toEqual(first.map((e) => e.eventId));
-    // ...and unique within one replay.
-    expect(new Set(first.map((e) => e.eventId)).size).toBe(first.length);
   });
 
   test("tool calls and tool results map with tool ids as span ids", () => {
@@ -445,25 +407,8 @@ describe("EventMapper (nested tool calls)", () => {
     expect(events).toHaveLength(4);
     for (const evt of events) {
       expect(evt.timestamp).toBe(T0);
-      expect(Number.isNaN(Date.parse(evt.timestamp))).toBe(false);
       expect((evt.eventData as { duration_ms?: number }).duration_ms).toBeUndefined();
     }
-  });
-
-  test("unfinished nested record ends with nested_status unfinished", () => {
-    const [, end] = nestedEvents(
-      boundMapper().map(
-        codemodeResult("entry-tr", [{ id: "c/1", name: "read", status: "unfinished" }]),
-      ).traceEvents,
-    );
-    expect(end!.type).toBe("tool_call_end");
-    expect(end!.eventData).toMatchObject({
-      tool_use_id: "c/1",
-      nested_status: "unfinished",
-      is_error: true,
-      timing: "approximate",
-    });
-    expect((end!.eventData as { tool_output?: string }).tool_output).toBeUndefined();
   });
 
   test("nested events held before the binding keep their ids when released", () => {

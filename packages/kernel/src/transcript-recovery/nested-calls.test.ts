@@ -129,6 +129,7 @@ describe("runBackfill (nested tool calls)", () => {
     expect(data(end("c/1"))).toMatchObject({ nested_status: "ok", duration_ms: 3000 });
     expect(data(end("c/2"))).toMatchObject({ nested_status: "unfinished", is_error: true });
     expect(data(end("c/2"))).not.toHaveProperty("duration_ms");
+    expect(data(end("c/2"))).not.toHaveProperty("tool_output");
 
     // Idempotent: a second pass inserts nothing.
     const second = await runBackfill({ files: [file], db: handle.db, mapper: MAPPER_OPTIONS });

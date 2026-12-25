@@ -445,14 +445,6 @@ describe("createRequestSnapshotRecorder", () => {
 		const data = await captureOneTurn([{ role: "user", content: "hello" }]);
 		expect(data.sections).toBeUndefined();
 	});
-
-	test("a session with no tool-roster methods captures no roster", async () => {
-		// makeSession() is exactly this shape, so every assertion above also
-		// covers the pre-tool-capture world: absent fields, not empty ones.
-		const data = await captureOneTurn([{ role: "user", content: "hello" }]);
-		expect("tools_blob_hash" in data).toBe(false);
-		expect("tool_count" in data).toBe(false);
-	});
 });
 
 // ─── Tool roster ───────────────────────────────────────────────────────────

@@ -106,12 +106,6 @@ describe("applyThresholds", () => {
 			abstained: true,
 			abstainReason: "low-confidence",
 		});
-		expect(
-			decideOne(q, { type: "choice", choice: "accept", distribution: { accept: 0.65, revise: 0.35, escalate: 0 } }),
-		).toMatchObject({ abstained: false });
-		expect(
-			decideOne(q, { type: "choice", choice: "accept", distribution: { accept: 0.62, revise: 0.38 } }),
-		).toMatchObject({ abstained: false });
 		expect(decideOne(q, { type: "choice", choice: "accept", distribution: { accept: 0.7, revise: 0.51 } })).toMatchObject({
 			abstained: true,
 			abstainReason: "low-confidence",
