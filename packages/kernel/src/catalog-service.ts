@@ -616,9 +616,11 @@ export function createKernelCatalogService(
 			if (!saved.ok) {
 				if (saved.code === "conflict" && saved.currentHash) {
 					// Keep the runtime and disk-sync revision history aligned with the
-					// winner before returning the stale-write response.
-					const current = await syncAgentPromptFromDisk(tryDb(), registry, name);
-					return { ok: false, currentHash: current.promptHash };
+					// winner before returning the stale-write response. The answer is the
+					// store's hash: the registry keeps its old one for a document it
+					// cannot load, and a retry with that hash would conflict forever.
+					await syncAgentPromptFromDisk(tryDb(), registry, name);
+					return { ok: false, currentHash: saved.currentHash };
 				}
 				return {
 					ok: false,

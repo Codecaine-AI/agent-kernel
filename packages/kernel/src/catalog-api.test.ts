@@ -298,6 +298,19 @@ describe("PUT /kernel/catalog/agents/:name/prompt", () => {
 		).toContainEqual([hashPrompt(diskEdited), "disk-sync"]);
 	});
 
+	test("a 409 carries the disk hash when the registry cannot load the disk document", async () => {
+		const diskEdited = makeUndeclaredVariableDocument();
+		writeFileSync(join(agentDir, "prompt.json"), canonicalizePrompt(diskEdited), "utf8");
+
+		const response = await putPrompt(app, AGENT_NAME, {
+			document: makePromptDocument(["This stale save must not win."]),
+			expectedHash: hashPrompt(originalDocument),
+		});
+
+		expect(response.status).toBe(409);
+		expect(await response.json()).toEqual({ currentHash: hashPrompt(diskEdited) });
+	});
+
 	test("a variable that agent.json gained on disk can be used by the next save", async () => {
 		writeManifest({ ...manifest.variables, notDeclaredAnywhere: { default: "" } });
 		const edited = makeUndeclaredVariableDocument();
