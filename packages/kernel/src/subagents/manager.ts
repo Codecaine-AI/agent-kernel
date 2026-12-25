@@ -86,6 +86,13 @@ interface SpawnArgs {
 	parentRunCtx: RunContext | undefined;
 }
 
+/** How a started agent ended. */
+type RunOutcome =
+	| { status: "completed" | "aborted"; responseText: string; session: AgentSpawnResult["session"] }
+	| { status: "error"; error: string };
+
+const errorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
 export class AgentManager {
 	private agents = new Map<string, AgentRecord>();
 	private cleanupInterval: ReturnType<typeof setInterval>;
@@ -287,42 +294,47 @@ export class AgentManager {
 			onTurnEnd: options.onTurnEnd,
 		};
 
-		const promise = this.spawnAgent(agentName, prompt, ctx, adapterOptions)
-			.then(({ responseText, session, aborted }) => {
-				if (record.status !== "stopped") {
-					record.status = aborted ? "aborted" : "completed";
-				}
-				record.result = responseText;
-				record.session = session;
-				record.completedAt ??= Date.now();
+		record.promise = this.spawnAgent(agentName, prompt, ctx, adapterOptions)
+			.then(
+				({ responseText, session, aborted }): RunOutcome => ({
+					status: aborted ? "aborted" : "completed",
+					responseText,
+					session,
+				}),
+			)
+			.catch((err): RunOutcome => ({ status: "error", error: errorMessage(err) }))
+			.then((outcome) => {
 				detachAbortListener?.();
-				this.settleCompletion(record);
-
-				if (options.isBackground) {
-					this.runningBackground--;
-					this.onComplete?.(record);
-					this.drainQueue();
-				}
-				return responseText;
-			})
-			.catch((err) => {
-				if (record.status !== "stopped") {
-					record.status = "error";
-				}
-				record.error = err instanceof Error ? err.message : String(err);
-				record.completedAt ??= Date.now();
-				detachAbortListener?.();
-				this.settleCompletion(record);
-
-				if (options.isBackground) {
-					this.runningBackground--;
-					this.onComplete?.(record);
-					this.drainQueue();
-				}
-				return "";
+				this.endAgent(record, outcome);
+				this.drainQueue();
+				return outcome.status === "error" ? "" : outcome.responseText;
 			});
+	}
 
-		record.promise = promise;
+	/**
+	 * The one end of a started agent: settles its waiters, gives its slot back
+	 * and calls onComplete, each exactly once. It never throws. The caller
+	 * drains the queue.
+	 */
+	private endAgent(record: AgentRecord, outcome: RunOutcome): void {
+		// A stopped agent stays stopped, whatever its run returned.
+		if (record.status !== "stopped") record.status = outcome.status;
+		if (outcome.status === "error") {
+			record.error = outcome.error;
+		} else {
+			record.result = outcome.responseText;
+			record.session = outcome.session;
+		}
+		record.completedAt ??= Date.now();
+		this.settleCompletion(record);
+		if (!record.isBackground) return;
+		this.runningBackground--;
+		try {
+			this.onComplete?.(record);
+		} catch (err) {
+			// The callback's own failure says nothing about the agent's run.
+			console.error(`AgentManager onComplete failed for "${record.type}":`, err);
+		}
 	}
 
 	/** Resolve the record's completion deferred (idempotent). */

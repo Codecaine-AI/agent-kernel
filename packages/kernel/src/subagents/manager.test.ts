@@ -1,9 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
 import type { TraceEvent } from "@codecaine-ai/agent-kernel-protocol";
 
 import { AgentManager, type AgentSpawnOptions, type AgentSpawnResult } from "./manager";
-import type { KernelExtensionContext } from "./types";
+import type { KernelExtensionContext, OnAgentComplete, OnAgentStart } from "./types";
 
 const CONTAINER_ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
 const RUN_ID = "99999999-8888-7777-6666-555555555555";
@@ -84,6 +84,76 @@ test("clearCompleted preserves a stopped child's session and container wait unti
 		expect(beforeRunEnd).toEqual({ containerEnded: false, disposed: false });
 	} finally {
 		finish.resolve();
+		manager.dispose();
+	}
+});
+
+/** A manager whose children each run until the test releases or fails them, by prompt. */
+function gatedManager(limit: number, onComplete?: OnAgentComplete, onStart?: OnAgentStart) {
+	const gates = new Map<string, ReturnType<typeof Promise.withResolvers<void>>>();
+	let running = 0;
+	const manager = new AgentManager(onComplete, limit, onStart, {
+		spawnAgent: async (_name, prompt) => {
+			const gate = Promise.withResolvers<void>();
+			gates.set(prompt, gate);
+			running++;
+			try {
+				await gate.promise;
+			} finally {
+				running--;
+			}
+			const session = { sessionId: `${prompt}-uuid`, messages: [], async steer() {} };
+			return { responseText: `${prompt} done`, session, aborted: false };
+		},
+	});
+	return {
+		manager,
+		gates,
+		running: () => running,
+		start: (prompt: string, childCtx: KernelExtensionContext = ctx) =>
+			manager.spawn({ appendEntry() {} }, childCtx, "worker", prompt, {
+				description: prompt,
+				containerId: CONTAINER_ID,
+				isBackground: true,
+			}),
+	};
+}
+
+/** Lets every settled promise chain finish. */
+async function flush(): Promise<void> {
+	for (let i = 0; i < 20; i++) await Promise.resolve();
+}
+
+test("a throwing onComplete leaves its child completed, runs once per child and keeps the concurrency limit", async () => {
+	const completions: string[] = [];
+	const logged = spyOn(console, "error").mockImplementation(() => {});
+	const { manager, gates, running, start } = gatedManager(2, (record) => {
+		completions.push(record.description);
+		throw new Error("callback failed");
+	});
+	try {
+		const ids = ["a", "b", "c", "d", "e"].map((prompt) => start(prompt));
+		// Two children end at the same time; two queued ones take their slots.
+		gates.get("a")!.resolve();
+		gates.get("b")!.reject(new Error("run failed"));
+		await flush();
+		expect([...completions].sort()).toEqual(["a", "b"]);
+		expect(ids.map((id) => manager.getRecord(id)?.status)).toEqual([
+			"completed", "error", "running", "running", "queued",
+		]);
+		expect(running()).toBe(2);
+
+		gates.get("c")!.resolve();
+		gates.get("d")!.resolve();
+		await flush();
+		gates.get("e")!.resolve();
+		await manager.waitForContainer(CONTAINER_ID);
+		expect([...completions].sort()).toEqual(["a", "b", "c", "d", "e"]);
+		expect(ids.map((id) => manager.getRecord(id)?.error)).toEqual([
+			undefined, "run failed", undefined, undefined, undefined,
+		]);
+	} finally {
+		logged.mockRestore();
 		manager.dispose();
 	}
 });
