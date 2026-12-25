@@ -10,7 +10,15 @@
  * the bundle ROOT in both.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -212,6 +220,30 @@ describe("POST .../annotations (add)", () => {
 		expect(existsSync(join(folderAgentDir, "annotations.json"))).toBe(true);
 		expect(existsSync(join(folderAgentDir, "prompt", "annotations.json"))).toBe(false);
 	});
+
+	// Root can read a file of mode 000, so the read error needs another user.
+	test.skipIf(process.getuid?.() === 0)(
+		"a sidecar that cannot be read fails the request and keeps its annotations",
+		async () => {
+			await addAnnotation(FILE_AGENT, { body: "first" });
+			const file = join(fileAgentDir, "annotations.json");
+			const before = readFileSync(file, "utf8");
+
+			chmodSync(file, 0o000);
+			const listed = await getAnnotations(FILE_AGENT);
+			const { response } = await addAnnotation(FILE_AGENT, { body: "second" });
+			chmodSync(file, 0o644);
+
+			expect(readFileSync(file, "utf8")).toBe(before);
+			expect([listed.status, response.status]).toEqual([500, 500]);
+
+			// The next add after the file is readable again keeps both.
+			const { body } = await addAnnotation(FILE_AGENT, { body: "third" });
+			expect(
+				body.annotations.annotations.map((entry: { body: string }) => entry.body),
+			).toEqual(["first", "third"]);
+		},
+	);
 
 	test("409 + currentHash on a stale expectedHash", async () => {
 		const first = await addAnnotation();
