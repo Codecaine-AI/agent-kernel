@@ -10,7 +10,15 @@
  * the bundle ROOT in both.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -188,6 +196,37 @@ describe("GET .../annotations", () => {
 	});
 });
 
+describe("corrupt sidecar", () => {
+	test.each([
+		["add", "POST", "", { target: nodeTarget, body: "Hi.", intent: "note", author: "reviewer" }],
+		["prune", "POST", "/prune", {}],
+		["reply", "POST", "/some-id/replies", { author: "reviewer", body: "Hi." }],
+		["resolve", "POST", "/some-id/resolve", {}],
+		["agent-run", "POST", "/some-id/agent-run", { sessionId: "s", patchId: "p", summary: "x" }],
+		["delete", "DELETE", "/some-id", undefined],
+	])("%s answers 422, like the GET, and leaves the file alone", async (_name, method, suffix, body) => {
+		const file = join(fileAgentDir, "annotations.json");
+		writeFileSync(file, "{bad", "utf8");
+		const listed = await getAnnotations(FILE_AGENT);
+		const response = await app.handle(
+			new Request(annotationsUrl(FILE_AGENT, suffix), {
+				method,
+				headers: { "content-type": "application/json" },
+				...(body ? { body: JSON.stringify(body) } : {}),
+			}),
+		);
+		expect([listed.status, response.status]).toEqual([422, 422]);
+		expect(await response.json()).toEqual(await listed.json());
+		expect(readFileSync(file, "utf8")).toBe("{bad");
+	});
+
+	test("bad input still answers 400", async () => {
+		writeFileSync(join(fileAgentDir, "annotations.json"), "{bad", "utf8");
+		const response = await post(FILE_AGENT, "", { target: nodeTarget });
+		expect(response.status).toBe(400);
+	});
+});
+
 describe("POST .../annotations (add)", () => {
 	test("adds and round-trips; the sidecar lands at the bundle root", async () => {
 		const { response, body } = await addAnnotation();
@@ -212,6 +251,30 @@ describe("POST .../annotations (add)", () => {
 		expect(existsSync(join(folderAgentDir, "annotations.json"))).toBe(true);
 		expect(existsSync(join(folderAgentDir, "prompt", "annotations.json"))).toBe(false);
 	});
+
+	// Root can read a file of mode 000, so the read error needs another user.
+	test.skipIf(process.getuid?.() === 0)(
+		"a sidecar that cannot be read fails the request and keeps its annotations",
+		async () => {
+			await addAnnotation(FILE_AGENT, { body: "first" });
+			const file = join(fileAgentDir, "annotations.json");
+			const before = readFileSync(file, "utf8");
+
+			chmodSync(file, 0o000);
+			const listed = await getAnnotations(FILE_AGENT);
+			const { response } = await addAnnotation(FILE_AGENT, { body: "second" });
+			chmodSync(file, 0o644);
+
+			expect(readFileSync(file, "utf8")).toBe(before);
+			expect([listed.status, response.status]).toEqual([500, 500]);
+
+			// The next add after the file is readable again keeps both.
+			const { body } = await addAnnotation(FILE_AGENT, { body: "third" });
+			expect(
+				body.annotations.annotations.map((entry: { body: string }) => entry.body),
+			).toEqual(["first", "third"]);
+		},
+	);
 
 	test("409 + currentHash on a stale expectedHash", async () => {
 		const first = await addAnnotation();

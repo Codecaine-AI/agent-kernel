@@ -155,6 +155,15 @@ function putPrompt(
 	);
 }
 
+/** An edit of the manifest's variables on disk, outside the kernel. */
+function writeManifest(variables: Record<string, unknown>): void {
+	writeFileSync(
+		join(agentDir, "agent.json"),
+		`${JSON.stringify({ ...manifest, variables }, null, "\t")}\n`,
+		"utf8",
+	);
+}
+
 describe("GET /kernel/catalog/agents", () => {
 	test("lists registry agents with pre-alias model and prompt hash", async () => {
 		const response = await app.handle(new Request(url("/kernel/catalog/agents")));
@@ -287,6 +296,36 @@ describe("PUT /kernel/catalog/agents/:name/prompt", () => {
 				row.source,
 			]),
 		).toContainEqual([hashPrompt(diskEdited), "disk-sync"]);
+	});
+
+	test("a 409 carries the disk hash when the registry cannot load the disk document", async () => {
+		const diskEdited = makeUndeclaredVariableDocument();
+		writeFileSync(join(agentDir, "prompt.json"), canonicalizePrompt(diskEdited), "utf8");
+
+		const response = await putPrompt(app, AGENT_NAME, {
+			document: makePromptDocument(["This stale save must not win."]),
+			expectedHash: hashPrompt(originalDocument),
+		});
+
+		expect(response.status).toBe(409);
+		expect(await response.json()).toEqual({ currentHash: hashPrompt(diskEdited) });
+	});
+
+	test("a variable that agent.json gained on disk can be used by the next save", async () => {
+		writeManifest({ ...manifest.variables, notDeclaredAnywhere: { default: "" } });
+		const edited = makeUndeclaredVariableDocument();
+		const response = await putPrompt(app, AGENT_NAME, {
+			document: edited,
+			expectedHash: hashPrompt(originalDocument),
+		});
+
+		expect(await response.json()).toEqual({ hash: hashPrompt(edited) });
+		expect(response.status).toBe(200);
+		const detail = await (
+			await app.handle(new Request(url(`/kernel/catalog/agents/${AGENT_NAME}`)))
+		).json();
+		expect(detail.promptHash).toBe(hashPrompt(edited));
+		expect(detail.declaredVariables).toEqual(["focus", "notDeclaredAnywhere"]);
 	});
 
 	test("undeclared variable: 400 with errors, files untouched", async () => {

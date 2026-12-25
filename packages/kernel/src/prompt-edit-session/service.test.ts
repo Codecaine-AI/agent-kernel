@@ -18,6 +18,7 @@ import {
 } from "@codecaine-ai/agent-kernel-db";
 import {
 	canonicalizePrompt,
+	hashPrompt,
 	PROMPT_KIT_SCHEMA_VERSION,
 	type PromptDocument,
 } from "@codecaine-ai/prompt-kit";
@@ -29,10 +30,12 @@ import {
 } from "../catalog-service";
 import {
 	createPromptEditSessionService,
+	type PromptEditReviewStatus,
 	type PromptEditSessionService,
 	type PromptEditSessionStreamEvent,
 } from "./service";
 import type { LaunchedPromptEditSession } from "./launch";
+import { toolResolveRequest } from "./tools";
 
 const AGENT = "prompt-edit-service-agent";
 const DOC_ID = "prompt-edit-service-doc";
@@ -525,6 +528,34 @@ describe("re-run on reply", () => {
 		spawned.disposeAll();
 	});
 
+	test("an applied proposal closes its thread until an undo, also when the agent never resolved it", async () => {
+		const annotationId = await addAgentRequest("para-0", "Make it direct.");
+		const { spawned, launches } = spawningService();
+		const created = await spawned.createSession(AGENT, {
+			requestIds: [annotationId],
+		});
+		if (!created.ok) throw new Error("create failed");
+		const sessionId = created.state.sessionId;
+		await spawned.getSession(sessionId)!.propose(
+			"R1",
+			[{ op: "update_node", nodeId: "para-0", patch: { content: ["Be direct."] } }],
+			"Rewrite the opening.",
+		);
+		expect((await spawned.acceptProposal(sessionId, "R1"))?.ok).toBe(true);
+
+		expect(spawned.replyToRequest(sessionId, "R1", "More.")?.ok).toBe(false);
+		expect(spawned.replyToRequest(sessionId, annotationId, "More.")?.ok).toBe(false);
+		await Bun.sleep(0);
+		expect(launches).toHaveLength(1);
+		expect(spawned.getState(sessionId)!.requests[0]?.replies).toEqual([]);
+
+		expect((await spawned.undoAccepted(sessionId, "R1"))?.ok).toBe(true);
+		expect(spawned.replyToRequest(sessionId, "R1", "More.")?.ok).toBe(true);
+		await Bun.sleep(0);
+		expect(launches).toHaveLength(2);
+		spawned.disposeAll();
+	});
+
 	test("a rejected reply (closed thread) starts no turn", async () => {
 		const annotationId = await addAgentRequest("para-0", "Make it direct.");
 		const { spawned, launches } = spawningService();
@@ -635,6 +666,72 @@ describe("acceptProposal", () => {
 			service.getState(sessionId)!.requests.find((entry) => entry.alias === "R1")
 				?.review,
 		).toBe("pending");
+	});
+
+	const renderedFile = () => join(agentDir, "prompt.rendered.md");
+	test.each([
+		{
+			step: "the revision write",
+			fail: () => handle.db.run("PRAGMA query_only = ON"),
+			repair: () => handle.db.run("PRAGMA query_only = OFF"),
+		},
+		{
+			step: "the rendered copy",
+			fail: () => {
+				rmSync(renderedFile(), { force: true });
+				mkdirSync(renderedFile());
+			},
+			repair: () => rmSync(renderedFile(), { recursive: true }),
+		},
+	])(
+		"accept and undo follow the disk when prompt.json is written but $step fails",
+		async ({ fail, repair }) => {
+			const { sessionId } = await sessionWithTwoProposals();
+			const expectSession = (review: Record<string, PromptEditReviewStatus>, undoable: string) => {
+				const state = service.getState(sessionId)!;
+				expect(state.currentHash).toBe(hashPrompt(JSON.parse(diskPromptText())));
+				expect(
+					Object.fromEntries(state.requests.map((entry) => [entry.alias, entry.review])),
+				).toEqual(review);
+				expect(state.undoableAlias).toBe(undoable);
+			};
+
+			// Two clicks at once: one edit lands, and it lands once.
+			fail();
+			const clicks = await Promise.all([
+				service.acceptProposal(sessionId, "R1"),
+				service.acceptProposal(sessionId, "R1"),
+			]);
+			expect(diskPromptText()).toContain("Be direct.");
+			expectSession({ R1: "applied", R2: "pending" }, "R1");
+			expect(clicks.filter((result) => result?.ok)).toHaveLength(1);
+			const retry = await service.acceptProposal(sessionId, "R1");
+			expect(retry && !retry.ok && retry.failure.kind).toBe("already_applied");
+			repair();
+
+			expect((await service.acceptProposal(sessionId, "R2"))?.ok).toBe(true);
+			fail();
+			expect((await service.undoAccepted(sessionId, "R2"))?.ok).toBe(true);
+			repair();
+			expect(diskPromptText()).toContain("Keep answers short.");
+			expectSession({ R1: "applied", R2: "undone" }, "R1");
+			expect((await service.acceptProposal(sessionId, "R2"))?.ok).toBe(true);
+			expectSession({ R1: "applied", R2: "applied" }, "R2");
+		},
+	);
+
+	test("a save that wrote nothing leaves the proposal pending, and a retry applies it", async () => {
+		const { sessionId } = await sessionWithTwoProposals();
+		// The save checks agent.json before it writes the prompt.
+		const manifestFile = join(agentDir, "agent.json");
+		const manifest = readFileSync(manifestFile, "utf8");
+		writeFileSync(manifestFile, "{}", "utf8");
+		const failed = await service.acceptProposal(sessionId, "R1");
+		expect(failed && !failed.ok && failed.failure.kind).toBe("save_failed");
+		expect(service.getState(sessionId)!.undoableAlias).toBeNull();
+
+		writeFileSync(manifestFile, manifest, "utf8");
+		expect((await service.acceptProposal(sessionId, "R1"))?.ok).toBe(true);
 	});
 
 	test("re-accepting an applied proposal is refused", async () => {
@@ -764,6 +861,29 @@ describe("undoAccepted", () => {
 		const reaccepted = await service.acceptProposal(sessionId, "R2");
 		expect(reaccepted?.ok).toBe(true);
 		if (reaccepted?.ok) expect(reaccepted.hash).toBe(second.hash);
+	});
+
+	test("the agent cannot decline an applied proposal, so an undo still re-opens the accept", async () => {
+		const { sessionId, session } = await sessionWithTwoProposals();
+		await service.acceptProposal(sessionId, "R1");
+		await service.acceptProposal(sessionId, "R2");
+		const decline = () =>
+			toolResolveRequest(session, {
+				alias: "R2",
+				outcome: "declined",
+				note: "The base moved.",
+			});
+
+		const refused = decline();
+		expect((await service.undoAccepted(sessionId, "R2"))?.ok).toBe(true);
+		expect(service.getState(sessionId)!.nextAcceptAlias).toBe("R2");
+		expect(refused.isError).toBe(true);
+		expect((await service.acceptProposal(sessionId, "R2"))?.ok).toBe(true);
+
+		// Undone, the proposal is only staged again, and a decline discards it.
+		await service.undoAccepted(sessionId, "R2");
+		expect(decline().isError).toBeUndefined();
+		expect(session.proposals().map((proposal) => proposal.requestAlias)).toEqual(["R1"]);
 	});
 
 	test("undoing a never-applied request is typed", async () => {

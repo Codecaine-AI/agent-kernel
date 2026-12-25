@@ -84,7 +84,7 @@
  *   independent (separate documents, separate hashes) and never conflict.
  */
 import { PROMPT_REVISION_SOURCE } from "@codecaine-ai/agent-kernel-db";
-import type { PromptDocument } from "@codecaine-ai/prompt-kit";
+import { hashPrompt, type PromptDocument } from "@codecaine-ai/prompt-kit";
 import {
 	applySteps,
 	revertSteps,
@@ -101,7 +101,7 @@ import {
 	type LaunchedPromptEditSession,
 	type LaunchPromptEditSessionFailure,
 } from "./launch";
-import type { PromptEditSession } from "./session";
+import { setAppliedLookup, type PromptEditSession } from "./session";
 import type {
 	PromptEditProposal,
 	PromptEditRequestEntry,
@@ -668,6 +668,76 @@ export function createPromptEditSessionService(
 		}
 	}
 
+	/** The refusal for an agent that already has a live session, else null. */
+	function agentBusy(targetAgent: string): CreatePromptEditSessionFailure | null {
+		const holder = [...sessions.values()].find(
+			(candidate) => candidate.targetAgent === targetAgent,
+		);
+		if (!holder) return null;
+		return {
+			ok: false,
+			reason: "agent-busy",
+			targetAgent,
+			sessionId: holder.session.id,
+		};
+	}
+
+	/**
+	 * The one save behind accept and undo. `committed` on a failed save means
+	 * prompt.json already holds the document, so the edit counts as saved: the
+	 * session must move with the disk, or every retry sends a stale hash. A
+	 * later catalog operation records the missing revision row.
+	 */
+	async function saveDocument(
+		m: ManagedSession,
+		document: PromptDocument,
+	): Promise<
+		| { ok: true; hash: string }
+		| {
+				ok: false;
+				failure: Extract<
+					AcceptPromptEditProposalFailure,
+					{ kind: "stale_base" } | { kind: "save_failed" }
+				>;
+		  }
+	> {
+		const saved = await opts.catalog.savePrompt(
+			m.targetAgent,
+			document,
+			m.currentHash,
+			PROMPT_REVISION_SOURCE.AGENT_RUN,
+		);
+		if (saved === null) {
+			return {
+				ok: false,
+				failure: {
+					kind: "save_failed",
+					errors: [`agent ${m.targetAgent} no longer in catalog`],
+				},
+			};
+		}
+		if (saved.ok) return saved;
+		if ("currentHash" in saved) {
+			return {
+				ok: false,
+				failure: {
+					kind: "stale_base",
+					expectedHash: m.currentHash,
+					currentHash: saved.currentHash,
+				},
+			};
+		}
+		if (saved.committed) {
+			console.error("Prompt saved, but a later step failed:", saved.errors);
+			// No hash when the store failed before it could answer with one.
+			return { ok: true, hash: saved.hash ?? hashPrompt(document) };
+		}
+		return {
+			ok: false,
+			failure: { kind: "save_failed", errors: saved.errors },
+		};
+	}
+
 	return {
 		allowWrites,
 
@@ -677,17 +747,8 @@ export function createPromptEditSessionService(
 			// a base the first invalidates on its first accept — refusing here is
 			// cheaper than bouncing the agent's work later. dispose() is the
 			// escape hatch; other agents are unaffected.
-			const busy = [...sessions.values()].find(
-				(candidate) => candidate.targetAgent === targetAgent,
-			);
-			if (busy) {
-				return {
-					ok: false,
-					reason: "agent-busy",
-					targetAgent,
-					sessionId: busy.session.id,
-				};
-			}
+			const busy = agentBusy(targetAgent);
+			if (busy) return busy;
 
 			const registry = await opts.registry();
 			const launch = await launchPromptEditSession({
@@ -708,6 +769,11 @@ export function createPromptEditSessionService(
 					: {}),
 			});
 			if (!launch.ok) return launch;
+			// Another create for this agent may have opened its session during the
+			// awaits above. Nothing awaits from here to sessions.set, so the first
+			// one to get here holds the agent and a failed one never does.
+			const openedMeanwhile = agentBusy(targetAgent);
+			if (openedMeanwhile) return openedMeanwhile;
 
 			const m: ManagedSession = {
 				session: launch.session,
@@ -732,6 +798,10 @@ export function createPromptEditSessionService(
 				pendingRerunAliases: new Set(),
 				disposed: false,
 			};
+			setAppliedLookup(
+				launch.session,
+				(alias) => m.review.get(alias) === "applied",
+			);
 			// Forward session events enriched with the review overlay, so the
 			// wire always carries DTO-shaped requests/proposals.
 			m.unsubscribeSession = launch.session.subscribe((event) => {
@@ -839,37 +909,8 @@ export function createPromptEditSessionService(
 			// with optimistic concurrency. savePrompt canonicalizes, writes disk,
 			// upserts the revision (source "agent-run") and hot-swaps the registry.
 			const nextDocument = applySteps(m.currentDocument, proposal.steps);
-			const saved = await opts.catalog.savePrompt(
-				m.targetAgent,
-				nextDocument,
-				m.currentHash,
-				PROMPT_REVISION_SOURCE.AGENT_RUN,
-			);
-			if (saved === null) {
-				return {
-					ok: false,
-					failure: {
-						kind: "save_failed",
-						errors: [`agent ${m.targetAgent} no longer in catalog`],
-					},
-				};
-			}
-			if (!saved.ok) {
-				if ("currentHash" in saved) {
-					return {
-						ok: false,
-						failure: {
-							kind: "stale_base",
-							expectedHash: m.currentHash,
-							currentHash: saved.currentHash,
-						},
-					};
-				}
-				return {
-					ok: false,
-					failure: { kind: "save_failed", errors: saved.errors },
-				};
-			}
+			const saved = await saveDocument(m, nextDocument);
+			if (!saved.ok) return saved;
 
 			m.currentDocument = nextDocument;
 			m.currentHash = saved.hash;
@@ -1008,37 +1049,8 @@ export function createPromptEditSessionService(
 			}
 
 			const revertedDocument = revertSteps(m.currentDocument, top.steps);
-			const saved = await opts.catalog.savePrompt(
-				m.targetAgent,
-				revertedDocument,
-				m.currentHash,
-				PROMPT_REVISION_SOURCE.AGENT_RUN,
-			);
-			if (saved === null) {
-				return {
-					ok: false,
-					failure: {
-						kind: "save_failed",
-						errors: [`agent ${m.targetAgent} no longer in catalog`],
-					},
-				};
-			}
-			if (!saved.ok) {
-				if ("currentHash" in saved) {
-					return {
-						ok: false,
-						failure: {
-							kind: "stale_base",
-							expectedHash: m.currentHash,
-							currentHash: saved.currentHash,
-						},
-					};
-				}
-				return {
-					ok: false,
-					failure: { kind: "save_failed", errors: saved.errors },
-				};
-			}
+			const saved = await saveDocument(m, revertedDocument);
+			if (!saved.ok) return saved;
 
 			m.currentDocument = revertedDocument;
 			m.currentHash = saved.hash;
@@ -1083,6 +1095,18 @@ export function createPromptEditSessionService(
 			) {
 				const reopened = m.session.reopenForRerun(entry.alias);
 				if (!reopened.ok) return reopened;
+			}
+			// The session cannot see the review, so an applied request that the
+			// agent never resolved still looks open to it.
+			// It also takes an annotation id in place of the alias.
+			const target = entry ?? m.session
+				.requests()
+				.find((candidate) => candidate.annotationId === requestAlias.trim());
+			if (target?.status === "proposal-ready" && m.review.get(target.alias) === "applied") {
+				return {
+					ok: false,
+					message: `${target.alias} is already applied — its thread is closed.`,
+				};
 			}
 			const result = m.session.appendHumanReply(requestAlias, body);
 			if (!result.ok) return result;

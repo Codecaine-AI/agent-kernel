@@ -229,6 +229,32 @@ describe("create / read routes", () => {
 		}
 	});
 
+	test("a malformed extraRequests entry answers 400 and opens no session", async () => {
+		const doc = { kind: "doc" };
+		for (const entry of [
+			null,
+			{ id: "x", target: doc },
+			{ id: "x", body: "Shorter." },
+			{ id: "x", body: "Shorter.", target: null },
+			{ id: "x", body: "Shorter.", target: doc, thread: 5 },
+		]) {
+			const response = await post(
+				`/kernel/catalog/agents/${AGENT}/edit-sessions`,
+				{ extraRequests: [{ id: "ok", target: doc, body: "Fine." }, entry] },
+			);
+			expect([entry, response.status]).toEqual([entry, 400]);
+			const body = (await response.json()) as { errors: string[] };
+			expect(body.errors.join(" ")).toContain("extraRequests[1]");
+		}
+		expect(sessions.list()).toEqual([]);
+
+		const node = { kind: "node", nodeId: "para-0" };
+		const accepted = await post(`/kernel/catalog/agents/${AGENT}/edit-sessions`, {
+			extraRequests: [{ id: "ok", target: node, body: "Fine.", author: "human", thread: [] }],
+		});
+		expect(accepted.status).toBe(201);
+	});
+
 	test("a second session on the same agent answers 409 agent-busy with the blocking id", async () => {
 		await addAgentRequest("Sharpen the opening.");
 		const sessionId = await createSessionViaRoute();
@@ -251,6 +277,51 @@ describe("create / read routes", () => {
 		expect(
 			(await post(`/kernel/catalog/agents/${AGENT}/edit-sessions`)).status,
 		).toBe(201);
+	});
+
+	test("two creates at once open one session; the other answers 409 with its id", async () => {
+		await addAgentRequest("Sharpen the opening.");
+		const create = () => post(`/kernel/catalog/agents/${AGENT}/edit-sessions`);
+		const responses = await Promise.all([create(), create()]);
+		expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
+
+		const refused = (await responses
+			.find((response) => response.status === 409)!
+			.json()) as { failure: { reason: string; sessionId: string } };
+		const open = sessions.list();
+		expect(open).toHaveLength(1);
+		expect(refused.failure).toMatchObject({
+			reason: "agent-busy",
+			sessionId: open[0]!.sessionId,
+		});
+	});
+
+	test("a create that fails halfway leaves the agent free for the create beside it and the next one", async () => {
+		await addAgentRequest("Sharpen the opening.");
+		let listings = 0;
+		const flaky = createPromptEditSessionService({
+			registry: async () => registry,
+			catalog: {
+				...catalog,
+				listAnnotations: async (name) => {
+					listings += 1;
+					if (listings === 1) throw new Error("listing failed");
+					return catalog.listAnnotations(name);
+				},
+			},
+			allowWrites: true,
+		});
+		const [failed, created] = await Promise.allSettled([
+			flaky.createSession(AGENT),
+			flaky.createSession(AGENT),
+		]);
+		expect(failed.status).toBe("rejected");
+		if (created.status !== "fulfilled" || !created.value.ok) {
+			throw new Error("the second create did not open a session");
+		}
+		flaky.dispose(created.value.state.sessionId);
+		expect((await flaky.createSession(AGENT)).ok).toBe(true);
+		flaky.disposeAll();
 	});
 
 	test("a scope with nothing actionable answers 409 empty-scope with per-id reasons", async () => {
@@ -342,6 +413,31 @@ describe("review routes", () => {
 		expect(added.status).toBe(200);
 		const body = (await added.json()) as { request: { alias: string } };
 		expect(body.request.alias).toBe("R2");
+	});
+
+	test("add-request with a target of the wrong shape answers 400 and queues nothing", async () => {
+		await addAgentRequest("Sharpen the opening.");
+		const sessionId = await createSessionViaRoute();
+		const add = (target: unknown) =>
+			post(`/kernel/prompt-edit-sessions/${sessionId}/requests`, {
+				target,
+				body: "Shorter.",
+			});
+		for (const target of [
+			null,
+			"doc",
+			{ kind: "bogus", nodeId: "para-0" },
+			{ kind: "range", nodeId: "para-0" },
+		]) {
+			const response = await add(target);
+			expect([target, response.status]).toEqual([target, 400]);
+			const body = (await response.json()) as { errors: string[] };
+			expect(body.errors.join(" ")).toContain("target");
+		}
+		expect(sessions.getState(sessionId)!.requests).toHaveLength(1);
+
+		const range = { kind: "range", nodeId: "para-0", start: 0, end: 7 };
+		expect((await add(range)).status).toBe(200);
 	});
 });
 

@@ -114,6 +114,8 @@ export type AnnotationSidecarReadResult =
 /**
  * Reads + validates a bundle's sidecar. Absence is a valid empty state
  * (hash null, so the first optimistic write can assert "still absent").
+ * Any other read error rejects: a caller that took it for absence would
+ * write a new document over annotations it never saw.
  */
 export async function readAnnotationsSidecar(
 	bundleDir: string,
@@ -122,7 +124,8 @@ export async function readAnnotationsSidecar(
 	let raw: string;
 	try {
 		raw = await readFile(abs, "utf8");
-	} catch {
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 		return { ok: true, annotations: EMPTY_PROMPT_ANNOTATIONS_DOCUMENT, hash: null };
 	}
 	let parsed: unknown;
