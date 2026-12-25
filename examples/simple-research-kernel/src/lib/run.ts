@@ -11,7 +11,7 @@
  * - A `ForeignFailure` (a rejection or throw of code outside this package,
  *   such as node:fs, the db package or Pi) rejects with the original error.
  */
-import { Cause, Data, Effect, Exit, Option } from "effect";
+import { Cause, Data, Effect, Exit } from "effect";
 
 /**
  * A failure of code outside the package: a file system call, a SQLite
@@ -31,23 +31,17 @@ export const attempt = <A>(source: string, evaluate: () => A): Effect.Effect<A, 
 	Effect.try({ try: evaluate, catch: (cause) => new ForeignFailure({ source, cause }) });
 
 /** The value the Promise or sync API rejects or throws for a failure. */
-const rejectionOf = <E>(cause: Cause.Cause<E>, rejectAs?: (error: E) => unknown): unknown => {
-	const failure = Cause.findErrorOption(cause);
-	if (rejectAs !== undefined && Option.isSome(failure) && !(failure.value instanceof ForeignFailure)) {
-		return rejectAs(failure.value);
-	}
+const rejectionOf = (cause: Cause.Cause<unknown>): unknown => {
 	const error = Cause.squash(cause);
 	return error instanceof ForeignFailure ? error.cause : error;
 };
 
 /**
  * Runs one action to its end and settles the Promise the API returns.
- * `rejectAs` gives the rejection of a typed failure when the API's contract
- * names another value, such as the AggregateError of registry boot.
  */
-export function runPromise<A, E>(effect: Effect.Effect<A, E>, rejectAs?: (error: E) => unknown): Promise<A> {
+export function runPromise<A, E>(effect: Effect.Effect<A, E>): Promise<A> {
 	return Effect.runPromiseExit(effect).then((exit) =>
-		Exit.isSuccess(exit) ? exit.value : Promise.reject(rejectionOf(exit.cause, rejectAs)),
+		Exit.isSuccess(exit) ? exit.value : Promise.reject(rejectionOf(exit.cause)),
 	);
 }
 

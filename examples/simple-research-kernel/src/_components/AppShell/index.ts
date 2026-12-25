@@ -5,13 +5,6 @@
  * the viewport: collapsed at 800px or less) and passes it as the seed. Only an explicit choice
  * is stored, so the viewport default stays live.
  *
- * Events (EVENT MAPPING RULE: the React prop -> the event):
- *
- *   | React                              | Event                       |
- *   |------------------------------------|-----------------------------|
- *   | linkComponent (a plain link click) | RequestedNavigate { href }  |
- *   | inspector.onClose                  | RequestedCloseInspector {}  |
- *
  * Slots: `actions` (the topbar buttons), `main` (the page) and `inspector` (the panel body).
  */
 import { Command, Component, UiSchema } from "@effect/ui";
@@ -58,6 +51,7 @@ const AppShellMessage = UiSchema.TaggedEnum({
 });
 
 export const AppShellEvents = UiSchema.TaggedEnum({
+	/** A plain link click in the sidebar nav. */
 	RequestedNavigate: { href: Schema.String },
 	RequestedCloseInspector: {}
 });

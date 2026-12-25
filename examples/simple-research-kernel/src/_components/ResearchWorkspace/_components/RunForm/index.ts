@@ -1,11 +1,5 @@
 /**
  * The research prompt and the Start button. Mod+Enter in the prompt submits too.
- *
- * Events (EVENT MAPPING RULE: the React prop -> the event):
- *
- *   | React              | Event                       |
- *   |--------------------|-----------------------------|
- *   | onStartRun(prompt) | RequestedStartRun { prompt } |
  */
 import { UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
