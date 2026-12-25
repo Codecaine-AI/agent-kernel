@@ -544,6 +544,7 @@ describe("re-run on reply", () => {
 		expect((await spawned.acceptProposal(sessionId, "R1"))?.ok).toBe(true);
 
 		expect(spawned.replyToRequest(sessionId, "R1", "More.")?.ok).toBe(false);
+		expect(spawned.replyToRequest(sessionId, annotationId, "More.")?.ok).toBe(false);
 		await Bun.sleep(0);
 		expect(launches).toHaveLength(1);
 		expect(spawned.getState(sessionId)!.requests[0]?.replies).toEqual([]);

@@ -1098,10 +1098,14 @@ export function createPromptEditSessionService(
 			}
 			// The session cannot see the review, so an applied request that the
 			// agent never resolved still looks open to it.
-			if (entry?.status === "proposal-ready" && review === "applied") {
+			// It also takes an annotation id in place of the alias.
+			const target = entry ?? m.session
+				.requests()
+				.find((candidate) => candidate.annotationId === requestAlias.trim());
+			if (target?.status === "proposal-ready" && m.review.get(target.alias) === "applied") {
 				return {
 					ok: false,
-					message: `${entry.alias} is already applied — its thread is closed.`,
+					message: `${target.alias} is already applied — its thread is closed.`,
 				};
 			}
 			const result = m.session.appendHumanReply(requestAlias, body);
