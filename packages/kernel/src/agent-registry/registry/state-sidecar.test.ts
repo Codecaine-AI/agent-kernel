@@ -86,7 +86,7 @@ describe("state.ts sidecar discovery", () => {
 		}
 	});
 
-	test("state.ts attaches by filename with its module and window", async () => {
+	test("state.ts attaches by filename and exposes seed/update/render", async () => {
 		const root = tempRoot();
 		try {
 			writeAgentDir(join(root, "state-agent"), { stateTs: STATE_TS });
@@ -95,6 +95,9 @@ describe("state.ts sidecar discovery", () => {
 			expect(agent.stateModulePath?.endsWith("state.ts")).toBe(true);
 			expect(agent.stateModule).toBeTruthy();
 			const module = agent.stateModule!;
+			expect(typeof module.seed).toBe("function");
+			expect(typeof module.update).toBe("function");
+			expect(typeof module.render).toBe("function");
 			expect(module.window).toEqual({ strategy: "turns", maxTurns: 3 });
 
 			const seeded = module.seed(
