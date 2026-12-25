@@ -18,7 +18,7 @@
     "test:kernel": "bun test ./packages/protocol/src ./packages/db/src ./packages/kernel/src ./packages/tui/src",
     "test:packages": "bun test ./packages/kernel/src ./packages/tui/src ./examples/simple-research-kernel/src/agent-catalog/prompt-snapshots.test.ts",
     "smoke:consumer": "bun scripts/smoke-consumer.ts",
-    "verify": "bun run test:boundaries && bun run test:kernel && bun run typecheck:green && bun scripts/check-tui-typecheck-baseline.ts",
+    "verify": "bun run test:boundaries && bun run test:kernel && bun run typecheck:green && bun run typecheck:tui",
     "typecheck": "bun run typecheck:protocol && bun run typecheck:db && bun run typecheck:kernel && bun run typecheck:tui && bun run typecheck:core-harness && bun run typecheck:examples",
     "typecheck:green": "bun run typecheck:protocol && bun run typecheck:db && bun run typecheck:kernel && bun run typecheck:core-harness",
     "typecheck:protocol": "bunx --bun tsc -p packages/protocol/tsconfig.json --noEmit",

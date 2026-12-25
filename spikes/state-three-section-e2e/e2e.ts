@@ -49,7 +49,6 @@ import {
 // ─── Arguments ──────────────────────────────────────────────────────────────
 
 const spikeDir = import.meta.dir;
-const repoRoot = resolve(spikeDir, "../..");
 const argv = Bun.argv.slice(2);
 
 function arg(name: string, fallback: string): string {

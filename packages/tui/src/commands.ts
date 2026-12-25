@@ -188,7 +188,7 @@ function wrapText(text: string, width: number, maxLines: number): string[] {
 async function pickAgent(
 	ctx: ExtensionCommandContext,
 	listing: AgentListing,
-): Promise<SelectorEntry | null> {
+): Promise<string | null> {
 	const entries = selectorEntries(listing);
 	const rows = tableRows(entries);
 	// Only runnable rows are selectable — app-only/failed rows are informational.
@@ -200,7 +200,7 @@ async function pickAgent(
 	const statusW =
 		Math.max(...Object.values(STATUS).map((s) => s.glyph.length + 1 + s.label.length)) + 2;
 
-	const picked = await ctx.ui.custom<string | null>((tui, theme, _kb, done) => {
+	return ctx.ui.custom<string | null>((tui, theme, _kb, done) => {
 		let sel = 0; // index into `selectable`
 		let showDetail = false;
 		const selectedEntry = (): SelectorEntry | null => {
@@ -296,8 +296,6 @@ async function pickAgent(
 			},
 		};
 	});
-
-	return picked ? (entries.find((entry) => entry.name === picked) ?? null) : null;
 }
 
 export function registerAgentCommands(pi: ExtensionAPI): void {
@@ -433,16 +431,8 @@ export function registerAgentCommands(pi: ExtensionAPI): void {
 				return;
 			}
 
-			const entry = await pickAgent(ctx, listing);
-			if (!entry) return;
-			if (entry.kind === "bootable") {
-				await bootByName(ctx, entry.name, undefined);
-			} else {
-				ctx.ui.notify(
-					`${entry.name} (${entry.source}) — ${entry.reason}`,
-					entry.kind === "app-harness" ? "info" : "error",
-				);
-			}
+			const picked = await pickAgent(ctx, listing);
+			if (picked) await bootByName(ctx, picked, undefined);
 		},
 	});
 }

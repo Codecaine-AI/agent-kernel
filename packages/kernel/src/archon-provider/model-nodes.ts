@@ -23,7 +23,7 @@ import { KernelCallError, type CallEngine, type ChoiceQuestion, type KernelCallF
 import type { DecideModelNode, DecideResult, ExtractModelNode, ModelNodeConfig } from "./contract";
 import { Data, Effect } from "effect";
 
-import { ForeignFailure, fromPromise, runPromise, runSync } from "../lib/run";
+import { ForeignFailure, fromPromise, runPromise } from "../lib/run";
 
 // Port note: these stay async functions over the Promise APIs they await (the db, Pi, the file system, the ported facades). They have no failure of their own; a rejection reaches the caller unchanged.
 
@@ -79,11 +79,6 @@ export const decodeModelNode = (raw: unknown): Effect.Effect<ModelNodeConfig | u
 		new ModelNodeError({ message: `nodeConfig.model_node is not an extract or decide config: ${JSON.stringify(raw)}` }),
 	);
 };
-
-/** `nodeConfig.model_node`, checked at the provider boundary. Throws ModelNodeError for a bad config. */
-export function parseModelNode(raw: unknown): ModelNodeConfig | undefined {
-	return runSync(decodeModelNode(raw));
-}
 
 /** A pack's generated BAML client, known at run time by function name only. */
 export type PackCalls = Record<`${Uppercase<string>}${string}`, (input: string, options?: unknown) => Promise<unknown>>;
@@ -152,16 +147,6 @@ export const extractNode = Effect.fn("extractNode")(function* (
 	}
 	return yield* new ModelNodeError({ message: `extract failed after ${node.retries + 1} calls: ${lastFailure}` });
 });
-
-/** The Promise API of extractNode. */
-export function runExtract(
-	kernel: KernelInstance,
-	node: ExtractModelNode,
-	schema: Record<string, unknown>,
-	scope: ModelNodeScope,
-): Promise<Record<string, unknown>> {
-	return runPromise(extractNode(kernel, node, schema, scope));
-}
 
 /** Runs one decide node on the base kernel and maps its outcome to the decide result. */
 export const decideNode = Effect.fn("decideNode")(function* (
