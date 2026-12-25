@@ -295,6 +295,8 @@ describe("Archon provider", () => {
 		// A broken object does not count as the object inside it.
 		['{"a":{"echo":"x"},}', undefined],
 		["{name} only", undefined],
+		['{"a":\\n{"echo":"x"}}', undefined],
+		['{\\"a\\": 1} then {"echo":"x"} and {name}', { echo: "x" }],
 	])("the last JSON object of %p", (text, expected) => {
 		expect(lastJsonObject(text)).toEqual(expected);
 	});
@@ -303,6 +305,10 @@ describe("Archon provider", () => {
 	test.each(["{", '{"', '{\\"', '"{'])("many unmatched %p before the answer do not slow the search down", (unmatched) => {
 		const text = `${unmatched.repeat(400_000)}\n"\n{"echo":"x"} and {name}`;
 		expect(lastJsonObject(text)).toEqual({ echo: "x" });
+	});
+
+	test("text that needs a new pass per brace ends the search", () => {
+		expect(lastJsonObject(`{${'{\\\\""'.repeat(200_000)} }`)).toBeUndefined();
 	});
 
 	test("a bundle that answers in prose gives no structured output after 1 model request, so the enforced node fails", async () => {
