@@ -229,6 +229,32 @@ describe("create / read routes", () => {
 		}
 	});
 
+	test("a malformed extraRequests entry answers 400 and opens no session", async () => {
+		const doc = { kind: "doc" };
+		for (const entry of [
+			null,
+			{ id: "x", target: doc },
+			{ id: "x", body: "Shorter." },
+			{ id: "x", body: "Shorter.", target: null },
+			{ id: "x", body: "Shorter.", target: doc, thread: 5 },
+		]) {
+			const response = await post(
+				`/kernel/catalog/agents/${AGENT}/edit-sessions`,
+				{ extraRequests: [{ id: "ok", target: doc, body: "Fine." }, entry] },
+			);
+			expect([entry, response.status]).toEqual([entry, 400]);
+			const body = (await response.json()) as { errors: string[] };
+			expect(body.errors.join(" ")).toContain("extraRequests[1]");
+		}
+		expect(sessions.list()).toEqual([]);
+
+		const node = { kind: "node", nodeId: "para-0" };
+		const accepted = await post(`/kernel/catalog/agents/${AGENT}/edit-sessions`, {
+			extraRequests: [{ id: "ok", target: node, body: "Fine.", author: "human", thread: [] }],
+		});
+		expect(accepted.status).toBe(201);
+	});
+
 	test("a second session on the same agent answers 409 agent-busy with the blocking id", async () => {
 		await addAgentRequest("Sharpen the opening.");
 		const sessionId = await createSessionViaRoute();
@@ -387,6 +413,31 @@ describe("review routes", () => {
 		expect(added.status).toBe(200);
 		const body = (await added.json()) as { request: { alias: string } };
 		expect(body.request.alias).toBe("R2");
+	});
+
+	test("add-request with a target of the wrong shape answers 400 and queues nothing", async () => {
+		await addAgentRequest("Sharpen the opening.");
+		const sessionId = await createSessionViaRoute();
+		const add = (target: unknown) =>
+			post(`/kernel/prompt-edit-sessions/${sessionId}/requests`, {
+				target,
+				body: "Shorter.",
+			});
+		for (const target of [
+			null,
+			"doc",
+			{ kind: "bogus", nodeId: "para-0" },
+			{ kind: "range", nodeId: "para-0" },
+		]) {
+			const response = await add(target);
+			expect([target, response.status]).toEqual([target, 400]);
+			const body = (await response.json()) as { errors: string[] };
+			expect(body.errors.join(" ")).toContain("target");
+		}
+		expect(sessions.getState(sessionId)!.requests).toHaveLength(1);
+
+		const range = { kind: "range", nodeId: "para-0", start: 0, end: 7 };
+		expect((await add(range)).status).toBe(200);
 	});
 });
 

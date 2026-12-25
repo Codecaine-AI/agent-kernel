@@ -45,6 +45,7 @@ import type {
 	RejectPromptEditProposalResult,
 	UndoAcceptedProposalResult,
 } from "./prompt-edit-session/service";
+import { PromptEditRequestInput, PromptEditTarget } from "./prompt-edit-session/types";
 import { Schema } from "effect"
 
 // Port note: the Elysia handlers here stay the HTTP edge. Each awaits a Promise facade and maps its result to a status; the Effects run behind the facades.
@@ -64,6 +65,9 @@ function normalizePrefix(prefix: string): string {
 function isPlainObject(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
+const isRequestInput = Schema.is(PromptEditRequestInput);
+const isTarget = Schema.is(PromptEditTarget);
 
 type ReviewResult =
 	| AcceptPromptEditProposalResult
@@ -154,10 +158,17 @@ export function createKernelPromptEditSessionApi(
 					if (input.spawn !== undefined && typeof input.spawn !== "boolean") {
 						errors.push("spawn: expected a boolean");
 					}
-					if (
-						input.extraRequests !== undefined &&
-						!Array.isArray(input.extraRequests)
-					) {
+					const extraRequests: PromptEditRequestInput[] = [];
+					if (Array.isArray(input.extraRequests)) {
+						for (const [index, entry] of input.extraRequests.entries()) {
+							if (isRequestInput(entry)) extraRequests.push(entry);
+							else {
+								errors.push(
+									`extraRequests[${index}]: expected { id, target, body, author?, thread? }`,
+								);
+							}
+						}
+					} else if (input.extraRequests !== undefined) {
 						errors.push("extraRequests: expected an array");
 					}
 					if (input.requestIds !== undefined) {
@@ -182,9 +193,7 @@ export function createKernelPromptEditSessionApi(
 						sessionId: input.sessionId as string | undefined,
 						spawn: input.spawn as boolean | undefined,
 						requestIds: input.requestIds as string[] | undefined,
-						// Request-shape problems surface as typed session/launch
-						// failures; the wire check above stays structural.
-						extraRequests: input.extraRequests as never,
+						extraRequests,
 					});
 					if (!result.ok) {
 						if (result.reason === "unknown-agent") {
@@ -298,9 +307,17 @@ export function createKernelPromptEditSessionApi(
 						set.status = 400;
 						return { errors: ["target: required"] };
 					}
+					if (!isTarget(body.target)) {
+						set.status = 400;
+						return {
+							errors: [
+								"target: expected { kind: doc }, { kind: node, nodeId } or { kind: range, nodeId, start, end, quote? }",
+							],
+						};
+					}
 					const result = sessions.addHumanRequest(params.id, {
 						id: typeof body.id === "string" ? body.id : undefined,
-						target: body.target as never,
+						target: body.target,
 						body: body.body,
 						author: body.author as never,
 					});
